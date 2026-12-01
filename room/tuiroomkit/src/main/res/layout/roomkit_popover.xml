@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipChildren="false">
+    <View
+        android:id="@+id/popover_mask"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@android:color/transparent"
+        android:clickable="true" />
+    <com.trtc.uikit.roomkit.base.popup.RoomPopoverBubbleView
+        android:id="@+id/popover_bubble"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToOutline="false"
+        android:elevation="0dp">
+        <FrameLayout
+            android:id="@+id/popover_content"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </com.trtc.uikit.roomkit.base.popup.RoomPopoverBubbleView>
+</FrameLayout>

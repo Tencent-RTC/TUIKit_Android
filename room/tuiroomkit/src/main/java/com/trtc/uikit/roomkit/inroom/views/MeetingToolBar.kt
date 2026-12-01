@@ -16,6 +16,7 @@ import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.popup.RoomPopup
 import com.trtc.uikit.roomkit.base.util.applyBottomWindowInsets
 import com.trtc.uikit.roomkit.base.util.dp
+import com.trtc.uikit.roomkit.inroom.features.chat.chatbutton.RoomChatButton
 import com.trtc.uikit.roomkit.inroom.features.device.camerabutton.RoomCameraButton
 import com.trtc.uikit.roomkit.inroom.features.device.micbutton.RoomMicButton
 import com.trtc.uikit.roomkit.inroom.features.device.speakerbutton.RoomSpeakerButton
@@ -40,11 +41,14 @@ class MeetingToolBar @JvmOverloads constructor(
     defStyleAttr: Int = 0,
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
+    var onShowTranscriptList: (() -> Unit)? = null
+
     private val container: LinearLayout
     private val micButton = RoomMicButton(context)
     private val camButton = RoomCameraButton(context)
     private val speakerButton = RoomSpeakerButton(context)
     private val participantButton = RoomParticipantButton(context)
+    private val chatButton = RoomChatButton(context)
     private val screenShareButton = ScreenShareButton(context)
     private val recordingButton = RoomRecordingButton(context)
     private val settingsButton = SettingsButton(context)
@@ -68,6 +72,7 @@ class MeetingToolBar @JvmOverloads constructor(
         container = findViewById(R.id.toolbar_container)
         container.clipChildren = false
         moreButton = LayoutInflater.from(context).inflate(R.layout.roomkit_more_button, container, false)
+        captionButton.onShowTranscriptList = { onShowTranscriptList?.invoke() }
         setupMoreButton()
         applyBottomWindowInsets()
     }
@@ -77,6 +82,7 @@ class MeetingToolBar @JvmOverloads constructor(
         micButton.init(roomID)
         camButton.init(roomID)
         participantButton.init(roomID)
+        chatButton.bind(roomID)
         screenShareButton.bind(roomID)
         recordingButton.bind(roomID)
         captionButton.init(roomID)
@@ -105,6 +111,7 @@ class MeetingToolBar @JvmOverloads constructor(
             camButton,
             speakerButton,
             participantButton,
+            chatButton,
             screenShareButton,
             captionButton,
         )

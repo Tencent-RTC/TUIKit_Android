@@ -319,6 +319,7 @@
     <string name="roomkit_room_chat_file_fallback">File</string>
     <string name="roomkit_room_chat_image">Image</string>
     <string name="roomkit_room_chat_image_alt">Image</string>
+    <string name="roomkit_room_chat_image_preview">Image preview</string>
     <string name="roomkit_room_chat_input_placeholder">Say something...</string>
     <string name="roomkit_room_chat_panel">Meeting chat</string>
     <string name="roomkit_room_chat_recall">Recall</string>
@@ -328,6 +329,7 @@
     <string name="roomkit_room_chat_resend_confirm_message">Resend this message?</string>
     <string name="roomkit_room_chat_resent">Message resent</string>
     <string name="roomkit_room_chat_retry">Resend</string>
+    <string name="roomkit_room_chat_failure_mark">!</string>
     <string name="roomkit_room_chat_send_failed">Failed to send</string>
     <string name="roomkit_room_chat_sending">Sending…</string>
     <string name="roomkit_room_chat_title">Chat</string>

@@ -43,6 +43,8 @@
     <color name="roomkit_bg_popover_solid">#FCFFFFFF</color>
     <color name="roomkit_shadow_lg">#1F000000</color>
     <color name="roomkit_bg_share_placeholder">#FFF4F4F4</color>
+    <color name="roomkit_chat_own_bubble">#1F0071E3</color>
+    <color name="roomkit_chat_other_bubble">#0A1C1B1C</color>
     <color name="roomkit_caption_overlay_bg">#94101218</color>
     <color name="roomkit_caption_overlay_border">#1FFFFFFF</color>
     <color name="roomkit_caption_name">#EBFFFFFF</color>

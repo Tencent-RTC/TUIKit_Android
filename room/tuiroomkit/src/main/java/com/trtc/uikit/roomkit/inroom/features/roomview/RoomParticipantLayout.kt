@@ -1,7 +1,6 @@
 package com.trtc.uikit.roomkit.inroom.features.roomview
 
 import android.graphics.RectF
-import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -15,7 +14,6 @@ import kotlin.math.roundToInt
 class RoomParticipantLayout : RecyclerView.LayoutManager() {
 
     companion object {
-        private const val TAG = "RoomParticipantLayout"
         const val PAGE_CAPACITY = 6
         const val ITEM_ASPECT_RATIO = 9f / 16f
         const val CORNER_RADIUS_DP = 12f
@@ -81,13 +79,6 @@ class RoomParticipantLayout : RecyclerView.LayoutManager() {
         requestLayout()
     }
 
-    fun markFullReload() {
-        needsFullReload = true
-        requestLayout()
-    }
-
-    fun itemCountInSection(section: Int): Int = if (section == 0) leadingItemCount else participantCount
-
     fun isScreenPosition(position: Int): Boolean = hasScreenShare && position == 0
 
     fun participantIndexForPosition(position: Int): Int = position - leadingItemCount
@@ -122,9 +113,7 @@ class RoomParticipantLayout : RecyclerView.LayoutManager() {
         pageWidth = width - paddingLeft - paddingRight
         pageHeight = height - paddingTop - paddingBottom
         scrollOffsetX = scrollOffsetX.coerceIn(0, maxScrollOffset())
-        Log.d(TAG, "layout page=${currentPageIndex()} offset=$scrollOffsetX items=$totalItemCount children=$childCount fullReload=$needsFullReload")
         if (needsFullReload) {
-            Log.w(TAG, "detachAndScrapAttachedViews")
             detachAndScrapAttachedViews(recycler)
             needsFullReload = false
         }
@@ -132,26 +121,22 @@ class RoomParticipantLayout : RecyclerView.LayoutManager() {
     }
 
     override fun onItemsChanged(recyclerView: RecyclerView) {
-        Log.w(TAG, "onItemsChanged")
         super.onItemsChanged(recyclerView)
         requestLayout()
     }
 
     override fun onItemsAdded(recyclerView: RecyclerView, positionStart: Int, itemCount: Int) {
-        Log.d(TAG, "onItemsAdded position=$positionStart count=$itemCount")
         super.onItemsAdded(recyclerView, positionStart, itemCount)
         requestLayout()
     }
 
     override fun onItemsRemoved(recyclerView: RecyclerView, positionStart: Int, itemCount: Int) {
-        Log.d(TAG, "onItemsRemoved position=$positionStart count=$itemCount")
         super.onItemsRemoved(recyclerView, positionStart, itemCount)
         needsFullReload = true
         requestLayout()
     }
 
     override fun onItemsMoved(recyclerView: RecyclerView, from: Int, to: Int, itemCount: Int) {
-        Log.d(TAG, "onItemsMoved $from -> $to count=$itemCount")
         super.onItemsMoved(recyclerView, from, to, itemCount)
         requestLayout()
     }
@@ -184,7 +169,6 @@ class RoomParticipantLayout : RecyclerView.LayoutManager() {
             val position = getPosition(view)
             val bounds = if (position in 0 until totalItemCount) itemBounds(position) else null
             if (bounds == null || !isVisible(bounds)) {
-                Log.d(TAG, "recycleOffscreen position=$position page=${currentPageIndex()} offset=$scrollOffsetX")
                 removeAndRecycleView(view, recycler)
             }
         }
@@ -193,7 +177,6 @@ class RoomParticipantLayout : RecyclerView.LayoutManager() {
             val bounds = itemBounds(position) ?: continue
             if (!isVisible(bounds)) continue
             val view = findViewByPosition(position) ?: recycler.getViewForPosition(position).also {
-                Log.d(TAG, "createView position=$position page=${currentPageIndex()} offset=$scrollOffsetX")
                 addView(it)
             }
             layoutItem(view, bounds)

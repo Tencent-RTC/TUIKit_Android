@@ -51,7 +51,8 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/roomkit_transcription_copy_all"
             android:padding="8dp"
-            android:src="@drawable/roomkit_icon_copy" />
+            android:src="@drawable/roomkit_icon_copy"
+            android:tint="@color/roomkit_fg_secondary" />
 
         <ImageView
             android:id="@+id/transcript_settings"

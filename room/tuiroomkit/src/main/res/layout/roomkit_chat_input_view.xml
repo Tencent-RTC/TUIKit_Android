@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="8dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="2dp">
+            <ImageButton
+                android:id="@+id/emoji_button"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:background="@android:color/transparent"
+                android:contentDescription="@string/roomkit_room_chat_emoji"
+                android:src="@drawable/roomkit_icon_emoji" />
+            <ImageButton
+                android:id="@+id/attachment_button"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_marginStart="6dp"
+                android:background="@android:color/transparent"
+                android:contentDescription="@string/roomkit_room_chat_attachment"
+                android:src="@drawable/roomkit_icon_paperclip" />
+            <EditText
+                android:id="@+id/message_input"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/roomkit_bg_chat_input"
+                android:gravity="center_vertical|start"
+                android:hint="@string/roomkit_room_chat_input_placeholder"
+                android:imeOptions="actionSend|flagNoExtractUi|flagNoEnterAction"
+                android:inputType="textCapSentences|textMultiLine"
+                android:maxHeight="96dp"
+                android:maxLines="4"
+                android:minHeight="34dp"
+                android:paddingStart="10dp"
+                android:paddingTop="5dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="5dp"
+                android:textColor="@color/roomkit_fg_primary"
+                android:textColorHint="@color/roomkit_fg_tertiary"
+                android:textSize="15sp" />
+            <ImageButton
+                android:id="@+id/send_button"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:background="@drawable/roomkit_bg_chat_send"
+                android:contentDescription="@string/roomkit_room_chat_title"
+                android:padding="8dp"
+                android:src="@drawable/roomkit_icon_send" />
+        </LinearLayout>
+        <com.trtc.uikit.roomkit.inroom.features.chat.roomchat.RoomChatEmojiView
+            android:id="@+id/emoji_view"
+            android:layout_width="match_parent"
+            android:layout_height="180dp"
+            android:visibility="gone" />
+    </LinearLayout>
+</merge>

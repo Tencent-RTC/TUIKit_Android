@@ -1,25 +1,27 @@
 package com.trtc.uikit.roomkit.inroom.features.transcription.captionoverlay
 
 import android.content.Context
+import android.graphics.Rect
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.TouchDelegate
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import androidx.core.view.children
 import androidx.core.view.isVisible
+import androidx.core.widget.TextViewCompat
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.avatar.RoomAvatar
 import com.trtc.uikit.roomkit.base.error.ErrorLocalized
-import com.trtc.uikit.roomkit.base.popup.RoomPopup
 import com.trtc.uikit.roomkit.base.theme.RoomLoadingDotsView
-import com.trtc.uikit.roomkit.base.theme.TypewriterTextView
-import com.trtc.uikit.roomkit.inroom.features.transcription.transcriptlist.TranscriptListView
+import com.trtc.uikit.roomkit.base.util.dp
+import com.trtc.uikit.roomkit.base.util.translatedText
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.ai.AITranscriberStore
+import io.trtc.tuikit.atomicxcore.api.ai.AITranscriberStoreListener
 import io.trtc.tuikit.atomicxcore.api.ai.TranscriberMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,20 +35,26 @@ class CaptionOverlay @JvmOverloads constructor(
     defStyleAttr: Int = 0,
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
+    var onShowTranscriptList: (() -> Unit)? = null
+
     private val rowsContainer: LinearLayout
-    private val rowViews: Sequence<CaptionRowView>
-        get() = rowsContainer.children.filterIsInstance<CaptionRowView>()
+    private val closeButton: View
+    private val rowViews = mutableListOf<CaptionRowView>()
     private var subscribeJob: Job? = null
-    private val transcriptPopup = RoomPopup(context)
-    private var transcriptContent: TranscriptListView? = null
     private var roomID = ""
     private var isTranscriptionRunning = false
 
     init {
         LayoutInflater.from(context).inflate(R.layout.roomkit_caption_overlay, this, true)
         rowsContainer = findViewById(R.id.caption_rows)
-        findViewById<View>(R.id.caption_close).setOnClickListener { stopTranscription() }
+        closeButton = findViewById(R.id.caption_close)
+        closeButton.setOnClickListener { stopTranscription() }
         setOnClickListener { showTranscript() }
+        repeat(2) {
+            val row = CaptionRowView(context) { hiddenRow -> hideRow(hiddenRow) }
+            rowViews.add(row)
+            rowsContainer.addView(row)
+        }
         visibility = GONE
     }
 
@@ -64,6 +72,14 @@ class CaptionOverlay @JvmOverloads constructor(
         subscribeJob?.cancel()
         subscribeJob = null
         super.onDetachedFromWindow()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        val hitRect = Rect()
+        closeButton.getHitRect(hitRect)
+        hitRect.inset(-context.dp(6), -context.dp(6))
+        touchDelegate = TouchDelegate(hitRect, closeButton)
     }
 
     private fun subscribe() {
@@ -91,45 +107,29 @@ class CaptionOverlay @JvmOverloads constructor(
     }
 
     private fun showTranscript() {
-        if (transcriptContent == null) {
-            transcriptContent = TranscriptListView(context).also {
-                it.init(roomID)
-                transcriptPopup.setContentView(it)
-            }
-        }
-        transcriptPopup.show()
+        onShowTranscriptList?.invoke()
     }
 
     private fun showMessages(messages: List<TranscriberMessage>) {
         val latestMessages = messages.reversed()
             .distinctBy { it.speakerUserId }
-            .filter { message ->
-                !message.isCompleted || rowViews.any { it.segmentId == message.segmentId }
-            }
             .take(2)
-            .reversed()
-        val latestUserIds = latestMessages.map { it.speakerUserId }.toSet()
-        rowViews.toList().forEach { row ->
-            if (row.speakerUserId !in latestUserIds) rowsContainer.removeView(row)
-        }
         latestMessages.forEach { message ->
             val boundRow = rowViews.firstOrNull { it.speakerUserId == message.speakerUserId }
-            if (boundRow != null) {
-                boundRow.bind(message)
-                return@forEach
-            }
-            val newRow = CaptionRowView(context) { hiddenRow ->
-                rowsContainer.removeView(hiddenRow)
-                updateVisibility()
-            }
-            rowsContainer.addView(newRow)
-            newRow.bind(message)
+            val emptyRow = rowViews.firstOrNull { !it.hasMessage }
+            val earliestRow = rowViews.minByOrNull { it.messageTimestamp ?: Long.MIN_VALUE }
+            (boundRow ?: emptyRow ?: earliestRow)?.bind(message, roomID)
         }
         updateVisibility()
     }
 
     private fun updateVisibility() {
-        isVisible = isTranscriptionRunning && rowViews.any { it.isVisible }
+        isVisible = isTranscriptionRunning && rowViews.any { it.hasMessage }
+    }
+
+    private fun hideRow(row: CaptionRowView) {
+        row.hide()
+        updateVisibility()
     }
 
     private class CaptionRowView(
@@ -138,17 +138,17 @@ class CaptionOverlay @JvmOverloads constructor(
     ) : LinearLayout(context) {
         var speakerUserId: String? = null
             private set
-        var segmentId: String? = null
-            private set
+        val hasMessage: Boolean
+            get() = boundMessage != null
+        val messageTimestamp: Long?
+            get() = boundMessage?.timestamp
 
         private val timeoutRunnable = Runnable { onTimeout(this) }
         private var boundMessage: TranscriberMessage? = null
-        private var prefixText = ""
-        private var fullText = ""
         private val avatar: RoomAvatar
         private val name: TextView
-        private val source: TypewriterTextView
-        private val translation: TypewriterTextView
+        private val source: TextView
+        private val translation: TextView
         private val loading: RoomLoadingDotsView
 
         init {
@@ -160,39 +160,42 @@ class CaptionOverlay @JvmOverloads constructor(
             source = findViewById(R.id.caption_source)
             translation = findViewById(R.id.caption_translation)
             loading = findViewById(R.id.caption_transcribing)
+            TextViewCompat.setLineHeight(name, context.dp(16))
+            TextViewCompat.setLineHeight(source, context.dp(22))
+            TextViewCompat.setLineHeight(translation, context.dp(18))
             loading.setDotColor(ContextCompat.getColor(context, R.color.roomkit_caption_transcribing))
-            source.showCaret = true
-            source.showLastLineOnly = true
+            isVisible = false
         }
 
-        fun bind(message: TranscriberMessage) {
+        fun bind(message: TranscriberMessage, roomID: String) {
             if (boundMessage == message) return
             removeCallbacks(timeoutRunnable)
             val userId = message.speakerUserId
-            if (speakerUserId == null) {
-                speakerUserId = userId
-                segmentId = message.segmentId
-            } else if (segmentId != message.segmentId) {
-                prefixText = fullText
-                segmentId = message.segmentId
-            }
-            fullText = prefixText + message.sourceText
+            speakerUserId = userId
             val speakerName = message.speakerUserName.ifBlank { userId }
             avatar.text = speakerName
             name.text = speakerName
-            val isTranscribing = !message.isCompleted
-            source.updateText(userId, fullText, isTranscribing)
-            val translatedText = message.translationTexts.values.firstOrNull().orEmpty()
+            source.text = message.sourceText
+            val translatedText = translatedText(message, roomID)
             val showTranslation = translatedText.isNotBlank()
             translation.isVisible = showTranslation
-            translation.updateText(message.segmentId, translatedText, showTranslation && isTranscribing)
-            loading.isVisible = isTranscribing
+            translation.text = translatedText
+            loading.isVisible = !message.isCompleted
             boundMessage = message.copy(translationTexts = message.translationTexts.toMutableMap())
-            if (message.isCompleted) postDelayed(timeoutRunnable, 5000L)
+            isVisible = true
+            postDelayed(timeoutRunnable, 5000L)
+        }
+
+        fun hide() {
+            removeCallbacks(timeoutRunnable)
+            boundMessage = null
+            speakerUserId = null
+            loading.isVisible = false
+            isVisible = false
         }
 
         override fun onDetachedFromWindow() {
-            removeCallbacks(timeoutRunnable)
+            hide()
             super.onDetachedFromWindow()
         }
     }
