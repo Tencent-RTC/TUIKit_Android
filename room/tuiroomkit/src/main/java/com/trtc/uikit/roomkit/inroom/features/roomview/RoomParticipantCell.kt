@@ -3,13 +3,16 @@ package com.trtc.uikit.roomkit.inroom.features.roomview
 import android.content.Context
 import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
-import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import androidx.annotation.ColorInt
 import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.util.getDisplayName
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStatus
@@ -33,7 +36,7 @@ abstract class RoomParticipantCell(context: Context) : FrameLayout(context) {
     private var networkQuality: NetworkQuality? = null
     protected var isLocal = false
     private var renderer: RoomParticipantView? = null
-    private var isRendererBound = false
+    private var rendererUserID: String? = null
     private var isRendererActive = false
     private var isPlaying = false
 
@@ -73,16 +76,18 @@ abstract class RoomParticipantCell(context: Context) : FrameLayout(context) {
             old.microphoneStatus == participant.microphoneStatus &&
             old.cameraStatus == participant.cameraStatus &&
             old.screenShareStatus == participant.screenShareStatus &&
-            isLocal == nextIsLocal &&
-            this.volume == nextVolume
+            isLocal == nextIsLocal
         ) {
             this.participant = participant
+            if (this.volume != nextVolume) {
+                this.volume = nextVolume
+                overlayView.updateVolume(nextVolume, participant.microphoneStatus == DeviceStatus.ON)
+            }
             return
         }
 
         val identityChanged = old?.userID != participant.userID || isLocal != nextIsLocal
         val hadVideo = old?.let(::hasVideoStream) ?: false
-        if (identityChanged) releaseRenderer()
 
         this.participant = participant
         isLocal = nextIsLocal
@@ -90,22 +95,24 @@ abstract class RoomParticipantCell(context: Context) : FrameLayout(context) {
         this.networkQuality = networkQuality
 
         val hasVideo = hasVideoStream(participant)
-        Log.d(TAG, "bind ${old?.userID} -> ${participant.userID} identity=$identityChanged video=$hadVideo->$hasVideo playing=$isPlaying size=${width}x$height")
         overlayView.bind(participant, streamType, isLocal, volume, hasVideo, networkQuality)
         applyStyle()
-        if (identityChanged || hadVideo != hasVideo) updatePlayback()
+        if (identityChanged || hadVideo != hasVideo) {
+            updatePlayback()
+        }
     }
 
     fun setPlaying(value: Boolean) {
         if (isPlaying == value) return
-        Log.d(TAG, "setPlaying id=${participant?.userID} active=$value bound=$isRendererBound size=${width}x$height")
         isPlaying = value
         updatePlayback()
     }
 
     fun release() {
         isPlaying = false
-        releaseRenderer()
+        renderer?.setActive(false)
+        isRendererActive = false
+        videoContainer.visibility = GONE
         participant = null
         isLocal = false
         volume = 0
@@ -142,69 +149,48 @@ abstract class RoomParticipantCell(context: Context) : FrameLayout(context) {
             )
             videoView.layout(0, 0, containerWidth, containerHeight)
         }
-        if (isPlaying && !isRendererActive && videoView != null) {
-            Log.d(TAG, "rendererReady id=${participant?.userID} viewSize=${videoView.width}x${videoView.height} attached=${videoView.isAttachedToWindow} container=${containerWidth}x$containerHeight")
-        }
         updatePlayback()
     }
 
     private fun updatePlayback() {
-        val participant = participant ?: run {
-            if (renderer != null) Log.w(TAG, "release reason=noParticipant")
-            releaseRenderer()
+        val currentParticipant = participant
+        if (currentParticipant == null || width <= 0 || height <= 0 || !hasVideoStream(currentParticipant)) {
+            renderer?.setActive(false)
+            isRendererActive = false
+            videoContainer.visibility = GONE
             return
         }
-        if (width <= 0 || height <= 0 || !hasVideoStream(participant)) {
-            if (renderer != null) {
-                Log.w(TAG, "release reason=invalidPlayback id=${participant.userID} hasVideo=${hasVideoStream(participant)} size=${width}x$height")
+        if (renderer != null && rendererUserID != currentParticipant.userID) {
+            renderer?.let { videoView ->
+                videoView.setActive(false)
+                videoContainer.removeView(videoView)
             }
-            releaseRenderer()
-            return
+            renderer = null
+            rendererUserID = null
+            isRendererActive = false
         }
-        bindRenderer(participant)
+        if (renderer == null) createRenderer(currentParticipant)
+        videoContainer.visibility = VISIBLE
+        updateRendererActive()
     }
 
-    private fun bindRenderer(participant: RoomParticipant) {
-        val videoView = renderer ?: RoomParticipantView(context).also { newVideoView ->
-            Log.d(TAG, "rendererCreate id=${participant.userID} playing=$isPlaying size=${width}x$height")
-            renderer = newVideoView
-            newVideoView.setActive(false)
-            videoContainer.addView(newVideoView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        }
-        if (isRendererBound) {
-            updateRendererActive(videoView)
-            return
-        }
-
+    private fun createRenderer(participant: RoomParticipant) {
+        val videoView = RoomParticipantView(context)
+        renderer = videoView
+        rendererUserID = participant.userID
         videoView.setActive(false)
+        videoContainer.addView(videoView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         configureRenderer(videoView)
         videoView.init(streamType, participant)
-        Log.d(TAG, "rendererInit id=${participant.userID} stream=$streamType active=$isPlaying")
-        isRendererBound = true
-        updateRendererActive(videoView)
     }
 
-    private fun updateRendererActive(videoView: RoomParticipantView) {
-        if (renderer !== videoView) return
+    private fun updateRendererActive() {
+        val videoView = renderer ?: return
         val isReady = videoView.isAttachedToWindow && videoView.width > 0 && videoView.height > 0
         val shouldBeActive = isPlaying && isReady
         if (isRendererActive == shouldBeActive) return
         isRendererActive = shouldBeActive
-        Log.d(TAG, "rendererActive id=${participant?.userID} active=$shouldBeActive viewSize=${videoView.width}x${videoView.height} attached=${videoView.isAttachedToWindow}")
         videoView.setActive(shouldBeActive)
-    }
-
-    private fun releaseRenderer() {
-        if (renderer != null) {
-            Log.w(TAG, "rendererRelease id=${participant?.userID} playing=$isPlaying attached=$isAttachedToWindow size=${width}x$height")
-        }
-        renderer?.let { videoView ->
-            videoView.setActive(false)
-            videoContainer.removeView(videoView)
-        }
-        renderer = null
-        isRendererBound = false
-        isRendererActive = false
     }
 
     private fun applyStyle() {
@@ -212,10 +198,6 @@ abstract class RoomParticipantCell(context: Context) : FrameLayout(context) {
             cornerRadius = RoomParticipantLayout.CORNER_RADIUS_DP * resources.displayMetrics.density
             setColor(cellBackgroundColor)
         }
-    }
-
-    private companion object {
-        const val TAG = "RoomParticipantCell"
     }
 }
 
@@ -247,4 +229,99 @@ class RoomParticipantScreenShareCell(context: Context) : RoomParticipantCell(con
     override fun configureRenderer(renderer: RoomParticipantView) {
         renderer.setFillMode(FillMode.FIT)
     }
+}
+
+internal class RoomParticipantAdapter(
+    private val configureCell: (RoomParticipantCell, Int) -> Unit,
+    private val onCellAttached: () -> Unit,
+) : ListAdapter<RoomParticipantItem, RoomParticipantHolder>(RoomParticipantItemCallback) {
+
+    private val stableIDs = mutableMapOf<String, Long>()
+    private var nextStableID = 0L
+
+    init {
+        setHasStableIds(true)
+    }
+
+    fun submit(
+        participants: List<RoomParticipant>,
+        screen: RoomParticipant?,
+        localParticipantID: String?,
+        onCommitted: () -> Unit,
+    ) {
+        val screenItem = screen?.let {
+            RoomParticipantItem("screen:${it.userID}", it, it.userID == localParticipantID, isScreen = true)
+        }
+        val participantItems = participants.map {
+            RoomParticipantItem("participant:${it.userID}", it, it.userID == localParticipantID, isScreen = false)
+        }
+        submitList(listOfNotNull(screenItem) + participantItems, onCommitted)
+    }
+
+    fun participantAt(position: Int): RoomParticipant? = currentList.getOrNull(position)?.participant
+
+    override fun getItemId(position: Int): Long =
+        stableIDs.getOrPut(getItem(position).key) { ++nextStableID }
+
+    override fun getItemViewType(position: Int): Int =
+        if (getItem(position).isScreen) VIEW_TYPE_SCREEN else VIEW_TYPE_CAMERA
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RoomParticipantHolder {
+        val cell = if (viewType == VIEW_TYPE_SCREEN) {
+            RoomParticipantScreenShareCell(parent.context)
+        } else {
+            RoomParticipantCameraCell(parent.context)
+        }
+        cell.layoutParams = RecyclerView.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+        return RoomParticipantHolder(cell)
+    }
+
+    override fun onBindViewHolder(holder: RoomParticipantHolder, position: Int) {
+        configureCell(holder.cell, position)
+    }
+
+    override fun onViewAttachedToWindow(holder: RoomParticipantHolder) {
+        super.onViewAttachedToWindow(holder)
+        val position = holder.absoluteAdapterPosition
+        if (position != RecyclerView.NO_POSITION) configureCell(holder.cell, position)
+        onCellAttached()
+    }
+
+    override fun onViewRecycled(holder: RoomParticipantHolder) {
+        holder.cell.release()
+        super.onViewRecycled(holder)
+    }
+
+    companion object {
+        private const val VIEW_TYPE_SCREEN = 1
+        private const val VIEW_TYPE_CAMERA = 2
+    }
+}
+
+internal class RoomParticipantHolder(val cell: RoomParticipantCell) : RecyclerView.ViewHolder(cell)
+
+internal class RoomParticipantItem(
+    val key: String,
+    val participant: RoomParticipant,
+    val isLocal: Boolean,
+    val isScreen: Boolean,
+)
+
+private object RoomParticipantItemCallback : DiffUtil.ItemCallback<RoomParticipantItem>() {
+
+    override fun areItemsTheSame(oldItem: RoomParticipantItem, newItem: RoomParticipantItem): Boolean =
+        oldItem.key == newItem.key
+
+    override fun areContentsTheSame(oldItem: RoomParticipantItem, newItem: RoomParticipantItem): Boolean =
+        oldItem.isLocal == newItem.isLocal &&
+            oldItem.isScreen == newItem.isScreen &&
+            oldItem.participant.getDisplayName() == newItem.participant.getDisplayName() &&
+            oldItem.participant.avatarURL == newItem.participant.avatarURL &&
+            oldItem.participant.role == newItem.participant.role &&
+            oldItem.participant.microphoneStatus == newItem.participant.microphoneStatus &&
+            oldItem.participant.cameraStatus == newItem.participant.cameraStatus &&
+            oldItem.participant.screenShareStatus == newItem.participant.screenShareStatus
 }

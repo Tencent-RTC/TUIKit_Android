@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:minWidth="176dp"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/btn_dismiss"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginBottom="6dp"
+        android:background="@drawable/roomkit_bg_menu_end"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:text="@string/roomkit_main_leave_end"
+        android:textColor="@color/roomkit_fg_on_danger"
+        android:textSize="15sp" />
+
+    <TextView
+        android:id="@+id/btn_leave"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:background="@drawable/roomkit_bg_menu_leave"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:text="@string/roomkit_main_leave_self"
+        android:textColor="@color/roomkit_fg_primary"
+        android:textSize="15sp" />
+</LinearLayout>

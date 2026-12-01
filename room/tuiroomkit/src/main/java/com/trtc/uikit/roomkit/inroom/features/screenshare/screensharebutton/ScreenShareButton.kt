@@ -58,7 +58,10 @@ class ScreenShareButton @JvmOverloads constructor(
 
     fun bind(roomID: String) {
         this.roomID = roomID
-        subscribe()
+        if (isAttachedToWindow) subscribe() else {
+            subscribeJob?.cancel()
+            subscribeJob = null
+        }
     }
 
     override fun onAttachedToWindow() {

@@ -91,6 +91,11 @@ class RoomParticipantOverlayView @JvmOverloads constructor(
         updatePlaceholder(streamType, hasVideoStream)
     }
 
+    fun updateVolume(volume: Int, microphoneOn: Boolean) {
+        speakingBorder.visibility = if (microphoneOn && volume > 0) VISIBLE else GONE
+        micLevel.setVolume(if (microphoneOn) volume else 0)
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         updateBadges(View.MeasureSpec.getSize(widthMeasureSpec))
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)

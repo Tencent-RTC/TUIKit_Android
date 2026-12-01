@@ -28,7 +28,7 @@ import com.trtc.uikit.roomkit.base.avatar.RoomAvatar
 import com.trtc.uikit.roomkit.base.popup.RoomPopup
 import com.trtc.uikit.roomkit.base.theme.RoomLoadingDotsView
 import com.trtc.uikit.roomkit.base.toast.RoomToast
-import com.trtc.uikit.roomkit.base.theme.TypewriterTextView
+import com.trtc.uikit.roomkit.base.util.translatedText
 import io.trtc.tuikit.atomicxcore.api.ai.AITranscriberStore
 import io.trtc.tuikit.atomicxcore.api.ai.TranscriberMessage
 import kotlinx.coroutines.CoroutineScope
@@ -44,7 +44,7 @@ class TranscriptListView @JvmOverloads constructor(
 
     private val searchInput: EditText
     private val recyclerView: RecyclerView
-    private val adapter = TranscriptAdapter()
+    private lateinit var adapter: TranscriptAdapter
     private val emptyView: View
     private val emptyText: TextView
     private val jumpButton: View
@@ -66,7 +66,6 @@ class TranscriptListView @JvmOverloads constructor(
         jumpButton = findViewById(R.id.transcript_jump)
         copyButton = findViewById(R.id.transcript_copy)
         recyclerView.layoutManager = LinearLayoutManager(context)
-        recyclerView.adapter = adapter
         recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 updateJumpVisibility()
@@ -87,6 +86,8 @@ class TranscriptListView @JvmOverloads constructor(
 
     fun init(roomID: String) {
         this.roomID = roomID
+        adapter = TranscriptAdapter(roomID)
+        recyclerView.adapter = adapter
         subscribe()
     }
 
@@ -162,7 +163,7 @@ class TranscriptListView @JvmOverloads constructor(
 
     private fun copyTranscript() {
         val text = displayedMessages.joinToString("\n") { message ->
-            val translatedText = translatedText(message)
+            val translatedText = translatedText(message, roomID)
             val translation = if (translatedText.isEmpty()) "" else "\n$translatedText"
             val speakerName = message.speakerUserName.ifBlank { message.speakerUserId }
             "[${transcriptTime(message.timestamp)}] $speakerName：${message.sourceText}$translation"
@@ -190,7 +191,8 @@ class TranscriptListView @JvmOverloads constructor(
         settingsPopup.show()
     }
 
-    class TranscriptAdapter : ListAdapter<TranscriberMessage, TranscriptAdapter.TranscriptHolder>(TranscriptDiffCallback) {
+    class TranscriptAdapter(private val roomID: String) :
+        ListAdapter<TranscriberMessage, TranscriptAdapter.TranscriptHolder>(TranscriptDiffCallback) {
 
         private var searchWords = ""
 
@@ -207,39 +209,36 @@ class TranscriptListView @JvmOverloads constructor(
         }
 
         override fun onBindViewHolder(holder: TranscriptHolder, position: Int) {
-            holder.bind(currentList[position], searchWords)
+            holder.bind(currentList[position], searchWords, roomID)
         }
 
         class TranscriptHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
             private val avatar: RoomAvatar = itemView.findViewById(R.id.transcript_avatar)
             private val name: TextView = itemView.findViewById(R.id.transcript_name)
             private val time: TextView = itemView.findViewById(R.id.transcript_time)
-            private val source: TypewriterTextView = itemView.findViewById(R.id.transcript_source)
+            private val source: TextView = itemView.findViewById(R.id.transcript_source)
             private val sourceLoading: RoomLoadingDotsView =
                 itemView.findViewById(R.id.transcript_source_transcribing)
             private val translationContainer: LinearLayout =
                 itemView.findViewById(R.id.transcript_translation_container)
-            private val translation: TypewriterTextView = itemView.findViewById(R.id.transcript_translation)
+            private val translation: TextView = itemView.findViewById(R.id.transcript_translation)
             private val translationLoading: RoomLoadingDotsView =
                 itemView.findViewById(R.id.transcript_translation_transcribing)
 
-            fun bind(message: TranscriberMessage, searchWords: String) {
+            fun bind(message: TranscriberMessage, searchWords: String, roomID: String) {
                 val context = itemView.context
                 val speakerName = message.speakerUserName.ifBlank { message.speakerUserId }
                 avatar.text = speakerName
                 name.text = speakerName
                 time.text = transcriptTime(message.timestamp)
-                source.formatText = { highlighted(it, searchWords) }
-                translation.formatText = { highlighted(it, searchWords) }
                 val isTranscribing = !message.isCompleted
-                source.updateText(message.segmentId, message.sourceText, isTranscribing)
-                sourceLoading.visibility = if (isTranscribing) View.VISIBLE else View.GONE
-                val translatedText = translatedText(message)
+                source.text = highlighted(message.sourceText, searchWords)
+                sourceLoading.visibility = if (isTranscribing) VISIBLE else GONE
+                val translatedText = translatedText(message, roomID)
                 val showTranslation = translatedText.isNotBlank()
-                translationContainer.visibility = if (showTranslation) View.VISIBLE else View.GONE
-                translation.updateText(message.segmentId, translatedText, showTranslation && isTranscribing)
-                translationLoading.visibility =
-                    if (showTranslation && isTranscribing) View.VISIBLE else View.GONE
+                translationContainer.visibility = if (showTranslation) VISIBLE else GONE
+                translation.text = highlighted(translatedText, searchWords)
+                translationLoading.visibility = if (showTranslation && isTranscribing) VISIBLE else GONE
                 val loadingColor = ContextCompat.getColor(context, R.color.roomkit_fg_tertiary)
                 sourceLoading.setDotColor(loadingColor)
                 translationLoading.setDotColor(loadingColor)
@@ -275,6 +274,3 @@ private object TranscriptDiffCallback : DiffUtil.ItemCallback<TranscriberMessage
 }
 
 private fun transcriptTime(timestamp: Long): String = DateFormat.format("HH:mm", timestamp).toString()
-
-private fun translatedText(message: TranscriberMessage): String =
-    message.translationTexts.values.firstOrNull().orEmpty()

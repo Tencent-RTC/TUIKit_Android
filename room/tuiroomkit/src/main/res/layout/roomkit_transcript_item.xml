@@ -63,7 +63,7 @@
                 android:gravity="bottom"
                 android:orientation="horizontal">
 
-                <com.trtc.uikit.roomkit.base.theme.TypewriterTextView
+                <TextView
                     android:id="@+id/transcript_source"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -89,19 +89,13 @@
                 android:orientation="vertical"
                 android:visibility="gone">
 
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginBottom="5dp"
-                    android:background="@color/roomkit_border" />
-
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="bottom"
                     android:orientation="horizontal">
 
-                    <com.trtc.uikit.roomkit.base.theme.TypewriterTextView
+                    <TextView
                         android:id="@+id/transcript_translation"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"

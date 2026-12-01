@@ -319,6 +319,7 @@
     <string name="roomkit_room_chat_file_fallback">文件</string>
     <string name="roomkit_room_chat_image">图片</string>
     <string name="roomkit_room_chat_image_alt">图片</string>
+    <string name="roomkit_room_chat_image_preview">图片预览</string>
     <string name="roomkit_room_chat_input_placeholder">说点什么...</string>
     <string name="roomkit_room_chat_panel">会议聊天</string>
     <string name="roomkit_room_chat_recall">撤回</string>
@@ -328,6 +329,7 @@
     <string name="roomkit_room_chat_resend_confirm_message">确定重新发送这条消息?</string>
     <string name="roomkit_room_chat_resent">消息已重新发送</string>
     <string name="roomkit_room_chat_retry">重发</string>
+    <string name="roomkit_room_chat_failure_mark">!</string>
     <string name="roomkit_room_chat_send_failed">发送失败</string>
     <string name="roomkit_room_chat_sending">发送中…</string>
     <string name="roomkit_room_chat_title">聊天</string>
