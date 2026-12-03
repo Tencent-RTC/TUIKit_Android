@@ -17,7 +17,9 @@ import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.avatar.RoomAvatar
 import com.trtc.uikit.roomkit.base.error.ErrorLocalized
 import com.trtc.uikit.roomkit.base.theme.RoomLoadingDotsView
+import com.trtc.uikit.roomkit.base.theme.RoomShadowDrawable
 import com.trtc.uikit.roomkit.base.util.dp
+import com.trtc.uikit.roomkit.base.util.dpF
 import com.trtc.uikit.roomkit.base.util.translatedText
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.ai.AITranscriberStore
@@ -37,6 +39,13 @@ class CaptionOverlay @JvmOverloads constructor(
 
     var onShowTranscriptList: (() -> Unit)? = null
 
+    private val shadowDrawable = RoomShadowDrawable(
+        color = ContextCompat.getColor(context, R.color.roomkit_caption_overlay_shadow),
+        cornerRadius = context.dpF(12f),
+        blurRadius = context.dpF(20f),
+        offsetX = 0f,
+        offsetY = context.dpF(8f),
+    )
     private val rowsContainer: LinearLayout
     private val closeButton: View
     private val rowViews = mutableListOf<CaptionRowView>()
@@ -45,6 +54,8 @@ class CaptionOverlay @JvmOverloads constructor(
     private var isTranscriptionRunning = false
 
     init {
+        background = shadowDrawable
+        setLayerType(LAYER_TYPE_SOFTWARE, null)
         LayoutInflater.from(context).inflate(R.layout.roomkit_caption_overlay, this, true)
         rowsContainer = findViewById(R.id.caption_rows)
         closeButton = findViewById(R.id.caption_close)
@@ -76,8 +87,10 @@ class CaptionOverlay @JvmOverloads constructor(
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
+        shadowDrawable.setContentInsets(paddingLeft, paddingTop, paddingRight, paddingBottom)
         val hitRect = Rect()
         closeButton.getHitRect(hitRect)
+        hitRect.offset(paddingLeft, paddingTop)
         hitRect.inset(-context.dp(6), -context.dp(6))
         touchDelegate = TouchDelegate(hitRect, closeButton)
     }

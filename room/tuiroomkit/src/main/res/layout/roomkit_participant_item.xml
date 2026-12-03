@@ -11,10 +11,16 @@
     android:paddingEnd="16dp"
     android:paddingBottom="8dp">
 
-    <com.trtc.uikit.roomkit.base.avatar.RoomAvatar
-        android:id="@+id/item_avatar"
+    <FrameLayout
+        android:id="@+id/item_avatar_container"
         android:layout_width="32dp"
-        android:layout_height="32dp" />
+        android:layout_height="32dp">
+
+        <com.trtc.uikit.roomkit.base.avatar.RoomAvatar
+            android:id="@+id/item_avatar"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+    </FrameLayout>
 
     <LinearLayout
         android:layout_width="0dp"

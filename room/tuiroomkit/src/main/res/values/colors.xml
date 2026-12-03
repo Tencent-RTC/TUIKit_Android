@@ -46,8 +46,13 @@
     <color name="roomkit_chat_own_bubble">#1F0071E3</color>
     <color name="roomkit_chat_other_bubble">#0A1C1B1C</color>
     <color name="roomkit_caption_overlay_bg">#94101218</color>
+    <color name="roomkit_caption_overlay_shadow">#38000000</color>
     <color name="roomkit_caption_overlay_border">#1FFFFFFF</color>
     <color name="roomkit_caption_name">#EBFFFFFF</color>
     <color name="roomkit_caption_translation">#9EFFFFFF</color>
     <color name="roomkit_caption_transcribing">#80FFFFFF</color>
+    <color name="roomkit_bg_surface_2">#FFEFEEEF</color>
+    <color name="roomkit_schedule_canvas">#FFF2F3F5</color>
+    <color name="roomkit_wheel_item">#611C1B1C</color>
+    <color name="roomkit_schedule_check_border">#381C1B1C</color>
 </resources>

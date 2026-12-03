@@ -1,8 +1,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/roomkit_bg_caption_overlay"
-    android:elevation="8dp">
+    android:background="@drawable/roomkit_bg_caption_overlay">
 
     <LinearLayout
         android:id="@+id/caption_rows"

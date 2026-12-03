@@ -16,24 +16,30 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.appcompat.widget.AppCompatTextView
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.trtc.uikit.roomkit.R
+import com.trtc.uikit.roomkit.base.avatar.RoomParticipantPreview
 import com.trtc.uikit.roomkit.base.error.ErrorLocalized
 import com.trtc.uikit.roomkit.base.toast.RoomToast
 import com.trtc.uikit.roomkit.base.util.canManage
 import com.trtc.uikit.roomkit.base.util.getDisplayName
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
+import io.trtc.tuikit.atomicxcore.api.ListResultCompletionHandler
 import io.trtc.tuikit.atomicxcore.api.device.DeviceType
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
 import io.trtc.tuikit.atomicxcore.api.room.ParticipantRole
 import io.trtc.tuikit.atomicxcore.api.room.RoomInfo
 import io.trtc.tuikit.atomicxcore.api.room.RoomParticipant
+import io.trtc.tuikit.atomicxcore.api.room.RoomParticipantStatus
 import io.trtc.tuikit.atomicxcore.api.room.RoomParticipantStore
 import io.trtc.tuikit.atomicxcore.api.room.RoomStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 class RoomParticipantListView @JvmOverloads constructor(
@@ -58,7 +64,11 @@ class RoomParticipantListView @JvmOverloads constructor(
     private var participants: List<RoomParticipant> = emptyList()
     private var keyword: String = ""
     private var isCollapsed = false
-    private var displayedParticipants: List<RoomParticipant> = emptyList()
+    private var participantPreviews: List<RoomParticipantPreview> = emptyList()
+    private var previewFlow: Flow<List<RoomParticipantPreview>>? = null
+    private val previewAdapter = ParticipantPreviewAdapter()
+    private val loadedParticipantCursors = mutableSetOf<String>()
+    private var participantPageRequest: Any? = null
     private var subscribeJob: Job? = null
     private val actionPopup by lazy { RoomParticipantActionPopup(context, roomID) }
     private val morePopup by lazy { RoomParticipantMorePopup(context, roomID) }
@@ -76,6 +86,13 @@ class RoomParticipantListView @JvmOverloads constructor(
         muteAllMicrophoneButton = findViewById(R.id.footer_mute_button)
         muteAllCameraButton = findViewById(R.id.footer_camera_button)
         recyclerView.layoutManager = LinearLayoutManager(context)
+        recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_IDLE && !recyclerView.canScrollVertically(1)) {
+                    loadNextParticipantPage()
+                }
+            }
+        })
         joinedHeader.setOnClickListener {
             isCollapsed = !isCollapsed
             joinedHeader.updateCollapsed(isCollapsed)
@@ -103,12 +120,20 @@ class RoomParticipantListView @JvmOverloads constructor(
         })
     }
 
-    fun init(roomID: String) {
+    fun init(roomID: String) = init(roomID, null)
+
+    internal fun init(roomID: String, previews: Flow<List<RoomParticipantPreview>>?) {
         this.roomID = roomID
+        participantPageRequest = null
+        loadedParticipantCursors.clear()
+        previewFlow = previews
+        participants = emptyList()
+        participantPreviews = emptyList()
         participantAdapter = ParticipantAdapter(roomID) { participant ->
             actionPopup.show(participant)
         }
-        recyclerView.adapter = participantAdapter
+        recyclerView.adapter = ConcatAdapter(participantAdapter, previewAdapter)
+        updateList()
         if (isAttachedToWindow) observeParticipants()
     }
 
@@ -127,9 +152,17 @@ class RoomParticipantListView @JvmOverloads constructor(
         subscribeJob?.cancel()
         val participantStore = RoomParticipantStore.create(roomID)
         subscribeJob = CoroutineScope(Dispatchers.Main).launch {
+            previewFlow?.let { flow ->
+                launch {
+                    flow.collect { previews ->
+                        participantPreviews = previews
+                        updateList()
+                    }
+                }
+            }
             launch {
                 participantStore.state.participantList.collect { list ->
-                    participants = list
+                    participants = list.filter { it.roomStatus == RoomParticipantStatus.IN_ROOM }
                     updateList()
                 }
             }
@@ -151,6 +184,28 @@ class RoomParticipantListView @JvmOverloads constructor(
         }
     }
 
+    private fun loadNextParticipantPage() {
+        if (!isAttachedToWindow || isCollapsed || keyword.isNotEmpty() || participantPageRequest != null ||
+            participants.isEmpty() || roomStore.state.currentRoom.value?.roomID != roomID) return
+        val store = RoomParticipantStore.create(roomID)
+        val cursor = store.state.participantListCursor.value
+        if (cursor.isEmpty() || cursor in loadedParticipantCursors) return
+        val request = Any()
+        participantPageRequest = request
+        store.getParticipantList(cursor, object : ListResultCompletionHandler<RoomParticipant> {
+            override fun onSuccess(result: List<RoomParticipant>, cursor: String) = complete(true)
+            override fun onFailure(code: Int, desc: String) = complete(false)
+
+            private fun complete(success: Boolean) {
+                recyclerView.post {
+                    if (participantPageRequest !== request) return@post
+                    participantPageRequest = null
+                    if (success) loadedParticipantCursors.add(cursor)
+                }
+            }
+        })
+    }
+
     private fun updateTitle(count: Int) {
         titleText.text = if (count == 0) {
             context.getString(R.string.roomkit_participants_panel)
@@ -161,9 +216,13 @@ class RoomParticipantListView @JvmOverloads constructor(
 
     private fun updateList() {
         val filtered = filteredParticipants()
-        updateSearchEmptyState(filtered)
-        displayedParticipants = if (isCollapsed) emptyList() else filtered
-        participantAdapter.updateData(displayedParticipants)
+        val joinedIDs = participants.mapTo(mutableSetOf()) { it.userID }
+        val previews = participantPreviews.filter {
+            it.userID !in joinedIDs && (keyword.isEmpty() || it.name.contains(keyword, ignoreCase = true))
+        }
+        updateSearchEmptyState(filtered.isNotEmpty() || previews.isNotEmpty())
+        participantAdapter.updateData(if (isCollapsed) emptyList() else filtered)
+        previewAdapter.updateData(previews)
     }
 
     private fun filteredParticipants(): List<RoomParticipant> {
@@ -171,8 +230,8 @@ class RoomParticipantListView @JvmOverloads constructor(
         return participants.filter { it.getDisplayName().contains(keyword, ignoreCase = true) }
     }
 
-    private fun updateSearchEmptyState(filtered: List<RoomParticipant>) {
-        val showEmpty = filtered.isEmpty() && keyword.isNotEmpty()
+    private fun updateSearchEmptyState(hasResults: Boolean) {
+        val showEmpty = !hasResults && keyword.isNotEmpty()
         emptyView.visibility = if (showEmpty) View.VISIBLE else View.GONE
         joinedHeader.visibility = if (showEmpty) View.GONE else View.VISIBLE
         recyclerView.visibility = if (showEmpty) View.GONE else View.VISIBLE
@@ -279,6 +338,45 @@ class ParticipantAdapter(
             onParticipantTap(participant)
         }
     }
+}
+
+private class ParticipantPreviewAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+    private var previews: List<RoomParticipantPreview> = emptyList()
+
+    fun updateData(list: List<RoomParticipantPreview>) {
+        if (previews == list) return
+        previews = list
+        notifyDataSetChanged()
+    }
+
+    override fun getItemCount(): Int = if (previews.isEmpty()) 0 else previews.size + 1
+
+    override fun getItemViewType(position: Int): Int = if (position == 0) 0 else 1
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        if (viewType == 0) return Header(RoomParticipantSectionView(parent.context).apply {
+            layoutParams = RecyclerView.LayoutParams(-1, -2)
+            findViewById<View>(R.id.section_chevron).visibility = View.INVISIBLE
+            updateCount(0)
+        })
+        val view = LayoutInflater.from(parent.context).inflate(R.layout.roomkit_participant_item, parent, false)
+        return RoomParticipantListCell(view)
+    }
+
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        when (holder) {
+            is Header -> holder.section.setTitle(holder.section.context.getString(
+                R.string.roomkit_participants_not_joined_count, previews.size.toString()))
+            is RoomParticipantListCell -> holder.bindPreview(previews[position - 1])
+        }
+    }
+
+    override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
+        (holder as? RoomParticipantListCell)?.clearPreview()
+        super.onViewRecycled(holder)
+    }
+
+    private class Header(val section: RoomParticipantSectionView) : RecyclerView.ViewHolder(section)
 }
 
 class RoomParticipantSectionView @JvmOverloads constructor(
