@@ -8,12 +8,14 @@ import android.widget.FrameLayout
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.AppCompatTextView
 import com.trtc.uikit.roomkit.R
+import com.trtc.uikit.roomkit.base.avatar.RoomParticipantPreview
 import com.trtc.uikit.roomkit.base.popup.RoomPopup
 import com.trtc.uikit.roomkit.inroom.features.participants.participantlist.RoomParticipantListView
 import io.trtc.tuikit.atomicxcore.api.room.RoomStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 class RoomParticipantButton @JvmOverloads constructor(
@@ -31,6 +33,8 @@ class RoomParticipantButton @JvmOverloads constructor(
                 if (value) R.drawable.roomkit_bg_toolbar_button_active else R.drawable.roomkit_bg_toolbar_button,
             )
         }
+
+    var participantPreviews: Flow<List<RoomParticipantPreview>>? = null
 
     private val countText: AppCompatTextView
     private val popup = RoomPopup(context)
@@ -82,7 +86,7 @@ class RoomParticipantButton @JvmOverloads constructor(
     private fun showPopup() {
         if (sheetContent == null) {
             sheetContent = RoomParticipantListView(context).also {
-                it.init(roomID)
+                it.init(roomID, participantPreviews)
                 popup.setContentView(it)
             }
         }
