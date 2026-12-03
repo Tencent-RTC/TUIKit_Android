@@ -1,15 +1,16 @@
 package com.tencent.uikit.app.room
 
 import android.content.Context
+import android.content.Intent
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.Toast
 import androidx.appcompat.widget.AppCompatTextView
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.avatar.RoomAvatar
 import com.trtc.uikit.roomkit.base.util.getDisplayName
+import com.trtc.uikit.roomkit.preroom.RoomScheduleActivity
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
 import io.trtc.tuikit.atomicxcore.api.login.UserProfile
 import kotlinx.coroutines.CoroutineScope
@@ -43,7 +44,7 @@ class RoomHomeView @JvmOverloads constructor(
             onJoin?.invoke()
         }
         findViewById<View>(R.id.schedule_button).setOnClickListener {
-            Toast.makeText(context, com.tencent.uikit.app.R.string.app_home_coming_soon, Toast.LENGTH_SHORT).show()
+            context.startActivity(Intent(context, RoomScheduleActivity::class.java))
         }
         avatar.setOnClickListener { showProfilePopup() }
     }

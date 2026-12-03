@@ -7,16 +7,15 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <ScrollView
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:fillViewport="true"
         android:fitsSystemWindows="true"
-        android:overScrollMode="never">
+        android:orientation="vertical">
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="match_parent"
             android:orientation="vertical">
 
             <LinearLayout
@@ -134,6 +133,7 @@
                 </LinearLayout>
 
                 <LinearLayout
+                    android:id="@+id/schedule_entry"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -176,7 +176,7 @@
                 android:layout_marginStart="12dp"
                 android:layout_marginTop="16dp"
                 android:layout_marginEnd="12dp"
-                android:layout_marginBottom="16dp"
+                android:layout_marginBottom="8dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
@@ -208,29 +208,12 @@
                         android:fontFamily="sans-serif-medium" />
                 </LinearLayout>
 
-                <LinearLayout
+                <com.trtc.uikit.roomkit.preroom.schedule.RoomScheduledListView
+                    android:id="@+id/scheduled_list"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:orientation="vertical">
-
-                    <ImageView
-                        android:layout_width="232dp"
-                        android:layout_height="116dp"
-                        android:contentDescription="@string/roomkit_calendar_empty_recent"
-                        android:src="@drawable/roomkit_illustration_agenda_empty" />
-
-                    <TextView
-                        android:textColor="@color/roomkit_fg_secondary"
-                        android:textSize="@dimen/roomkit_fs_lg"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:includeFontPadding="false"
-                        android:text="@string/roomkit_calendar_empty_recent" />
-                </LinearLayout>
+                    android:layout_weight="1" />
             </LinearLayout>
         </LinearLayout>
-    </ScrollView>
+    </LinearLayout>
 </merge>

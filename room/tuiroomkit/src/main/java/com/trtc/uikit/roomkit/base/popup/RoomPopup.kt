@@ -37,6 +37,7 @@ class RoomPopup(context: Context) {
     private val activity: Activity
     private var suppressDismissCallback = false
     private var previousLightStatusBars: Boolean? = null
+    private var contentHeight = ContentHeight.FILL
 
     var onDismiss: ((DismissReason) -> Unit)? = null
 
@@ -65,10 +66,16 @@ class RoomPopup(context: Context) {
             orientation = LinearLayout.VERTICAL
         }
         handleArea = FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(20))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(12))
             addView(
                 View(context).apply {
-                    layoutParams = FrameLayout.LayoutParams(context.dp(36), context.dp(4), Gravity.CENTER)
+                    layoutParams = FrameLayout.LayoutParams(
+                        context.dp(36),
+                        context.dp(4),
+                        Gravity.CENTER_HORIZONTAL or Gravity.TOP,
+                    ).apply {
+                        topMargin = context.dp(8)
+                    }
                 },
             )
         }
@@ -115,16 +122,24 @@ class RoomPopup(context: Context) {
     }
 
     fun setContentView(view: View, height: ContentHeight = ContentHeight.FILL) {
+        contentHeight = height
         contentContainer.removeAllViews()
         contentContainer.addView(
             view,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
-        view.layoutParams.height = if (height == ContentHeight.AUTO) {
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        } else {
-            (displayHeightPx * heightFraction).toInt()
+        updateContentHeight()
+    }
+
+    private fun updateContentHeight() {
+        val view = contentContainer.getChildAt(0) ?: return
+        val panelHeight = (displayHeightPx * heightFraction).toInt()
+        view.layoutParams.height = when (contentHeight) {
+            ContentHeight.AUTO -> ViewGroup.LayoutParams.WRAP_CONTENT
+            ContentHeight.FILL ->
+                (panelHeight - handleArea.layoutParams.height - panelView.paddingBottom).coerceAtLeast(0)
         }
+        view.requestLayout()
     }
 
     fun show() {
@@ -150,6 +165,7 @@ class RoomPopup(context: Context) {
         val navigationBarBottom = ViewCompat.getRootWindowInsets(activity.window.decorView)
             ?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
         panelView.setPadding(0, 0, 0, max(navigationBarBottom, activity.dp(MIN_BOTTOM_CLEARANCE_DP)))
+        updateContentHeight()
     }
 
     fun dismiss() {
@@ -187,8 +203,9 @@ class RoomPopup(context: Context) {
 
     private fun applyHandleBarVisibility() {
         handleArea.visibility = if (showsHandleBar) View.VISIBLE else View.GONE
-        handleArea.layoutParams.height = if (showsHandleBar) dialog.context.dp(20) else 0
+        handleArea.layoutParams.height = if (showsHandleBar) dialog.context.dp(12) else 0
         handleArea.requestLayout()
+        updateContentHeight()
     }
 
     private inner class PanelView(context: Context) : LinearLayout(context) {

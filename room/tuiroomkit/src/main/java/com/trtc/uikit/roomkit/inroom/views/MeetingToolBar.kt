@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.Space
 import androidx.appcompat.widget.AppCompatTextView
 import com.trtc.uikit.roomkit.R
+import com.trtc.uikit.roomkit.base.avatar.RoomParticipantPreview
 import com.trtc.uikit.roomkit.base.popup.RoomPopup
 import com.trtc.uikit.roomkit.base.util.applyBottomWindowInsets
 import com.trtc.uikit.roomkit.base.util.dp
@@ -29,6 +30,7 @@ import io.trtc.tuikit.atomicxcore.api.room.RoomParticipantStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 interface TitleDisplaying {
@@ -42,6 +44,10 @@ class MeetingToolBar @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     var onShowTranscriptList: (() -> Unit)? = null
+
+    var participantPreviews: Flow<List<RoomParticipantPreview>>?
+        get() = participantButton.participantPreviews
+        set(value) { participantButton.participantPreviews = value }
 
     private val container: LinearLayout
     private val micButton = RoomMicButton(context)
