@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="136dp"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="6dp">
+
+    <LinearLayout
+        android:id="@+id/edit_meeting_button"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="16dp">
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:contentDescription="@string/roomkit_pre_room_edit_meeting"
+            android:src="@drawable/roomkit_icon_rename" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:text="@string/roomkit_pre_room_edit_meeting"
+            android:textColor="@color/roomkit_fg_primary"
+            android:textSize="@dimen/roomkit_fs_lg" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/cancel_meeting_button"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="16dp">
+        <ImageView
+            android:id="@+id/cancel_meeting_icon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:contentDescription="@string/roomkit_pre_room_cancel_meeting"
+            android:src="@drawable/roomkit_icon_delete" />
+        <TextView
+            android:id="@+id/cancel_meeting_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:text="@string/roomkit_pre_room_cancel_meeting"
+            android:textColor="@color/roomkit_danger"
+            android:textSize="@dimen/roomkit_fs_lg" />
+    </LinearLayout>
+</LinearLayout>
