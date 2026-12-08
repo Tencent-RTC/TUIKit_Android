@@ -4,9 +4,9 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:background="@color/roomkit_schedule_canvas">
+        android:background="@color/roomkit_bg_form_canvas">
 
-        <com.trtc.uikit.roomkit.preroom.RoomNavigationBar
+        <com.trtc.uikit.roomkit.base.theme.RoomNavigationBar
             android:id="@+id/navigation"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
@@ -18,7 +18,7 @@
             android:layout_marginStart="16dp"
             android:layout_marginTop="12dp"
             android:layout_marginEnd="16dp"
-            android:background="@drawable/roomkit_bg_schedule_search_plain"
+            android:background="@drawable/roomkit_bg_selected_user_list_search"
             android:drawableStart="@drawable/roomkit_icon_search"
             android:drawablePadding="8dp"
             android:hint="@string/roomkit_participants_search_placeholder"
@@ -37,23 +37,48 @@
             android:layout_height="0dp"
             android:layout_weight="1">
 
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/member_list"
+            <androidx.core.widget.NestedScrollView
+                android:id="@+id/member_list_scroll"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="12dp"
+                android:layout_marginEnd="16dp"
                 android:overScrollMode="never"
-                android:paddingTop="8dp" />
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/member_list"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/roomkit_bg_button_secondary"
+                        android:clipToOutline="true"
+                        android:overScrollMode="never"
+                        android:paddingTop="4dp"
+                        android:paddingBottom="4dp" />
+
+                    <Space
+                        android:layout_width="match_parent"
+                        android:layout_height="28dp" />
+                </LinearLayout>
+            </androidx.core.widget.NestedScrollView>
 
             <TextView
                 android:id="@+id/member_empty_text"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_gravity="center"
+                android:layout_gravity="top|center_horizontal"
                 android:gravity="center"
-                android:padding="24dp"
-                android:text="@string/roomkit_schedule_no_members"
-                android:textColor="@color/roomkit_fg_secondary"
-                android:textSize="14sp"
+                android:paddingTop="48dp"
+                android:paddingBottom="48dp"
+                android:text="@string/roomkit_selected_user_list_empty"
+                android:textColor="@color/roomkit_fg_tertiary"
+                android:textSize="@dimen/roomkit_fs_md"
                 android:visibility="gone" />
         </FrameLayout>
     </LinearLayout>

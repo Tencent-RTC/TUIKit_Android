@@ -1,4 +1,4 @@
-package com.trtc.uikit.roomkit.base.wheelpicker
+package com.trtc.uikit.roomkit.base.theme
 
 import android.content.Context
 import android.graphics.Typeface
@@ -61,7 +61,7 @@ class RoomWheelPicker(private val context: Context) {
         val context = this@RoomWheelPicker.context
         return FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(44))
-            addView(actionView(context.getString(R.string.roomkit_schedule_cancel), false) {
+            addView(actionView(context.getString(R.string.roomkit_common_cancel), false) {
                 popup.dismiss()
             }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, context.dp(44), Gravity.START))
             addView(TextView(context).apply {
@@ -75,7 +75,7 @@ class RoomWheelPicker(private val context: Context) {
                 marginStart = context.dp(72)
                 marginEnd = context.dp(72)
             })
-            addView(actionView(context.getString(R.string.roomkit_schedule_done), true) {
+            addView(actionView(context.getString(R.string.roomkit_common_confirm), true) {
                 val values = columns.mapIndexed { index, column -> column.items[selectedIndices[index]].value }
                 popup.dismiss()
                 onConfirm?.invoke(values)
@@ -105,7 +105,7 @@ class RoomWheelPicker(private val context: Context) {
         val selection = View(context).apply {
             background = GradientDrawable().apply {
                 cornerRadius = context.dp(8).toFloat()
-                setColor(ContextCompat.getColor(context, R.color.roomkit_schedule_canvas))
+                setColor(ContextCompat.getColor(context, R.color.roomkit_bg_form_canvas))
             }
         }
         container.addView(selection, FrameLayout.LayoutParams(

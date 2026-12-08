@@ -351,7 +351,7 @@ class RoomParticipantActionPopup(private val context: Context, private val roomI
         val dialog = showConfirmDialog(
             R.string.roomkit_participants_rename,
             context.getString(R.string.roomkit_participants_rename_desc),
-            R.string.roomkit_participants_confirm,
+            R.string.roomkit_common_confirm,
             contentView = input,
         ) {
             val name = input.text?.toString()?.trim().orEmpty()

@@ -1,0 +1,26 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp"
+    android:height="20dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M20,11 V7 a2.5,2.5 0 0 0 -2.5,-2.5 h-11 A2.5,2.5 0 0 0 4,7 v10.5 A2.5,2.5 0 0 0 6.5,20 H11"
+        android:strokeColor="@color/roomkit_danger"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M8,2.8 v3.4 M16,2.8 v3.4 M4,9.5 h16"
+        android:strokeColor="@color/roomkit_danger"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M21.5,17.5 a4,4 0 1 0 -8,0 a4,4 0 1 0 8,0"
+        android:strokeColor="@color/roomkit_danger"
+        android:strokeWidth="1.8" />
+    <path
+        android:pathData="M16,16 l3,3 M19,16 l-3,3"
+        android:strokeColor="@color/roomkit_danger"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round" />
+</vector>

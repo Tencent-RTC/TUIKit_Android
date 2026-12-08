@@ -1,4 +1,4 @@
-package com.trtc.uikit.roomkit.preroom.schedule
+package com.trtc.uikit.roomkit.inroom.features.userpicker
 
 import android.content.Context
 import android.graphics.Rect
@@ -31,7 +31,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-class RoomScheduleUserPicker(context: Context) {
+class RoomUserPicker(context: Context) {
 
     interface Listener {
         fun onConfirm(attendees: List<RoomUser>)
@@ -40,7 +40,7 @@ class RoomScheduleUserPicker(context: Context) {
     internal var listener: Listener? = null
 
     private val popup = RoomPopup(context)
-    private val root = LayoutInflater.from(context).inflate(R.layout.roomkit_schedule_user_picker, null, false)
+    private val root = LayoutInflater.from(context).inflate(R.layout.roomkit_user_picker, null, false)
     private val cancelButton: TextView = root.findViewById(R.id.cancel_button)
     private val backIcon: ImageView = root.findViewById(R.id.back_icon)
     private val titleText: TextView = root.findViewById(R.id.picker_title)
@@ -51,9 +51,8 @@ class RoomScheduleUserPicker(context: Context) {
     private val selectedCount: TextView = root.findViewById(R.id.selected_count)
     private val selectedFacesScroll: HorizontalScrollView = root.findViewById(R.id.selected_faces_scroll)
     private val selectedFaces: LinearLayout = root.findViewById(R.id.selected_faces)
-    private val emptyView: View = root.findViewById(R.id.empty_view)
-    private val emptyText: TextView = root.findViewById(R.id.empty_text)
-    private val adapter = ContactAdapter { handleContactClick(it) }
+    private val emptyText: TextView = root.findViewById(R.id.empty_view)
+    private val adapter = RoomUserPickerAdapter { handleContactClick(it) }
     private val selected = mutableListOf<RoomUser>()
     private var contacts: List<RoomUser> = emptyList()
     private var subscribeJob: Job? = null
@@ -184,18 +183,18 @@ class RoomScheduleUserPicker(context: Context) {
             0,
         )
         cancelButton.text = root.context.getString(
-            if (isSelectedPage) R.string.roomkit_pre_room_back else R.string.roomkit_schedule_cancel,
+            if (isSelectedPage) R.string.roomkit_common_back else R.string.roomkit_common_cancel,
         )
         titleText.text = if (isSelectedPage) {
-            root.context.getString(R.string.roomkit_schedule_selected_count, selected.size.toString())
+            root.context.getString(R.string.roomkit_user_picker_selected_count, selected.size.toString())
         } else {
-            root.context.getString(R.string.roomkit_schedule_pick_contacts)
+            root.context.getString(R.string.roomkit_user_picker_pick_contacts)
         }
         confirmButton.visibility = if (isSelectedPage) View.GONE else View.VISIBLE
         confirmButton.text = if (selected.isEmpty()) {
-            root.context.getString(R.string.roomkit_schedule_done)
+            root.context.getString(R.string.roomkit_common_confirm)
         } else {
-            root.context.getString(R.string.roomkit_schedule_confirm_with_count, selected.size.toString())
+            root.context.getString(R.string.roomkit_user_picker_confirm_with_count, selected.size.toString())
         }
         searchInput.visibility = if (isSelectedPage) View.GONE else View.VISIBLE
         updateSelectedSummary()
@@ -206,7 +205,7 @@ class RoomScheduleUserPicker(context: Context) {
         val isVisible = selected.isNotEmpty() && !isSelectedPage
         selectedSummary.visibility = if (isVisible) View.VISIBLE else View.GONE
         selectedDivider.visibility = if (isVisible) View.VISIBLE else View.GONE
-        selectedCount.text = root.context.getString(R.string.roomkit_schedule_selected_count, selected.size.toString())
+        selectedCount.text = root.context.getString(R.string.roomkit_user_picker_selected_count, selected.size.toString())
         selectedFaces.removeAllViews()
         selected.forEachIndexed { index, user ->
             val avatar = RoomAvatar(root.context).apply {
@@ -234,8 +233,8 @@ class RoomScheduleUserPicker(context: Context) {
         adapter.isRemoveMode = isSelectedPage
         adapter.selectedIDs = selected.map { it.userID }.toSet()
         adapter.updateData(data)
-        emptyView.visibility = if (data.isEmpty()) View.VISIBLE else View.GONE
-        emptyText.setText(if (query.isEmpty()) R.string.roomkit_schedule_no_contacts else R.string.roomkit_schedule_attendee_empty)
+        emptyText.visibility = if (data.isEmpty()) View.VISIBLE else View.GONE
+        emptyText.setText(if (query.isEmpty()) R.string.roomkit_user_picker_no_contacts else R.string.roomkit_user_picker_search_empty)
     }
 
     private fun cleanup() {
@@ -251,22 +250,22 @@ class RoomScheduleUserPicker(context: Context) {
     )
 }
 
-private class ContactAdapter(
+private class RoomUserPickerAdapter(
     private val onContactClick: (RoomUser) -> Unit,
-) : RecyclerView.Adapter<ContactAdapter.ContactHolder>() {
+) : RecyclerView.Adapter<RoomUserPickerAdapter.RoomUserPickerHolder>() {
 
     var isRemoveMode = false
     var selectedIDs: Set<String> = emptySet()
     private val items = mutableListOf<RoomUser>()
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ContactHolder {
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RoomUserPickerHolder {
         val view = LayoutInflater.from(parent.context)
-            .inflate(R.layout.roomkit_schedule_contact_item, parent, false)
-        return ContactHolder(view)
+            .inflate(R.layout.roomkit_user_picker_item, parent, false)
+        return RoomUserPickerHolder(view)
     }
 
-    override fun onBindViewHolder(holder: ContactHolder, position: Int) {
-        holder.bind(items[position])
+    override fun onBindViewHolder(holder: RoomUserPickerHolder, position: Int) {
+        holder.bind(items[position], position == 0)
     }
 
     override fun getItemCount(): Int = items.size
@@ -277,13 +276,13 @@ private class ContactAdapter(
         notifyDataSetChanged()
     }
 
-    inner class ContactHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+    inner class RoomUserPickerHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val avatar: RoomAvatar = itemView.findViewById(R.id.item_avatar)
         private val nameText: TextView = itemView.findViewById(R.id.item_name)
         private val checkIcon: ImageView = itemView.findViewById(R.id.item_check)
         private val removeButton: TextView = itemView.findViewById(R.id.item_remove)
 
-        fun bind(item: RoomUser) {
+        fun bind(item: RoomUser, isFirst: Boolean) {
             avatar.text = item.getDisplayName()
             avatar.url = item.avatarURL
             nameText.text = item.getDisplayName()
@@ -292,6 +291,7 @@ private class ContactAdapter(
             checkIcon.isSelected = isSelected
             checkIcon.imageAlpha = if (isSelected) 255 else 0
             removeButton.visibility = if (isRemoveMode) View.VISIBLE else View.GONE
+            (itemView.layoutParams as ViewGroup.MarginLayoutParams).topMargin = if (isFirst) 0 else itemView.context.dp(2)
             itemView.setOnClickListener { onContactClick(item) }
         }
     }

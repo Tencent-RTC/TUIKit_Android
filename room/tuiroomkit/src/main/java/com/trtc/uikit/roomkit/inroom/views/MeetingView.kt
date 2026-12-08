@@ -6,7 +6,6 @@ import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.widget.FrameLayout
 import com.trtc.uikit.roomkit.R
-import com.trtc.uikit.roomkit.base.avatar.RoomParticipantPreview
 import com.trtc.uikit.roomkit.base.dialog.RoomDialog
 import com.trtc.uikit.roomkit.base.error.ErrorLocalized
 import com.trtc.uikit.roomkit.base.popup.RoomPopup
@@ -43,7 +42,6 @@ import io.trtc.tuikit.atomicxcore.api.room.RoomType
 import io.trtc.tuikit.atomicxcore.api.room.RoomUser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 class MeetingView @JvmOverloads constructor(
@@ -58,10 +56,6 @@ class MeetingView @JvmOverloads constructor(
     private val sharingPlaceholder: RoomScreenSharingPlaceholderView
     private val captionOverlay: CaptionOverlay
     private val loadingView: MeetingLoadingView
-
-    var participantPreviews: Flow<List<RoomParticipantPreview>>?
-        get() = toolBar.participantPreviews
-        set(value) { toolBar.participantPreviews = value }
 
     private val roomStore = RoomStore.shared()
     private lateinit var participantStore: RoomParticipantStore
@@ -102,15 +96,6 @@ class MeetingView @JvmOverloads constructor(
         when (behavior) {
             is RoomBehavior.CreateAndJoinRoom -> quickStart(behavior.options)
             RoomBehavior.Join -> joinRoom()
-            RoomBehavior.AttachToJoinedRoom -> {
-                loadingView.hide()
-                if (roomStore.state.currentRoom.value?.roomID == roomID) {
-                    applyConnectConfig()
-                    participantStore.getParticipantList(null, null)
-                } else {
-                    closeMeetingPage()
-                }
-            }
         }
     }
 
@@ -505,7 +490,6 @@ class MeetingView @JvmOverloads constructor(
     sealed class RoomBehavior {
         class CreateAndJoinRoom(val options: CreateRoomOptions) : RoomBehavior()
         object Join : RoomBehavior()
-        object AttachToJoinedRoom : RoomBehavior()
     }
 
     data class ConnectConfig(

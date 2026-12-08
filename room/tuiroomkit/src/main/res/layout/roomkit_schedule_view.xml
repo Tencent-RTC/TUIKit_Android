@@ -4,9 +4,9 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:background="@color/roomkit_schedule_canvas">
+        android:background="@color/roomkit_bg_form_canvas">
 
-        <com.trtc.uikit.roomkit.preroom.RoomNavigationBar
+        <com.trtc.uikit.roomkit.base.theme.RoomNavigationBar
             android:id="@+id/navigation"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
@@ -63,7 +63,7 @@
                             android:hint="@string/roomkit_schedule_topic_placeholder"
                             android:imeOptions="actionDone"
                             android:inputType="text"
-                            android:maxLength="64"
+                            android:maxLength="15"
                             android:maxLines="1"
                             android:padding="0dp"
                             android:singleLine="true"
@@ -182,7 +182,7 @@
                         <TextView
                             android:layout_width="88dp"
                             android:layout_height="wrap_content"
-                            android:text="@string/roomkit_schedule_participants"
+                            android:text="@string/roomkit_common_participants"
                             android:textColor="@color/roomkit_fg_primary"
                             android:textSize="@dimen/roomkit_fs_lg" />
 
@@ -241,7 +241,7 @@
                             android:layout_width="16dp"
                             android:layout_height="16dp"
                             android:layout_marginStart="4dp"
-                            android:contentDescription="@string/roomkit_schedule_participants"
+                            android:contentDescription="@string/roomkit_common_participants"
                             android:src="@drawable/roomkit_icon_chevron_right_tertiary" />
                     </LinearLayout>
                 </LinearLayout>
@@ -376,7 +376,7 @@
             android:id="@+id/form_footer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@color/roomkit_schedule_canvas"
+            android:background="@color/roomkit_bg_form_canvas"
             android:paddingStart="16dp"
             android:paddingTop="8dp"
             android:paddingEnd="16dp"

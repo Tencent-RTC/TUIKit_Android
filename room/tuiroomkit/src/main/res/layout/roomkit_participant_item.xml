@@ -11,16 +11,10 @@
     android:paddingEnd="16dp"
     android:paddingBottom="8dp">
 
-    <FrameLayout
-        android:id="@+id/item_avatar_container"
+    <com.trtc.uikit.roomkit.base.avatar.RoomAvatar
+        android:id="@+id/item_avatar"
         android:layout_width="32dp"
-        android:layout_height="32dp">
-
-        <com.trtc.uikit.roomkit.base.avatar.RoomAvatar
-            android:id="@+id/item_avatar"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent" />
-    </FrameLayout>
+        android:layout_height="32dp" />
 
     <LinearLayout
         android:layout_width="0dp"
@@ -61,7 +55,7 @@
             android:textSize="@dimen/roomkit_fs_xs"
             android:textStyle="bold"
             android:textColor="@color/roomkit_role_owner_fg"
-            android:text="@string/roomkit_participants_owner"
+            android:text="@string/roomkit_common_host"
             android:id="@+id/item_owner_tag"
             android:layout_width="wrap_content"
             android:layout_height="18dp"

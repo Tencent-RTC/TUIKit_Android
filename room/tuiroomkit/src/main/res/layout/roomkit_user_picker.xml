@@ -15,8 +15,8 @@
             android:layout_height="16dp"
             android:layout_gravity="start|center_vertical"
             android:layout_marginStart="16dp"
-            android:contentDescription="@string/roomkit_pre_room_back"
-            android:src="@drawable/roomkit_icon_back_16"
+            android:contentDescription="@string/roomkit_common_back"
+            android:src="@drawable/roomkit_icon_back_small"
             android:visibility="gone" />
 
         <TextView
@@ -27,7 +27,7 @@
             android:gravity="center"
             android:paddingStart="16dp"
             android:paddingEnd="16dp"
-            android:text="@string/roomkit_schedule_cancel"
+            android:text="@string/roomkit_common_cancel"
             android:textColor="@color/roomkit_fg_secondary"
             android:textSize="@dimen/roomkit_fs_md" />
 
@@ -39,7 +39,7 @@
             android:gravity="center"
             android:includeFontPadding="false"
             android:maxLines="1"
-            android:text="@string/roomkit_schedule_pick_contacts"
+            android:text="@string/roomkit_user_picker_pick_contacts"
             android:textColor="@color/roomkit_fg_primary"
             android:textSize="@dimen/roomkit_fs_lg"
             android:textStyle="bold"
@@ -53,7 +53,7 @@
             android:gravity="center"
             android:paddingStart="16dp"
             android:paddingEnd="16dp"
-            android:text="@string/roomkit_schedule_done"
+            android:text="@string/roomkit_common_confirm"
             android:textColor="@color/roomkit_accent"
             android:textSize="@dimen/roomkit_fs_md"
             android:textStyle="bold"
@@ -68,7 +68,7 @@
         android:layout_marginTop="4dp"
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="4dp"
-        android:background="@drawable/roomkit_bg_schedule_search"
+        android:background="@drawable/roomkit_bg_user_picker_search"
         android:drawableStart="@drawable/roomkit_icon_search"
         android:drawablePadding="6dp"
         android:gravity="center_vertical"
@@ -122,7 +122,7 @@
             android:layout_width="16dp"
             android:layout_height="16dp"
             android:layout_marginStart="10dp"
-            android:contentDescription="@string/roomkit_schedule_participants"
+            android:contentDescription="@string/roomkit_common_participants"
             android:src="@drawable/roomkit_icon_chevron_right_tertiary" />
     </LinearLayout>
 
@@ -132,46 +132,31 @@
         android:layout_height="1dp"
         android:layout_marginStart="16dp"
         android:layout_marginEnd="16dp"
-        android:background="@drawable/roomkit_schedule_divider"
+        android:background="@drawable/roomkit_bg_divider_line"
         android:visibility="gone" />
 
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
-
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/contact_list"
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:overScrollMode="never"
-            android:paddingTop="4dp"
-            android:paddingBottom="8dp" />
+            android:layout_height="0dp"
+            android:layout_weight="1">
 
-        <LinearLayout
-            android:id="@+id/empty_view"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:padding="24dp"
-            android:visibility="gone">
-
-            <ImageView
-                android:layout_width="120dp"
-                android:layout_height="96dp"
-                android:contentDescription="@string/roomkit_schedule_no_contacts"
-                android:src="@drawable/roomkit_illustration_agenda_empty" />
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/contact_list"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:overScrollMode="never"
+                android:paddingTop="4dp"
+                android:paddingBottom="8dp" />
 
             <TextView
-                android:id="@+id/empty_text"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="@string/roomkit_schedule_no_contacts"
-                android:textColor="@color/roomkit_fg_secondary"
-                android:textSize="14sp" />
-        </LinearLayout>
-    </FrameLayout>
-</LinearLayout>
+                android:id="@+id/empty_view"
+                android:layout_width="match_parent"
+                android:layout_height="160dp"
+                android:gravity="center"
+                android:text="@string/roomkit_user_picker_no_contacts"
+                android:textColor="@color/roomkit_fg_tertiary"
+                android:textSize="@dimen/roomkit_fs_md"
+                android:visibility="gone" />
+        </FrameLayout>
+    </LinearLayout>

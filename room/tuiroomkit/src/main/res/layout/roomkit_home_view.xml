@@ -81,10 +81,13 @@
                         android:textColor="@color/roomkit_fg_primary"
                         android:textSize="@dimen/roomkit_fs_md"
                         android:id="@+id/quick_meeting_label"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
+                        android:gravity="center_horizontal"
                         android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:ellipsize="end"
                         android:text="@string/roomkit_pre_room_quick_meeting"
                         android:fontFamily="sans-serif-medium" />
                 </LinearLayout>
@@ -124,10 +127,13 @@
                         android:textColor="@color/roomkit_fg_primary"
                         android:textSize="@dimen/roomkit_fs_md"
                         android:id="@+id/join_label"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
+                        android:gravity="center_horizontal"
                         android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:ellipsize="end"
                         android:text="@string/roomkit_pre_room_join"
                         android:fontFamily="sans-serif-medium" />
                 </LinearLayout>
@@ -159,10 +165,13 @@
                         android:textColor="@color/roomkit_fg_primary"
                         android:textSize="@dimen/roomkit_fs_md"
                         android:id="@+id/schedule_label"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
+                        android:gravity="center_horizontal"
                         android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:ellipsize="end"
                         android:text="@string/roomkit_schedule_title"
                         android:fontFamily="sans-serif-medium" />
                 </LinearLayout>
@@ -208,7 +217,7 @@
                         android:fontFamily="sans-serif-medium" />
                 </LinearLayout>
 
-                <com.trtc.uikit.roomkit.preroom.schedule.RoomScheduledListView
+                <com.trtc.uikit.roomkit.preroom.schedule.RoomScheduleListView
                     android:id="@+id/scheduled_list"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"

@@ -10,7 +10,7 @@ import androidx.appcompat.widget.AppCompatTextView
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.avatar.RoomAvatar
 import com.trtc.uikit.roomkit.base.util.getDisplayName
-import com.trtc.uikit.roomkit.preroom.RoomScheduleActivity
+import com.trtc.uikit.roomkit.preroom.schedule.RoomScheduleActivity
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
 import io.trtc.tuikit.atomicxcore.api.login.UserProfile
 import kotlinx.coroutines.CoroutineScope

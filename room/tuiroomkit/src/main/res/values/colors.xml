@@ -52,7 +52,7 @@
     <color name="roomkit_caption_translation">#9EFFFFFF</color>
     <color name="roomkit_caption_transcribing">#80FFFFFF</color>
     <color name="roomkit_bg_surface_2">#FFEFEEEF</color>
-    <color name="roomkit_schedule_canvas">#FFF2F3F5</color>
+    <color name="roomkit_bg_form_canvas">#FFF2F3F5</color>
     <color name="roomkit_wheel_item">#611C1B1C</color>
-    <color name="roomkit_schedule_check_border">#381C1B1C</color>
+    <color name="roomkit_user_picker_check_border">#381C1B1C</color>
 </resources>

@@ -55,6 +55,10 @@ class RoomPopup(context: Context) {
     var showsHandleBar: Boolean = true
         set(value) { field = value; applyHandleBarVisibility() }
 
+    var closeOnMask: Boolean = true
+
+    var dragDismiss: Boolean = true
+
     init {
         require(context is Activity) { "RoomPopup requires an Activity context" }
         activity = context
@@ -82,7 +86,7 @@ class RoomPopup(context: Context) {
         panelBackgroundColor = ContextCompat.getColor(context, R.color.roomkit_bg_surface)
         panelBorderColor = ContextCompat.getColor(context, R.color.roomkit_popup_border)
         contentContainer = ClampedFrame(context).apply {
-            maxHeightPx = (displayHeightPx * MAX_HEIGHT_FRACTION).toInt()
+            maxHeightPx = (displayHeightPx * DEFAULT_HEIGHT_FRACTION).toInt()
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         panelView.addView(handleArea)
@@ -132,6 +136,7 @@ class RoomPopup(context: Context) {
     }
 
     private fun updateContentHeight() {
+        contentContainer.maxHeightPx = (displayHeightPx * minOf(heightFraction, 1f)).toInt()
         val view = contentContainer.getChildAt(0) ?: return
         val panelHeight = (displayHeightPx * heightFraction).toInt()
         view.layoutParams.height = when (contentHeight) {
@@ -147,6 +152,9 @@ class RoomPopup(context: Context) {
         if (owner != null && (owner.isFinishing || owner.isDestroyed)) return
         applyStyle()
         applyBottomClearance()
+        dialog.setCancelable(closeOnMask)
+        behavior.isDraggable = dragDismiss
+        behavior.isHideable = dragDismiss
         dialog.window?.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
         dialog.show()
         dialog.window?.let {
@@ -156,15 +164,22 @@ class RoomPopup(context: Context) {
             previousLightStatusBars = it.isAppearanceLightStatusBars
             it.isAppearanceLightStatusBars = true
         }
-        dialog.findViewById<View>(com.google.android.material.R.id.container)
-            ?.setBackgroundColor(ContextCompat.getColor(activity, R.color.roomkit_scrim))
+        if (heightFraction >= 1f) {
+            dialog.window?.statusBarColor = ContextCompat.getColor(activity, R.color.roomkit_bg_surface)
+            dialog.window?.navigationBarColor = panelBackgroundColor
+        }
+        dialog.findViewById<View>(com.google.android.material.R.id.container)?.setBackgroundColor(
+            if (heightFraction >= 1f) ContextCompat.getColor(activity, R.color.roomkit_bg_surface)
+            else ContextCompat.getColor(activity, R.color.roomkit_scrim),
+        )
         behavior.state = BottomSheetBehavior.STATE_EXPANDED
     }
 
     private fun applyBottomClearance() {
         val navigationBarBottom = ViewCompat.getRootWindowInsets(activity.window.decorView)
             ?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
-        panelView.setPadding(0, 0, 0, max(navigationBarBottom, activity.dp(MIN_BOTTOM_CLEARANCE_DP)))
+        val clearance = if (heightFraction >= 1f) 0 else max(navigationBarBottom, activity.dp(MIN_BOTTOM_CLEARANCE_DP))
+        panelView.setPadding(0, 0, 0, clearance)
         updateContentHeight()
     }
 
@@ -190,13 +205,10 @@ class RoomPopup(context: Context) {
     }
 
     private fun applyPanelBackground() {
+        val cornerRadius = if (heightFraction >= 1f) 0f else dialog.context.dp(16).toFloat()
         panelView.background = GradientDrawable().apply {
             setColor(panelBackgroundColor)
-            cornerRadii = floatArrayOf(
-                dialog.context.dp(16).toFloat(), dialog.context.dp(16).toFloat(),
-                dialog.context.dp(16).toFloat(), dialog.context.dp(16).toFloat(),
-                0f, 0f, 0f, 0f,
-            )
+            cornerRadii = floatArrayOf(cornerRadius, cornerRadius, cornerRadius, cornerRadius, 0f, 0f, 0f, 0f)
             setStroke(dialog.context.dp(panelBorderWidth), panelBorderColor)
         }
     }
@@ -242,6 +254,5 @@ class RoomPopup(context: Context) {
 
     private companion object {
         const val DEFAULT_HEIGHT_FRACTION = 0.84f
-        const val MAX_HEIGHT_FRACTION = 0.9f
     }
 }
