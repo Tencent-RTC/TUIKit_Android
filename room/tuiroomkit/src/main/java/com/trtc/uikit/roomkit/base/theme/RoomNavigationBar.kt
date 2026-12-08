@@ -1,4 +1,4 @@
-package com.trtc.uikit.roomkit.preroom
+package com.trtc.uikit.roomkit.base.theme
 
 import android.app.Activity
 import android.content.Context
@@ -24,6 +24,8 @@ class RoomNavigationBar @JvmOverloads constructor(
 
     val moreButton: ImageView
 
+    var onBack: (() -> Unit)? = null
+
     private val titleText: TextView
 
     init {
@@ -32,7 +34,7 @@ class RoomNavigationBar @JvmOverloads constructor(
         moreButton = findViewById(R.id.navigation_more_button)
         findViewById<FrameLayout>(R.id.navigation_bar).applyTopWindowInsets()
         findViewById<ImageView>(R.id.navigation_back_button).setOnClickListener {
-            (context as? Activity)?.finish()
+            onBack?.invoke() ?: (context as? Activity)?.finish()
         }
     }
 }

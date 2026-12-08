@@ -14,18 +14,17 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.avatar.RoomAvatar
 import com.trtc.uikit.roomkit.base.error.ErrorLocalized
 import com.trtc.uikit.roomkit.base.popup.RoomPopover
+import com.trtc.uikit.roomkit.base.theme.RoomNavigationBar
 import com.trtc.uikit.roomkit.base.toast.RoomToast
 import com.trtc.uikit.roomkit.base.util.applyBottomWindowInsets
 import com.trtc.uikit.roomkit.base.util.dp
 import com.trtc.uikit.roomkit.base.util.getDisplayName
+import com.trtc.uikit.roomkit.inroom.features.userpicker.RoomSelectedUserListView
 import com.trtc.uikit.roomkit.inroom.views.MeetingActivity
-import com.trtc.uikit.roomkit.preroom.RoomNavigationBar
-import com.trtc.uikit.roomkit.preroom.RoomScheduleActivity
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.ListResultCompletionHandler
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
@@ -36,7 +35,7 @@ import io.trtc.tuikit.atomicxcore.api.room.RoomStatus
 import io.trtc.tuikit.atomicxcore.api.room.RoomStore
 import io.trtc.tuikit.atomicxcore.api.room.RoomUser
 
-class RoomScheduledDetailView @JvmOverloads constructor(
+class RoomScheduleDetailView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0,
@@ -63,6 +62,8 @@ class RoomScheduledDetailView @JvmOverloads constructor(
     private var roomID = ""
     private var roomInfo: RoomInfo? = null
     private var attendees: List<RoomUser> = emptyList()
+    private var allMembers: List<RoomUser> = emptyList()
+    private var memberList: RoomSelectedUserListView? = null
     private var requestGeneration = 0
     private var isCancelling = false
     private var isLoadingRoomInfo = false
@@ -126,6 +127,7 @@ class RoomScheduledDetailView @JvmOverloads constructor(
         RoomStore.shared().removeRoomListener(roomListener)
         popover?.close(false)
         popover = null
+        memberList?.dismiss()
         mainHandler.removeCallbacksAndMessages(null)
         super.onDetachedFromWindow()
     }
@@ -149,7 +151,7 @@ class RoomScheduledDetailView @JvmOverloads constructor(
             override fun onSuccess(roomInfo: RoomInfo) {
                 if (generation == requestGeneration) isLoadingRoomInfo = false
                 if (!isActive(generation)) return
-                this@RoomScheduledDetailView.roomInfo = roomInfo
+                this@RoomScheduleDetailView.roomInfo = roomInfo
                 attendees = roomInfo.scheduleAttendees
                 updateRoomInfo()
                 loadAttendees(generation)
@@ -193,14 +195,14 @@ class RoomScheduledDetailView @JvmOverloads constructor(
         hostAvatar.text = info.roomOwner.getDisplayName()
         hostAvatar.url = info.roomOwner.avatarURL
         hostNameText.text = info.roomOwner.getDisplayName()
-        startTimeText.text = ScheduleFormatter.formatDateTime(context, startTimeMillis)
-        durationText.text = ScheduleFormatter.formatDuration(
+        startTimeText.text = RoomScheduleUtil.formatDateTime(context, startTimeMillis)
+        durationText.text = RoomScheduleUtil.formatDuration(
             context,
-            ScheduleTime.durationMinutes(info.scheduledStartTime, info.scheduledEndTime),
+            RoomScheduleUtil.durationMinutes(info.scheduledStartTime, info.scheduledEndTime),
         )
-        val timeZone = ScheduleFormatter.currentTimeZoneValue(timestampMillis = startTimeMillis)
-        timezoneText.text = ScheduleFormatter.formatTimeZone(context, timeZone)
-        roomIDText.text = ScheduleFormatter.formatRoomID(info.roomID)
+        val timeZone = RoomScheduleUtil.currentTimeZoneValue(timestampMillis = startTimeMillis)
+        timezoneText.text = RoomScheduleUtil.formatTimeZone(context, timeZone)
+        roomIDText.text = RoomScheduleUtil.formatRoomID(info.roomID)
         passwordRow.visibility = if (info.password.isNullOrEmpty()) GONE else VISIBLE
         passwordText.text = info.password.orEmpty()
         navigation.moreButton.visibility = if (canManage(info)) VISIBLE else GONE
@@ -209,7 +211,7 @@ class RoomScheduledDetailView @JvmOverloads constructor(
 
     private fun updateMembers() {
         val info = roomInfo ?: return
-        val allMembers = listOf(info.roomOwner) + attendees.filter { it.userID != info.roomOwner.userID }
+        allMembers = listOf(info.roomOwner) + attendees.filter { it.userID != info.roomOwner.userID }
         membersRow.visibility = if (allMembers.size <= 1) GONE else VISIBLE
         memberAvatars.forEachIndexed { index, avatar ->
             val user = allMembers.getOrNull(index)
@@ -232,9 +234,6 @@ class RoomScheduledDetailView @JvmOverloads constructor(
         if (!canManage(info) || isCancelling) return
         popover?.close(false)
         val menu = LayoutInflater.from(context).inflate(R.layout.roomkit_schedule_detail_menu, null, false)
-        menu.findViewById<ImageView>(R.id.cancel_meeting_icon).setColorFilter(
-            ContextCompat.getColor(context, R.color.roomkit_danger),
-        )
         val popup = RoomPopover(navigation.moreButton).apply {
             placement = RoomPopover.Placement.BOTTOM
             align = RoomPopover.Align.END
@@ -289,11 +288,9 @@ class RoomScheduledDetailView @JvmOverloads constructor(
     }
 
     private fun openAttendees() {
-        if (roomInfo == null || membersRow.visibility != VISIBLE) return
-        val intent = Intent(context, RoomScheduleAttendeesActivity::class.java).apply {
-            putExtra(RoomScheduleAttendeesActivity.EXTRA_ROOM_ID, roomID)
-        }
-        context.startActivity(intent)
+        val info = roomInfo ?: return
+        memberList = RoomSelectedUserListView(context, allMembers, info.roomOwner.userID)
+        memberList?.show()
     }
 
     private fun copyField(value: String, icon: ImageView) {
@@ -313,7 +310,7 @@ class RoomScheduledDetailView @JvmOverloads constructor(
 
     private fun copyInvitation() {
         val info = roomInfo ?: return
-        val text = ScheduleFormatter.invitationText(context, info)
+        val text = RoomScheduleUtil.invitationText(context, info, roomID)
         val message = if (setClipboard(text)) {
             context.getString(R.string.roomkit_pre_room_invite_copied)
         } else {

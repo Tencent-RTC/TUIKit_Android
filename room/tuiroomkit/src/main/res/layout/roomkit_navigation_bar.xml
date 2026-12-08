@@ -18,7 +18,7 @@
                 android:layout_height="40dp"
                 android:layout_marginStart="8dp"
                 android:padding="9dp"
-                android:contentDescription="@string/roomkit_pre_room_back"
+                android:contentDescription="@string/roomkit_common_back"
                 android:src="@drawable/roomkit_icon_back" />
 
             <TextView
@@ -30,19 +30,28 @@
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:includeFontPadding="false"
+                android:paddingStart="24dp"
+                android:paddingEnd="24dp"
                 android:textColor="@color/roomkit_fg_primary"
                 android:textSize="@dimen/roomkit_fs_xl"
                 android:fontFamily="sans-serif-medium" />
 
-            <ImageView
-                android:id="@+id/navigation_more_button"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:layout_marginEnd="16dp"
-                android:padding="6dp"
-                android:visibility="gone"
-                android:contentDescription="@string/roomkit_calendar_more"
-                android:src="@drawable/roomkit_icon_more" />
+            <FrameLayout
+                android:layout_width="48dp"
+                android:layout_height="match_parent">
+
+                <ImageView
+                    android:id="@+id/navigation_more_button"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_gravity="end|center_vertical"
+                    android:layout_marginEnd="16dp"
+                    android:padding="6dp"
+                    android:visibility="gone"
+                    android:contentDescription="@string/roomkit_calendar_more"
+                    android:tint="@color/roomkit_fg_secondary"
+                    android:src="@drawable/roomkit_icon_more" />
+            </FrameLayout>
         </LinearLayout>
     </FrameLayout>
 </merge>

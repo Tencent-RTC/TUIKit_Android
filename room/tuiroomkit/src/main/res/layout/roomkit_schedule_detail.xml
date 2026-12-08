@@ -4,9 +4,9 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:background="@color/roomkit_schedule_canvas">
+        android:background="@color/roomkit_bg_form_canvas">
 
-        <com.trtc.uikit.roomkit.preroom.RoomNavigationBar
+        <com.trtc.uikit.roomkit.base.theme.RoomNavigationBar
             android:id="@+id/navigation"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
@@ -69,7 +69,7 @@
                         <TextView
                             android:layout_width="88dp"
                             android:layout_height="wrap_content"
-                            android:text="@string/roomkit_calendar_owner"
+                            android:text="@string/roomkit_common_host"
                             android:textColor="@color/roomkit_fg_primary"
                             android:textSize="@dimen/roomkit_fs_lg" />
                         <LinearLayout
@@ -87,7 +87,7 @@
                                 android:id="@+id/host_name"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="8dp"
+                                android:layout_marginStart="4dp"
                                 android:maxLines="1"
                                 android:textColor="@color/roomkit_fg_secondary"
                                 android:textSize="@dimen/roomkit_fs_lg" />
@@ -171,7 +171,7 @@
                         <TextView
                             android:layout_width="88dp"
                             android:layout_height="wrap_content"
-                            android:text="@string/roomkit_schedule_participants"
+                            android:text="@string/roomkit_common_participants"
                             android:textColor="@color/roomkit_fg_primary"
                             android:textSize="@dimen/roomkit_fs_lg" />
                         <LinearLayout
@@ -207,7 +207,7 @@
                             android:layout_width="16dp"
                             android:layout_height="16dp"
                             android:layout_marginStart="4dp"
-                            android:contentDescription="@string/roomkit_schedule_participants"
+                            android:contentDescription="@string/roomkit_common_participants"
                             android:src="@drawable/roomkit_icon_chevron_right_tertiary" />
                     </LinearLayout>
                 </LinearLayout>
@@ -246,7 +246,7 @@
                             android:id="@+id/copy_room_id_button"
                             android:layout_width="24dp"
                             android:layout_height="24dp"
-                            android:layout_marginStart="8dp"
+                            android:layout_marginStart="4dp"
                             android:padding="4dp"
                             android:src="@drawable/roomkit_icon_copy" />
                     </LinearLayout>
@@ -277,7 +277,7 @@
                             android:id="@+id/copy_password_button"
                             android:layout_width="24dp"
                             android:layout_height="24dp"
-                            android:layout_marginStart="8dp"
+                            android:layout_marginStart="4dp"
                             android:padding="4dp"
                             android:src="@drawable/roomkit_icon_copy" />
                     </LinearLayout>
@@ -289,7 +289,7 @@
             android:id="@+id/detail_footer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@color/roomkit_schedule_canvas"
+            android:background="@color/roomkit_bg_form_canvas"
             android:orientation="horizontal"
             android:paddingStart="16dp"
             android:paddingTop="8dp"
@@ -301,7 +301,7 @@
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_weight="1"
-                android:background="@drawable/roomkit_bg_schedule_secondary"
+                android:background="@drawable/roomkit_bg_button_secondary"
                 android:stateListAnimator="@null"
                 android:text="@string/roomkit_pre_room_copy_invite"
                 android:textAllCaps="false"

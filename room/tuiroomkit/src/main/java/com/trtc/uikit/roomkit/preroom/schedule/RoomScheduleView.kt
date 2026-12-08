@@ -1,4 +1,4 @@
-package com.trtc.uikit.roomkit.preroom
+package com.trtc.uikit.roomkit.preroom.schedule
 
 import android.app.Activity
 import android.content.Context
@@ -16,15 +16,13 @@ import androidx.appcompat.widget.SwitchCompat
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.avatar.RoomAvatar
 import com.trtc.uikit.roomkit.base.error.ErrorLocalized
+import com.trtc.uikit.roomkit.base.theme.RoomNavigationBar
 import com.trtc.uikit.roomkit.base.toast.RoomToast
 import com.trtc.uikit.roomkit.base.util.applyBottomWindowInsets
 import com.trtc.uikit.roomkit.base.util.generateRoomID
 import com.trtc.uikit.roomkit.base.util.getDisplayName
-import com.trtc.uikit.roomkit.base.wheelpicker.RoomWheelPicker
-import com.trtc.uikit.roomkit.preroom.schedule.RoomScheduleUserPicker
-import com.trtc.uikit.roomkit.preroom.schedule.RoomScheduledDetailActivity
-import com.trtc.uikit.roomkit.preroom.schedule.ScheduleFormatter
-import com.trtc.uikit.roomkit.preroom.schedule.ScheduleTime
+import com.trtc.uikit.roomkit.base.theme.RoomWheelPicker
+import com.trtc.uikit.roomkit.inroom.features.userpicker.RoomUserPicker
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.ListResultCompletionHandler
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
@@ -46,7 +44,7 @@ class RoomScheduleView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0,
-) : LinearLayout(context, attrs, defStyleAttr), RoomScheduleUserPicker.Listener {
+) : LinearLayout(context, attrs, defStyleAttr), RoomUserPicker.Listener {
 
     private val navigation: RoomNavigationBar
     private val nameInput: EditText
@@ -67,7 +65,7 @@ class RoomScheduleView @JvmOverloads constructor(
     private val cameraSwitch: SwitchCompat
     private val submitButton: Button
     private val wheelPicker = RoomWheelPicker(context)
-    private val userPicker = RoomScheduleUserPicker(context)
+    private val userPicker = RoomUserPicker(context)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var roomID = ""
     private var editingRoomInfo: RoomInfo? = null
@@ -163,9 +161,9 @@ class RoomScheduleView @JvmOverloads constructor(
     private fun resetForm() {
         val now = System.currentTimeMillis()
         val defaultZone = TimeZone.getDefault()
-        startTimeMillis = ScheduleTime.defaultStartTime(now, defaultZone)
+        startTimeMillis = RoomScheduleUtil.defaultStartTime(now, defaultZone)
         durationMinutes = 60
-        timeZoneValue = ScheduleTime.currentTimeZoneValue(defaultZone, now)
+        timeZoneValue = RoomScheduleUtil.currentTimeZoneValue(defaultZone, now)
         attendees = emptyList()
         originalAttendeeIDs = emptySet()
         membersRow.isEnabled = true
@@ -213,8 +211,8 @@ class RoomScheduleView @JvmOverloads constructor(
         editingRoomInfo = info
         nameInput.setText(info.roomName)
         startTimeMillis = info.scheduledStartTime * 1000L
-        durationMinutes = ScheduleTime.durationMinutes(info.scheduledStartTime, info.scheduledEndTime)
-        timeZoneValue = ScheduleFormatter.currentTimeZoneValue(timestampMillis = startTimeMillis)
+        durationMinutes = RoomScheduleUtil.durationMinutes(info.scheduledStartTime, info.scheduledEndTime)
+        timeZoneValue = RoomScheduleUtil.currentTimeZoneValue(timestampMillis = startTimeMillis)
         attendees = info.scheduleAttendees.filter { it.userID != localUserID() }
         originalAttendeeIDs = info.scheduleAttendees.map { it.userID }.toSet()
         isLoadingAttendees = true
@@ -271,13 +269,13 @@ class RoomScheduleView @JvmOverloads constructor(
     }
 
     private fun updateForm() {
-        startTimeText.text = ScheduleFormatter.formatDateTime(
+        startTimeText.text = RoomScheduleUtil.formatDateTime(
             context,
             startTimeMillis,
-            ScheduleTime.timeZone(timeZoneValue),
+            RoomScheduleUtil.timeZone(timeZoneValue),
         )
-        durationText.text = ScheduleFormatter.formatDuration(context, durationMinutes)
-        timezoneText.text = ScheduleFormatter.formatTimeZone(context, timeZoneValue)
+        durationText.text = RoomScheduleUtil.formatDuration(context, durationMinutes)
+        timezoneText.text = RoomScheduleUtil.formatTimeZone(context, timeZoneValue)
         updateMembers()
     }
 
@@ -301,17 +299,17 @@ class RoomScheduleView @JvmOverloads constructor(
     }
 
     private fun showStartTimePicker() {
-        val currentDate = ScheduleTime.dateValue(startTimeMillis, timeZoneValue)
-        val dates = (ScheduleTime.dateOptions(
+        val currentDate = RoomScheduleUtil.dateValue(startTimeMillis, timeZoneValue)
+        val dates = (RoomScheduleUtil.dateOptions(
             System.currentTimeMillis(),
-            ScheduleTime.timeZone(timeZoneValue),
+            RoomScheduleUtil.timeZone(timeZoneValue),
         ) + currentDate).distinct().sorted()
-        val currentHour = ScheduleTime.hour(startTimeMillis, timeZoneValue)
-        val currentMinute = ScheduleTime.minute(startTimeMillis, timeZoneValue)
+        val currentHour = RoomScheduleUtil.hour(startTimeMillis, timeZoneValue)
+        val currentMinute = RoomScheduleUtil.minute(startTimeMillis, timeZoneValue)
         val columns = listOf(
             RoomWheelPicker.Column(
                 dates.map {
-                    RoomWheelPicker.Item(it, ScheduleFormatter.formatPickerDate(context, it, timeZoneValue))
+                    RoomWheelPicker.Item(it, RoomScheduleUtil.formatPickerDate(context, it, timeZoneValue))
                 },
                 currentDate,
                 flex = 1.45f,
@@ -330,7 +328,7 @@ class RoomScheduleView @JvmOverloads constructor(
             ),
         )
         wheelPicker.onConfirm = { values ->
-            val picked = ScheduleTime.toEpochMillis(values[0], values[1].toInt(), values[2].toInt(), timeZoneValue)
+            val picked = RoomScheduleUtil.toEpochMillis(values[0], values[1].toInt(), values[2].toInt(), timeZoneValue)
             if (picked <= System.currentTimeMillis()) {
                 RoomToast.show(context, context.getString(R.string.roomkit_schedule_start_before_now))
             } else {
@@ -342,7 +340,7 @@ class RoomScheduleView @JvmOverloads constructor(
     }
 
     private fun showDurationPicker() {
-        val options = (ScheduleTime.durationOptions + durationMinutes).distinct().sorted()
+        val options = (RoomScheduleUtil.durationOptions + durationMinutes).distinct().sorted()
         wheelPicker.onConfirm = { values ->
             durationMinutes = values[0].toInt()
             updateForm()
@@ -351,7 +349,7 @@ class RoomScheduleView @JvmOverloads constructor(
             context.getString(R.string.roomkit_schedule_duration),
             listOf(RoomWheelPicker.Column(
                 options.map {
-                    RoomWheelPicker.Item(it.toString(), ScheduleFormatter.formatDuration(context, it))
+                    RoomWheelPicker.Item(it.toString(), RoomScheduleUtil.formatDuration(context, it))
                 },
                 durationMinutes.toString(),
             )),
@@ -360,18 +358,18 @@ class RoomScheduleView @JvmOverloads constructor(
 
     private fun showTimeZonePicker() {
         wheelPicker.onConfirm = { values ->
-            val date = ScheduleTime.dateValue(startTimeMillis, timeZoneValue)
-            val hour = ScheduleTime.hour(startTimeMillis, timeZoneValue)
-            val minute = ScheduleTime.minute(startTimeMillis, timeZoneValue)
+            val date = RoomScheduleUtil.dateValue(startTimeMillis, timeZoneValue)
+            val hour = RoomScheduleUtil.hour(startTimeMillis, timeZoneValue)
+            val minute = RoomScheduleUtil.minute(startTimeMillis, timeZoneValue)
             timeZoneValue = values[0]
-            startTimeMillis = ScheduleTime.toEpochMillis(date, hour, minute, timeZoneValue)
+            startTimeMillis = RoomScheduleUtil.toEpochMillis(date, hour, minute, timeZoneValue)
             updateForm()
         }
         wheelPicker.show(
             context.getString(R.string.roomkit_schedule_timezone),
             listOf(RoomWheelPicker.Column(
-                (ScheduleTime.timeZones + timeZoneValue).distinct().map {
-                    RoomWheelPicker.Item(it, ScheduleFormatter.formatTimeZone(context, it))
+                (RoomScheduleUtil.timeZones + timeZoneValue).distinct().map {
+                    RoomWheelPicker.Item(it, RoomScheduleUtil.formatTimeZone(context, it))
                 },
                 timeZoneValue,
             )),
@@ -397,8 +395,8 @@ class RoomScheduleView @JvmOverloads constructor(
         if (roomID.isNotEmpty() && original == null) return
         if (original?.roomStatus == RoomStatus.RUNNING) return
         val roomName = nameInput.text.toString().trim().ifEmpty { defaultRoomName() }
-        if (roomName.length > 64) {
-            RoomToast.show(context, context.getString(R.string.roomkit_schedule_error_topic, "1", "64"))
+        if (roomName.length > 15) {
+            RoomToast.show(context, context.getString(R.string.roomkit_schedule_error_topic, "1", "15"))
             return
         }
         val password = if (passwordSwitch.isChecked) passwordInput.text.toString().trim() else ""
@@ -421,8 +419,8 @@ class RoomScheduleView @JvmOverloads constructor(
         RoomStore.shared().scheduleRoom(createdRoomID, options, object : CompletionHandler {
             override fun onSuccess() {
                 if (!isAttachedToWindow) return
-                val intent = Intent(context, RoomScheduledDetailActivity::class.java).apply {
-                    putExtra(RoomScheduledDetailActivity.EXTRA_ROOM_ID, createdRoomID)
+                val intent = Intent(context, RoomScheduleDetailActivity::class.java).apply {
+                    putExtra(RoomScheduleDetailActivity.EXTRA_ROOM_ID, createdRoomID)
                 }
                 context.startActivity(intent)
                 (context as? Activity)?.finish()
@@ -436,7 +434,7 @@ class RoomScheduleView @JvmOverloads constructor(
 
     private fun updateRoom(roomName: String, original: RoomInfo) {
         val options = buildOptions(roomName, "")
-        val flags = ScheduleTime.modifyFlags(
+        val flags = RoomScheduleUtil.modifyFlags(
             original.roomName,
             original.scheduledStartTime,
             original.scheduledEndTime,
@@ -520,7 +518,8 @@ class RoomScheduleView @JvmOverloads constructor(
 
     private fun defaultRoomName(): String {
         val displayName = LoginStore.shared.loginState.loginUserInfo.value?.getDisplayName().orEmpty()
-        return context.getString(R.string.roomkit_schedule_default_topic, displayName)
+        val name = context.getString(R.string.roomkit_schedule_default_topic, displayName)
+        return if (name.length > 15) name.substring(0, name.offsetByCodePoints(0, 15)) else name
     }
 
     private fun localUserID(): String = LoginStore.shared.loginState.loginUserInfo.value?.userID.orEmpty()

@@ -20,21 +20,14 @@
             android:windowSoftInputMode="adjustNothing" />
 
         <activity
-            android:name=".preroom.RoomScheduleActivity"
+            android:name=".preroom.schedule.RoomScheduleActivity"
             android:exported="false"
             android:screenOrientation="portrait"
             android:theme="@style/Theme.RoomKit"
             android:windowSoftInputMode="adjustNothing" />
 
         <activity
-            android:name=".preroom.schedule.RoomScheduledDetailActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:theme="@style/Theme.RoomKit"
-            android:windowSoftInputMode="adjustNothing" />
-
-        <activity
-            android:name=".preroom.schedule.RoomScheduleAttendeesActivity"
+            android:name=".preroom.schedule.RoomScheduleDetailActivity"
             android:exported="false"
             android:screenOrientation="portrait"
             android:theme="@style/Theme.RoomKit"

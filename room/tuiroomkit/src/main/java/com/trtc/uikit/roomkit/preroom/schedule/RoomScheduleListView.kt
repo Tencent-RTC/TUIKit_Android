@@ -2,6 +2,7 @@ package com.trtc.uikit.roomkit.preroom.schedule
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
@@ -9,6 +10,7 @@ import android.view.View.GONE
 import android.view.View.VISIBLE
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -27,7 +29,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.TimeZone
 
-class RoomScheduledListView @JvmOverloads constructor(
+class RoomScheduleListView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0,
@@ -37,7 +39,8 @@ class RoomScheduledListView @JvmOverloads constructor(
     private val loadingView: View
     private val emptyView: View
     private val emptyText: TextView
-    private val adapter = ScheduleAdapter(::openDetail, ::enterRoom)
+    private val emptyArt: ImageView
+    private val adapter = RoomScheduleListAdapter(::openDetail, ::enterRoom)
     private var subscribeJob: Job? = null
     private var rooms: List<RoomInfo> = emptyList()
     private var isLoggedIn = LoginStore.shared.loginState.loginUserInfo.value != null
@@ -51,6 +54,7 @@ class RoomScheduledListView @JvmOverloads constructor(
         loadingView = findViewById(R.id.loading_view)
         emptyView = findViewById(R.id.empty_view)
         emptyText = findViewById(R.id.empty_text)
+        emptyArt = findViewById(R.id.empty_art)
         listView.layoutManager = LinearLayoutManager(context)
         listView.adapter = adapter
         updateVisibility()
@@ -65,6 +69,15 @@ class RoomScheduledListView @JvmOverloads constructor(
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
         if (visibility == VISIBLE && isAttachedToWindow) refresh()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val available = w - emptyView.paddingLeft - emptyView.paddingRight
+        val width = minOf(EMPTY_ART_MAX_DP * resources.displayMetrics.density, available * EMPTY_ART_WIDTH_FRACTION).toInt()
+        if (emptyArt.layoutParams.width == width) return
+        emptyArt.layoutParams = emptyArt.layoutParams.apply { this.width = width }
+        emptyArt.requestLayout()
     }
 
     override fun onDetachedFromWindow() {
@@ -157,7 +170,7 @@ class RoomScheduledListView @JvmOverloads constructor(
         val rows = mutableListOf<Row>()
         var date = ""
         roomList.forEach { room ->
-            val roomDate = ScheduleTime.dateValue(room.scheduledStartTime * 1000L, TimeZone.getDefault())
+            val roomDate = RoomScheduleUtil.dateValue(room.scheduledStartTime * 1000L, TimeZone.getDefault())
             if (roomDate != date) {
                 date = roomDate
                 rows.add(Row.DateHeader(room.scheduledStartTime * 1000L, rows.isNotEmpty()))
@@ -168,8 +181,8 @@ class RoomScheduledListView @JvmOverloads constructor(
     }
 
     private fun openDetail(roomInfo: RoomInfo) {
-        val intent = Intent(context, RoomScheduledDetailActivity::class.java).apply {
-            putExtra(RoomScheduledDetailActivity.EXTRA_ROOM_ID, roomInfo.roomID)
+        val intent = Intent(context, RoomScheduleDetailActivity::class.java).apply {
+            putExtra(RoomScheduleDetailActivity.EXTRA_ROOM_ID, roomInfo.roomID)
         }
         context.startActivity(intent)
     }
@@ -192,7 +205,10 @@ private sealed interface Row {
     data class Meeting(val roomInfo: RoomInfo) : Row
 }
 
-private class ScheduleAdapter(
+private const val EMPTY_ART_MAX_DP = 232f
+private const val EMPTY_ART_WIDTH_FRACTION = 0.78f
+
+private class RoomScheduleListAdapter(
     private val onDetail: (RoomInfo) -> Unit,
     private val onJoin: (RoomInfo) -> Unit,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -235,7 +251,7 @@ private class ScheduleAdapter(
 
         fun bind(row: Row.DateHeader) {
             divider.visibility = if (row.showDivider) VISIBLE else GONE
-            dateText.text = ScheduleFormatter.formatDateGroup(itemView.context, row.timestampMillis)
+            dateText.text = RoomScheduleUtil.formatDateGroup(itemView.context, row.timestampMillis)
         }
     }
 
@@ -253,8 +269,8 @@ private class ScheduleAdapter(
             val context = itemView.context
             val isRunning = roomInfo.roomStatus == RoomStatus.RUNNING
             val isOwner = roomInfo.roomOwner.userID == LoginStore.shared.loginState.loginUserInfo.value?.userID
-            val start = ScheduleFormatter.formatTime(context, roomInfo.scheduledStartTime * 1000L)
-            val end = ScheduleFormatter.formatTime(context, roomInfo.scheduledEndTime * 1000L)
+            val start = RoomScheduleUtil.formatTime(context, roomInfo.scheduledStartTime * 1000L)
+            val end = RoomScheduleUtil.formatTime(context, roomInfo.scheduledEndTime * 1000L)
             startTime.text = start
             status.setText(if (isRunning) R.string.roomkit_calendar_status_live else R.string.roomkit_calendar_status_soon)
             roomName.text = roomInfo.roomName
@@ -277,6 +293,9 @@ private class ScheduleAdapter(
                 if (isRunning) R.color.roomkit_accent else R.color.roomkit_fg_primary,
             ))
             status.setTextColor(color)
+            val weightTypeface = if (isRunning) Typeface.DEFAULT_BOLD else Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            status.typeface = weightTypeface
+            enterButton.typeface = weightTypeface
             enterButton.setTextColor(ContextCompat.getColor(
                 itemView.context,
                 if (isRunning) R.color.roomkit_accent else R.color.roomkit_fg_secondary,

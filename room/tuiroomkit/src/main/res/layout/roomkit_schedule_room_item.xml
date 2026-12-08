@@ -55,7 +55,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="4dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -63,12 +63,12 @@
                 android:id="@+id/item_host_badge"
                 android:layout_width="wrap_content"
                 android:layout_height="16dp"
-                android:background="@drawable/roomkit_bg_schedule_host"
+                android:background="@drawable/roomkit_bg_tag_host"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:paddingStart="5dp"
                 android:paddingEnd="5dp"
-                android:text="@string/roomkit_calendar_owner"
+                android:text="@string/roomkit_common_host"
                 android:textColor="@color/roomkit_accent"
                 android:textSize="@dimen/roomkit_fs_xs" />
 
