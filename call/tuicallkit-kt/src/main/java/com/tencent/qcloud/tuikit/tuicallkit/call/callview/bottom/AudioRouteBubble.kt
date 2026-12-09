@@ -72,7 +72,7 @@ internal class AudioRouteBubble @JvmOverloads constructor(
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(ContextCompat.getColor(context, R.color.tuicallkit_brand_text))
-            visibility = if (isCurrent) View.VISIBLE else View.GONE
+            visibility = if (isCurrent) View.VISIBLE else View.INVISIBLE
         }
         row.addView(check)
         return row

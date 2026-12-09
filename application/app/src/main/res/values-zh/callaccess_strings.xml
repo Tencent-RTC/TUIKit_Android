@@ -55,7 +55,7 @@
     <string name="callaccess_settings_room_auto_assign">自动分配</string>
     <string name="callaccess_settings_timeout">呼叫超时时长（秒）</string>
     <string name="callaccess_settings_timeout_sub">timeout</string>
-    <string name="callaccess_settings_timeout_hint">最高时长为3 分钟，请勿超过此限制</string>
+    <string name="callaccess_settings_timeout_hint">可设置范围为 10-600 秒</string>
     <string name="callaccess_settings_extended_info">自定义信息</string>
     <string name="callaccess_settings_extended_info_sub">extendedInfo</string>
     <string name="callaccess_settings_extended_info_hint">留空表示不携带</string>

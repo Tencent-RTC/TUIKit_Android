@@ -2,7 +2,6 @@ package com.tencent.qcloud.tuikit.tuicallkit.bridge
 
 import android.content.Context
 import com.tencent.qcloud.tuikit.tuicallkit.TUICallKit
-import com.tencent.qcloud.tuikit.tuicallkit.common.CallKitLogger
 import io.trtc.tuikit.atomicx.common.util.NotifyParams
 import io.trtc.tuikit.atomicx.common.util.TUIEventBus
 import io.trtc.tuikit.atomicx.common.util.TUIObserver
@@ -18,7 +17,6 @@ internal object ChatCallEventSubscriber {
     private const val KEY_TIMEOUT = "timeout"
     private const val KEY_CALL_ID = "callId"
 
-    private val logger = CallKitLogger.getLogger("ChatCallEventSubscriber")
     private lateinit var applicationContext: Context
 
     @Volatile
@@ -55,14 +53,12 @@ internal object ChatCallEventSubscriber {
             chatGroupId = params.data?.get(KEY_CHAT_GROUP_ID) as? String ?: ""
             timeout = params.data?.get(KEY_TIMEOUT) as? Int ?: 30
         }
-        logger.info("handleStartCall, userIdList: $userIdList, mediaType: $mediaType, chatGroupId: ${callParams.chatGroupId}")
         TUICallKit.createInstance(applicationContext).calls(userIdList, mediaType, callParams, null)
     }
 
     private fun handleStartJoin(params: NotifyParams) {
         val callId = params.data?.get(KEY_CALL_ID) as? String
         if (callId.isNullOrEmpty()) return
-        logger.info("handleStartJoin, callId: $callId")
         TUICallKit.createInstance(applicationContext).join(callId, null)
     }
 }

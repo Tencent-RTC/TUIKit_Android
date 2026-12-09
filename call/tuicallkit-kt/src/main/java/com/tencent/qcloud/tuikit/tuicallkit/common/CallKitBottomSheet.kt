@@ -19,18 +19,12 @@ internal class CallKitBottomSheet @JvmOverloads constructor(
     defStyleAttr: Int = 0,
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
-    enum class Style {
-        GENERIC,
-        CALL_PANEL
-    }
-
     internal var onDismiss: (() -> Unit)? = null
 
     val panel: FrameLayout
 
     private val dimView: View
     private var isDismissing = false
-    private val logger = CallKitLogger.getLogger("CallKitBottomSheet")
 
     init {
         dimView = View(context)
@@ -41,20 +35,16 @@ internal class CallKitBottomSheet @JvmOverloads constructor(
         panel = HeightCappedPanel(context)
         panel.clipToOutline = true
         ViewCompat.setOnApplyWindowInsetsListener(panel) { _, insets ->
-            val bottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            val ignoring = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars()).bottom
-            logger.info("sheet navBar bottom=$bottom ignoring=$ignoring")
+            val bottom = maxOf(insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom, IOS_BOTTOM_SAFE_AREA_DP.dp(context))
             panel.setPadding(panel.paddingLeft, panel.paddingTop, panel.paddingRight, bottom)
             insets
         }
         addView(panel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
     }
 
-    fun show(host: ViewGroup, content: View, style: Style = Style.GENERIC) {
+    fun show(host: ViewGroup, content: View) {
         isDismissing = false
-        panel.setBackgroundResource(
-            if (style == Style.CALL_PANEL) R.drawable.tuicallkit_bg_sheet_call_panel else R.drawable.tuicallkit_bg_sheet_generic
-        )
+        panel.setBackgroundResource(R.drawable.tuicallkit_bg_sheet_generic)
         panel.addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         host.addView(this, ViewGroup.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         ViewCompat.requestApplyInsets(this)
@@ -63,9 +53,10 @@ internal class CallKitBottomSheet @JvmOverloads constructor(
             if (isDismissing || parent == null) {
                 return@post
             }
-            val rootBottom = ViewCompat.getRootWindowInsets(panel)
-                ?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
-            logger.info("sheet root navBar bottom=$rootBottom paddingBottom=${panel.paddingBottom}")
+            val rootBottom = maxOf(
+                ViewCompat.getRootWindowInsets(panel)?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0,
+                IOS_BOTTOM_SAFE_AREA_DP.dp(context)
+            )
             if (rootBottom > panel.paddingBottom) {
                 panel.setPadding(panel.paddingLeft, panel.paddingTop, panel.paddingRight, rootBottom)
             }

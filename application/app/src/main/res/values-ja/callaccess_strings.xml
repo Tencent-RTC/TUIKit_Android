@@ -55,7 +55,7 @@
     <string name="callaccess_settings_room_auto_assign">自動割り当て</string>
     <string name="callaccess_settings_timeout">発信タイムアウト（秒）</string>
     <string name="callaccess_settings_timeout_sub">timeout</string>
-    <string name="callaccess_settings_timeout_hint">最長3分です。この制限を超えないでください</string>
+    <string name="callaccess_settings_timeout_hint">10〜600秒の範囲で設定してください</string>
     <string name="callaccess_settings_extended_info">カスタム情報</string>
     <string name="callaccess_settings_extended_info_sub">extendedInfo</string>
     <string name="callaccess_settings_extended_info_hint">空の場合は送信しません</string>

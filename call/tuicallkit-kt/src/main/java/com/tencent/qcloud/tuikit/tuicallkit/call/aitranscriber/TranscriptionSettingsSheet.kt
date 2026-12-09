@@ -1,5 +1,6 @@
 package com.tencent.qcloud.tuikit.tuicallkit.call.aitranscriber
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -8,15 +9,14 @@ import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import com.tencent.qcloud.tuikit.tuicallkit.R
 import com.tencent.qcloud.tuikit.tuicallkit.call.CallKitConfig
-import com.tencent.qcloud.tuikit.tuicallkit.common.CallKitToast
 import com.tencent.qcloud.tuikit.tuicallkit.common.LightSheetHeader
 import com.tencent.qcloud.tuikit.tuicallkit.common.dp
 import kotlinx.coroutines.CoroutineScope
@@ -34,8 +34,7 @@ internal class TranscriptionSettingsSheet @JvmOverloads constructor(
     var onPickLanguage: (() -> Unit)? = null
     var onClose: (() -> Unit)? = null
 
-    private val enableSwitch: SwitchCompat
-    private val originalSwitch: SwitchCompat
+    private val originalSwitch: CaptionToggle
     private val sizeSegment: LightSegmentedControl
     private val targetValueLabel: TextView
     private val setDefaultRow: LinearLayout
@@ -50,35 +49,23 @@ internal class TranscriptionSettingsSheet @JvmOverloads constructor(
         header.setTitle(context.getString(R.string.tuicallkit_cc_title))
         header.onClose = { onClose?.invoke() }
         addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        // sheet-body 顶部 4dp 节奏（对齐 iOS/html）
+        // 4dp top rhythm of sheet-body (aligned with iOS/html)
         addView(View(context), LayoutParams(1, 4.dp(context)))
 
         val config = CallKitConfig.shared
-        enableSwitch = makeSwitch()
-        enableSwitch.setOnCheckedChangeListener { _, isChecked ->
-            if (config.enableAITranscriber != isChecked) {
-                config.updateAITranscriber(isChecked)
-            }
-        }
-        originalSwitch = makeSwitch()
-        originalSwitch.setOnCheckedChangeListener { _, isChecked ->
+        originalSwitch = CaptionToggle(context)
+        originalSwitch.onCheckedChange = { isChecked ->
             if (config.showOriginalTranscript != isChecked) {
                 config.updateShowOriginalTranscript(isChecked)
             }
         }
 
-        val enableRow = makeSwitchRow(
-            context.getString(R.string.tuicallkit_cc_title),
-            context.getString(R.string.tuicallkit_cc_enable_sub),
-            enableSwitch
-        )
         val originalRow = makeSwitchRow(
             context.getString(R.string.tuicallkit_cc_show_original),
             context.getString(R.string.tuicallkit_cc_show_original_sub),
             originalSwitch
         )
-        addView(enableRow, rowParams(62))
-        addView(originalRow, rowParams(62))
+        addView(originalRow.withRowPadding(), rowParams())
 
         sizeSegment = LightSegmentedControl(context)
         sizeSegment.items = listOf(
@@ -98,7 +85,7 @@ internal class TranscriptionSettingsSheet @JvmOverloads constructor(
             addView(sizeTitle, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             addView(sizeSegment, LinearLayout.LayoutParams(170.dp(context), 32.dp(context)))
         }
-        addView(sizeRow, rowParams(60))
+        addView(sizeRow.withRowPadding(), rowParams())
 
         targetValueLabel = TextView(context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
@@ -107,7 +94,7 @@ internal class TranscriptionSettingsSheet @JvmOverloads constructor(
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         val chevron = ImageView(context).apply {
-            // 对齐 iOS：5×9 chevron 图标，而非文本字符
+            // Match iOS: 5x9 chevron icon instead of a text glyph
             setImageResource(R.drawable.tuicallkit_icon_chevron)
             setColorFilter(ContextCompat.getColor(context, R.color.tuicallkit_sheet_text2))
         }
@@ -131,7 +118,7 @@ internal class TranscriptionSettingsSheet @JvmOverloads constructor(
             addView(valueGroup)
             setOnClickListener { onPickLanguage?.invoke() }
         }
-        addView(targetRow, rowParams(60))
+        addView(targetRow.withRowPadding(), rowParams())
 
         setDefaultTick = TextView(context).apply {
             text = "\u2713"
@@ -150,18 +137,18 @@ internal class TranscriptionSettingsSheet @JvmOverloads constructor(
         }
         setDefaultRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER
             isClickable = true
             background = null
             addView(tickFrame, LinearLayout.LayoutParams(tickSize, tickSize).apply {
                 marginEnd = 8.dp(context)
             })
-            addView(setDefaultText, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            addView(setDefaultText, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
             setOnClickListener {
                 CallKitConfig.shared.updateCcPresetEnabled(!CallKitConfig.shared.ccPresetEnabled)
             }
         }
-        addView(setDefaultRow, rowParams(44))
+        addView(setDefaultRow, rowParams(30))
 
         reload()
     }
@@ -180,20 +167,7 @@ internal class TranscriptionSettingsSheet @JvmOverloads constructor(
         super.onDetachedFromWindow()
     }
 
-    private fun makeSwitch(): SwitchCompat {
-        return SwitchCompat(context).apply {
-            thumbTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
-            trackTintList = android.content.res.ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(
-                    ContextCompat.getColor(context, R.color.tuicallkit_brand),
-                    ContextCompat.getColor(context, R.color.tuicallkit_switch_off)
-                )
-            )
-        }
-    }
-
-    private fun makeSwitchRow(title: String, subtitle: String, toggle: SwitchCompat): View {
+    private fun makeSwitchRow(title: String, subtitle: String, toggle: CaptionToggle): View {
         val titleLabel = TextView(context).apply {
             text = title
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
@@ -215,22 +189,27 @@ internal class TranscriptionSettingsSheet @JvmOverloads constructor(
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(textColumn, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            addView(toggle, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            addView(toggle, LinearLayout.LayoutParams(46.dp(context), 28.dp(context)).apply {
                 marginStart = 12.dp(context)
             })
         }
     }
 
-    private fun rowParams(heightDp: Int): LayoutParams {
-        val params = LayoutParams(LayoutParams.MATCH_PARENT, heightDp.dp(context))
+    private fun rowParams(heightDp: Int? = null): LayoutParams {
+        val params = LayoutParams(LayoutParams.MATCH_PARENT, heightDp?.dp(context) ?: LayoutParams.WRAP_CONTENT)
         params.marginStart = 16.dp(context)
         params.marginEnd = 16.dp(context)
         return params
     }
 
+    private fun View.withRowPadding(): View {
+        val vertical = ROW_PADDING_DP.dp(context)
+        setPadding(paddingLeft, vertical, paddingRight, vertical)
+        return this
+    }
+
     private fun reload() {
         val config = CallKitConfig.shared
-        enableSwitch.isChecked = config.enableAITranscriber
         originalSwitch.isChecked = config.showOriginalTranscript
         sizeSegment.selectedIndex = when (config.transcriptFontSize) {
             CallKitConfig.TranscriptFontSize.SM -> 0
@@ -242,9 +221,8 @@ internal class TranscriptionSettingsSheet @JvmOverloads constructor(
     }
 
     private fun updateSetDefaultState(enabled: Boolean) {
-        setDefaultRow.isSelected = enabled
         val brand = ContextCompat.getColor(context, R.color.tuicallkit_brand)
-        val border = ContextCompat.getColor(context, R.color.tuicallkit_sheet_text4)
+        val border = ContextCompat.getColor(context, R.color.tuicallkit_sheet_text3)
         setDefaultTick.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             if (enabled) {
@@ -263,18 +241,17 @@ internal class TranscriptionSettingsSheet @JvmOverloads constructor(
             return
         }
         CallKitConfig.shared.updateTranscriptFontSize(sizes[index])
-        val label = sizeSegment.items.getOrNull(index).orEmpty()
-        CallKitToast.show(context.getString(R.string.tuicallkit_cc_size_changed, label))
     }
 
     companion object {
+        private const val ROW_PADDING_DP = 8
+
         fun languageLabel(context: Context, code: String): String {
             val resId = when (code) {
-                "auto" -> R.string.tuicallkit_cc_lang_auto
                 "zh" -> R.string.tuicallkit_cc_lang_zh
                 "en" -> R.string.tuicallkit_cc_lang_en
-                "ar" -> R.string.tuicallkit_cc_lang_ar
                 "ja" -> R.string.tuicallkit_cc_lang_ja
+                "ko" -> R.string.tuicallkit_cc_lang_ko
                 else -> return code
             }
             return context.getString(resId)
@@ -368,8 +345,6 @@ internal class LanguagePickerSheet @JvmOverloads constructor(
 
     var onFinish: (() -> Unit)? = null
 
-    private val current: String = CallKitConfig.shared.transcriptionTargetLanguage
-    private var picked: String = current
     private val rowViews = mutableMapOf<String, Pair<TextView, TextView>>()
     private val header: LightSheetHeader
 
@@ -378,7 +353,7 @@ internal class LanguagePickerSheet @JvmOverloads constructor(
         setBackgroundColor(Color.WHITE)
         header = LightSheetHeader(context)
         header.setTitle(context.getString(R.string.tuicallkit_cc_target_language))
-        header.onAction = { handleActionTap() }
+        header.onClose = { onFinish?.invoke() }
         addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         val list = LinearLayout(context).apply { orientation = VERTICAL }
@@ -396,7 +371,7 @@ internal class LanguagePickerSheet @JvmOverloads constructor(
     }
 
     private val languageCodes: List<String>
-        get() = listOf("zh", "en", "ar", "ja")
+        get() = CallKitConfig.SUPPORTED_TRANSCRIPTION_LANGUAGES
 
     private fun makeRow(code: String): View {
         val label = TextView(context).apply {
@@ -424,16 +399,15 @@ internal class LanguagePickerSheet @JvmOverloads constructor(
     }
 
     private fun pick(code: String) {
-        if (picked == code) {
-            return
-        }
-        picked = code
+        val config = CallKitConfig.shared
+        if (config.transcriptionTargetLanguage == code) return
+        config.updateTranscriptionLanguage(code)
         refreshSelection()
     }
 
     private fun refreshSelection() {
         for ((code, views) in rowViews) {
-            val selected = code == picked
+            val selected = code == CallKitConfig.shared.transcriptionTargetLanguage
             views.first.setTextColor(
                 ContextCompat.getColor(
                     context,
@@ -443,20 +417,77 @@ internal class LanguagePickerSheet @JvmOverloads constructor(
             views.first.typeface = if (selected) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
             views.second.isVisible = selected
         }
-        val isCancel = picked == current
-        header.setActionTitle(
-            context.getString(if (isCancel) R.string.tuicallkit_common_cancel else R.string.tuicallkit_common_confirm),
-            isCancel = isCancel
+    }
+}
+
+internal class CaptionToggle @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0,
+) : FrameLayout(context, attrs, defStyleAttr) {
+
+    var onCheckedChange: ((Boolean) -> Unit)? = null
+
+    var isChecked: Boolean = false
+        set(value) {
+            if (field == value) {
+                return
+            }
+            field = value
+            applyState(animated = isAttachedToWindow)
+            onCheckedChange?.invoke(value)
+        }
+
+    private val track = GradientDrawable().apply { cornerRadius = 14.dp(context).toFloat() }
+    private val knob = View(context)
+    private var knobAnimator: ValueAnimator? = null
+
+    init {
+        background = track
+        knob.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.WHITE)
+        }
+        knob.elevation = 2.dp(context).toFloat()
+        val knobSize = 24.dp(context)
+        addView(knob, LayoutParams(knobSize, knobSize).apply {
+            marginStart = 2.dp(context)
+            topMargin = 2.dp(context)
+        })
+        setOnClickListener { isChecked = !isChecked }
+        applyState(animated = false)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(
+            MeasureSpec.makeMeasureSpec(46.dp(context), MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(28.dp(context), MeasureSpec.EXACTLY)
         )
     }
 
-    private fun handleActionTap() {
-        if (picked != current) {
-            val config = CallKitConfig.shared
-            config.updateTranscriptionLanguages(config.transcriptionSourceLanguage, picked)
-            val label = TranscriptionSettingsSheet.languageLabel(context, picked)
-            CallKitToast.show(context.getString(R.string.tuicallkit_cc_target_changed, label))
+    private fun applyState(animated: Boolean) {
+        track.setColor(
+            ContextCompat.getColor(
+                context,
+                if (isChecked) R.color.tuicallkit_brand else R.color.tuicallkit_switch_off
+            )
+        )
+        val targetX = if (isChecked) 18.dp(context).toFloat() else 0f
+        knobAnimator?.cancel()
+        if (animated) {
+            knobAnimator = ValueAnimator.ofFloat(knob.translationX, targetX).apply {
+                duration = 180
+                addUpdateListener { knob.translationX = it.animatedValue as Float }
+                start()
+            }
+        } else {
+            knob.translationX = targetX
         }
-        onFinish?.invoke()
+    }
+
+    override fun onDetachedFromWindow() {
+        knobAnimator?.cancel()
+        knobAnimator = null
+        super.onDetachedFromWindow()
     }
 }

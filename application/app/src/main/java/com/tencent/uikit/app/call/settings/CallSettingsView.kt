@@ -364,7 +364,7 @@ internal class CallSettingsView @JvmOverloads constructor(
 
     private fun isValidTimeout(value: String): Boolean {
         val seconds = value.takeIf { it.matches(Regex("^\\d+$")) }?.toIntOrNull() ?: return false
-        return seconds in 1..MAX_TIMEOUT_SECONDS
+        return seconds in MIN_TIMEOUT_SECONDS..MAX_TIMEOUT_SECONDS
     }
 
     private fun isValidNickname(value: String): Boolean {
@@ -596,7 +596,8 @@ internal class CallSettingsView @JvmOverloads constructor(
         private const val MAX_NICKNAME_LENGTH = 24
         private const val MAX_ROOM_ID_LENGTH = 32
         private const val MAX_TIMEOUT_LENGTH = 3
-        private const val MAX_TIMEOUT_SECONDS = 180
+        private const val MIN_TIMEOUT_SECONDS = 10
+        private const val MAX_TIMEOUT_SECONDS = 600
         private const val AVATAR_COLUMNS = 4
         private val PRESET_AVATAR_URLS: List<String> = (1..24).map {
             "https://liteav.sdk.qcloud.com/app/res/picture/voiceroom/avatar/user_avatar$it.png"

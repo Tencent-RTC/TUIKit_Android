@@ -182,6 +182,11 @@ internal class VideoCallingOverlay @JvmOverloads constructor(
         }
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        startDots()
+    }
+
     override fun onDetachedFromWindow() {
         stopDots()
         super.onDetachedFromWindow()
@@ -217,7 +222,6 @@ internal class VideoCallingOverlay @JvmOverloads constructor(
                 updateSelfOffBackdrop(bitmap)
             }
         }
-        startDots()
     }
 
     fun setCameraOff(off: Boolean) {
@@ -229,8 +233,10 @@ internal class VideoCallingOverlay @JvmOverloads constructor(
     private fun updateSelfOffBackdrop(image: Bitmap) {
         backdropToken += 1
         val token = backdropToken
-        val width = if (width > 0) width else resources.displayMetrics.widthPixels
-        val height = if (height > 0) height else resources.displayMetrics.heightPixels
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
+        val width = ((if (width > 0) width else resources.displayMetrics.widthPixels) / density).toInt().coerceAtLeast(1)
+        val height = ((if (height > 0) height else resources.displayMetrics.heightPixels) / density).toInt()
+            .coerceAtLeast(1)
         CoroutineScope(Dispatchers.Default).launch {
             val blurred = CallKitImageBlur.blurred(image, width, height)
             launch(Dispatchers.Main) {
@@ -242,7 +248,7 @@ internal class VideoCallingOverlay @JvmOverloads constructor(
     }
 
     private fun startDots() {
-        if (isDotRunning) {
+        if (isDotRunning || !isAttachedToWindow || visibility != View.VISIBLE) {
             return
         }
         isDotRunning = true
