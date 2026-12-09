@@ -1,11 +1,11 @@
 package com.tencent.qcloud.tuikit.tuicallkit
 
-import android.app.Application
 import android.content.Context
 import com.tencent.qcloud.tuikit.tuicallkit.call.CallKitConfig
 import com.tencent.qcloud.tuikit.tuicallkit.call.CallLauncher
 import com.tencent.qcloud.tuikit.tuicallkit.common.CallKitContext
 import com.tencent.qcloud.tuikit.tuicallkit.common.CallKitLogger
+import com.tencent.qcloud.tuikit.tuicallkit.common.CallKitPermission
 import com.tencent.qcloud.tuikit.tuicallkit.common.CallKitToast
 import com.tencent.qcloud.tuikit.tuicallkit.common.data.Constants
 import com.tencent.qcloud.tuikit.tuicallkit.bridge.ChatCallEventSubscriber
@@ -34,7 +34,6 @@ open class TUICallKit {
                     val applicationContext = context.applicationContext
                     CallKitContext.install(applicationContext)
                     CallKitConfig.install(applicationContext)
-                    (applicationContext as? Application)?.let { CallKitToast.install(it) }
                     CallLauncher.init()
                     ChatCallEventSubscriber.ensureSubscribed(applicationContext)
                     TUICallKit().also { instance = it }
@@ -53,11 +52,19 @@ open class TUICallKit {
         userIdList: List<String>, mediaType: CallMediaType,
         params: CallParams?, completion: CompletionHandler?
     ) {
-        CallStore.shared.calls(userIdList, mediaType, params, completion)
+        CallKitPermission.ensure(mediaType, CallKitPermission.newOutgoingSession(), onBusy = {
+            completion?.onFailure(-1102, "permission request in progress")
+        }) { granted ->
+            if (!granted) {
+                completion?.onFailure(-1101, "permission denied")
+                return@ensure
+            }
+            CallStore.shared.calls(userIdList, mediaType, params, completion)
+        }
     }
 
     open fun join(callId: String?, completion: CompletionHandler?) {
-        CallStore.shared.join(callId.orEmpty(), completion)
+        CallLauncher.join(callId.orEmpty(), completion)
     }
 
     open fun setCallingBell(filePath: String?) {

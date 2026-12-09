@@ -72,10 +72,6 @@ internal object CallKitContactLoader {
         })
     }
 
-    fun loadAvatarPath(url: String, callback: (String?) -> Unit) {
-        loadAvatarFile(url, callback)
-    }
-
     fun loadAvatarBitmap(url: String, callback: (Bitmap?) -> Unit) {
         loadAvatar(url, callback)
     }

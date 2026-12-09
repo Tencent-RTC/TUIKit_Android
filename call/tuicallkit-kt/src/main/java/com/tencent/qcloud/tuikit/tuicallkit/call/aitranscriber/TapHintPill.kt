@@ -60,11 +60,15 @@ internal class TapHintPill @JvmOverloads constructor(
         hideTask?.let { mainHandler.removeCallbacks(it) }
         animate().cancel()
         animate().alpha(1f).translationY(0f).setDuration(280).start()
-        val task = Runnable {
-            animate().alpha(0f).translationY(6f.dp(context).toFloat()).setDuration(200).start()
-        }
+        val task = Runnable { hide() }
         hideTask = task
         mainHandler.postDelayed(task, 3000)
+    }
+
+    fun hide() {
+        hideTask?.let { mainHandler.removeCallbacks(it) }
+        hideTask = null
+        animate().alpha(0f).translationY(6f.dp(context).toFloat()).setDuration(200).start()
     }
 
     override fun onDetachedFromWindow() {

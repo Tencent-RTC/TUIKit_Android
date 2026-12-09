@@ -5,12 +5,14 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 import com.tencent.qcloud.tuikit.tuicallkit.R
 import com.tencent.qcloud.tuikit.tuicallkit.call.CallKeepAliveService
 import com.tencent.qcloud.tuikit.tuicallkit.call.CallKitConfig
@@ -19,6 +21,7 @@ import com.tencent.qcloud.tuikit.tuicallkit.common.CallKitToast
 import io.trtc.tuikit.atomicxcore.api.call.CallMediaType
 import io.trtc.tuikit.atomicxcore.api.call.CallParticipantStatus
 import io.trtc.tuikit.atomicxcore.api.call.CallStore
+import io.trtc.tuikit.atomicxcore.api.device.BaseBeautyStore
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStore
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +35,7 @@ internal class CallActivity : AppCompatActivity() {
 
     private var didOpenCamera = false
     private var didOpenMicrophone = false
+    private lateinit var callView: CallView
     private val activityScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     private val pendingPermissionCallbacks = ArrayDeque<Pair<Int, (Boolean) -> Unit>>()
@@ -39,22 +43,82 @@ internal class CallActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyShowWhenLocked()
         applyScreenOrientation()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = ContextCompat.getColor(this, R.color.tuicallkit_audio_background_bottom)
-        // 全屏深色界面：导航栏同样深色 + 浅色图标，避免跟随宿主主题出现不协调底色
         window.navigationBarColor = ContextCompat.getColor(this, R.color.tuicallkit_audio_background_bottom)
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = false
-        val callView = CallView(this)
+        val (handedCamera, handedMicrophone) = CallWindow.claimHandedOverDevices()
+        didOpenCamera = handedCamera
+        didOpenMicrophone = handedMicrophone
+        callView = CallView(this)
+        callView.isRestoredFromFloat = CallWindow.consumeReturnedFromFloat()
         setContentView(callView)
         CallWindow.attach(this)
         wirePanelPermissions(callView)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {}
+            override fun handleOnBackPressed() {
+                callView.dismissInvitePageIfPresent()
+            }
         })
-        requestNotificationPermissionIfNeeded()
         ensureDevices()
+    }
+
+    private fun applyShowWhenLocked() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
+                    WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
+            )
+        }
+    }
+
+    fun setInvitePagePresented(presented: Boolean) {
+        val lightStatus = presented && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+        val lightNavigation = presented && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+        window.statusBarColor = ContextCompat.getColor(
+            this,
+            if (lightStatus) R.color.tuicallkit_sheet_grey else R.color.tuicallkit_audio_background_bottom
+        )
+        window.navigationBarColor = ContextCompat.getColor(
+            this,
+            if (lightNavigation) android.R.color.white else R.color.tuicallkit_audio_background_bottom
+        )
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = lightStatus
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = lightNavigation
+    }
+
+    fun minimize(avatars: Map<String, String>): Boolean {
+        return CallWindow.minimize(this, avatars)
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            return
+        }
+        val hasAudioPermission = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!hasAudioPermission) {
+            return
+        }
+        val mediaType = CallStore.shared.observerState.activeCall.value.mediaType
+        val hasVideoPermission = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        if (mediaType == CallMediaType.Video && !hasVideoPermission) {
+            return
+        }
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            return
+        }
+        callView.requestMinimize()
     }
 
     override fun onStart() {
@@ -69,6 +133,13 @@ internal class CallActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         activityScope.cancel()
+        if (CallWindow.onActivityDestroyed(didOpenCamera, didOpenMicrophone)) {
+            didOpenCamera = false
+            didOpenMicrophone = false
+            CallWindow.detach(this)
+            super.onDestroy()
+            return
+        }
         if (didOpenCamera) {
             didOpenCamera = false
             DeviceStore.shared().closeLocalCamera()
@@ -123,6 +194,13 @@ internal class CallActivity : AppCompatActivity() {
         )
     }
 
+    private fun applyDefaultBeautyIfNeeded() {
+        val call = CallStore.shared.observerState.activeCall.value
+        if (call.mediaType != CallMediaType.Video || call.callId.isEmpty() || beautyInitializedCallId == call.callId) return
+        beautyInitializedCallId = call.callId
+        BaseBeautyStore.shared().setSmoothLevel(2f)
+    }
+
     private fun ensureDevices() {
         val isVideo = CallStore.shared.observerState.activeCall.value.mediaType == CallMediaType.Video
         if (isIncomingRinging()) {
@@ -130,6 +208,7 @@ internal class CallActivity : AppCompatActivity() {
                 ensurePermissions(arrayOf(Manifest.permission.CAMERA)) { granted ->
                     if (granted) {
                         didOpenCamera = true
+                        applyDefaultBeautyIfNeeded()
                         DeviceStore.shared().openLocalCamera(true, null)
                     }
                 }
@@ -141,10 +220,11 @@ internal class CallActivity : AppCompatActivity() {
             return
         }
         openMicrophoneWithPermission()
-        if (isVideo) {
+        if (isVideo && !didOpenCamera) {
             ensurePermissions(arrayOf(Manifest.permission.CAMERA)) { granted ->
                 if (granted) {
                     didOpenCamera = true
+                    applyDefaultBeautyIfNeeded()
                     DeviceStore.shared().openLocalCamera(true, null)
                     startKeepAliveService()
                 }
@@ -168,13 +248,6 @@ internal class CallActivity : AppCompatActivity() {
     private fun startKeepAliveService() {
         val isVideo = CallStore.shared.observerState.activeCall.value.mediaType == CallMediaType.Video
         CallKeepAliveService.start(this, isVideo)
-    }
-
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            return
-        }
-        ensurePermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) { }
     }
 
     private fun ensurePermissions(permissions: Array<String>, onResult: (Boolean) -> Unit) {
@@ -230,5 +303,6 @@ internal class CallActivity : AppCompatActivity() {
 
     private companion object {
         const val PERMISSION_REQUEST_BASE = 3201
+        var beautyInitializedCallId = ""
     }
 }

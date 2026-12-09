@@ -55,7 +55,7 @@
     <string name="callaccess_settings_room_auto_assign">Auto assign</string>
     <string name="callaccess_settings_timeout">Call timeout (seconds)</string>
     <string name="callaccess_settings_timeout_sub">timeout</string>
-    <string name="callaccess_settings_timeout_hint">Up to 3 minutes</string>
+    <string name="callaccess_settings_timeout_hint">Range: 10-600 seconds</string>
     <string name="callaccess_settings_extended_info">Extended info</string>
     <string name="callaccess_settings_extended_info_sub">extendedInfo</string>
     <string name="callaccess_settings_extended_info_hint">Leave empty to omit</string>

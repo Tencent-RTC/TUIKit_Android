@@ -1,18 +1,11 @@
 package com.tencent.qcloud.tuikit.tuicallkit.call
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.content.Context
-import android.content.Intent
-import android.os.Build
+import android.os.SystemClock
 import com.tencent.qcloud.tuikit.tuicallkit.R
-import com.tencent.qcloud.tuikit.tuicallkit.call.callview.CallActivity
 import com.tencent.qcloud.tuikit.tuicallkit.call.incoming.IncomingBannerView
-import com.tencent.qcloud.tuikit.tuicallkit.common.CallKitContactLoader
 import com.tencent.qcloud.tuikit.tuicallkit.common.CallKitContext
 import com.tencent.qcloud.tuikit.tuicallkit.common.CallKitLogger
+import com.tencent.qcloud.tuikit.tuicallkit.common.CallKitPermission
 import com.tencent.qcloud.tuikit.tuicallkit.common.CallKitToast
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.ai.AITranscriberStore
@@ -23,11 +16,13 @@ import io.trtc.tuikit.atomicxcore.api.call.CallListener
 import io.trtc.tuikit.atomicxcore.api.call.CallMediaType
 import io.trtc.tuikit.atomicxcore.api.call.CallParticipantStatus
 import io.trtc.tuikit.atomicxcore.api.call.CallStore
+import io.trtc.tuikit.atomicxcore.api.device.DeviceError
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStore
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -35,17 +30,23 @@ import kotlinx.coroutines.launch
 internal object CallLauncher {
 
     private val logger = CallKitLogger.getLogger("CallLauncher")
-    private const val INCOMING_CHANNEL_ID = "tuicallkit_incoming_call"
-    private const val INCOMING_NOTIFICATION_ID = 4201
 
     private var isHangingUp = false
     private var isAnswering = false
     private var expandedIncomingCallId = ""
     private var preparedCallId = ""
+    private var joiningCallId = ""
     private var transcriber: AITranscriberStore? = null
     private var runningCallId = ""
     private var appliedLanguage: SourceLanguage? = null
     private var transcriptionGeneration = 0
+    private var isTranscriptionBusy = false
+    private var didRetryStopTranscription = false
+    private var lastTranscriptionRequestTime = 0L
+    private const val TRANSCRIPTION_REQUEST_INTERVAL_MS = 500L
+    private var incomingPermissionCallId = ""
+    private var incomingPermissionInFlight = false
+    private var permissionGeneration = 0
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
@@ -65,8 +66,24 @@ internal object CallLauncher {
                 .collect { routeToCurrentState() }
         }
         CallStore.shared.addListener(callListener)
+        CallKitContext.addTopActivityObserver { activity ->
+            if (activity != null) {
+                scope.launch { restoreIncomingUIIfNeeded() }
+            }
+        }
         Ringtone
+        subscribeDeviceErrors()
         setupTranscriptionObserver()
+    }
+
+    private fun subscribeDeviceErrors() {
+        scope.launch {
+            DeviceStore.shared().deviceState.microphoneLastError.collect { error ->
+                if (error == DeviceError.OCCUPIED_ERROR) {
+                    DeviceStore.shared().closeLocalMicrophone()
+                }
+            }
+        }
     }
 
     private fun setupTranscriptionObserver() {
@@ -84,10 +101,10 @@ internal object CallLauncher {
     }
 
     private val sourceLanguage: SourceLanguage
-        get() = when (CallKitConfig.shared.transcriptionSourceLanguage) {
+        get() = when (CallKitConfig.shared.transcriptionTargetLanguage) {
             "zh" -> SourceLanguage.CHINESE
             "en" -> SourceLanguage.ENGLISH
-            "ar" -> SourceLanguage.ARABIC
+            "ko" -> SourceLanguage.KOREAN
             "ja" -> SourceLanguage.JAPANESE
             else -> SourceLanguage.CHINESE_ENGLISH
         }
@@ -95,56 +112,121 @@ internal object CallLauncher {
     private fun applyTranscriptionState() {
         val state = CallStore.shared.observerState
         val callId = state.activeCall.value.callId
+        if (transcriber != null && runningCallId != callId) {
+            releaseTranscriber()
+        }
+        if (isTranscriptionBusy) {
+            return
+        }
         val shouldRun = CallKitConfig.shared.enableAITranscriber
             && callId.isNotEmpty()
             && state.selfInfo.value.status == CallParticipantStatus.Accept
 
         if (!shouldRun) {
-            stopTranscriber()
+            if (transcriber != null) {
+                stopTranscriber()
+            }
             return
         }
-        if (transcriber == null || runningCallId != callId) {
+        didRetryStopTranscription = false
+        if (transcriber == null) {
             startTranscriber(callId)
         } else if (appliedLanguage != sourceLanguage) {
             updateTranscriberLanguages()
         }
     }
 
-    private fun startTranscriber(callId: String) {
-        stopTranscriber()
-        val generation = ++transcriptionGeneration
-        val store = AITranscriberStore.create(callId)
-        transcriber = store
-        runningCallId = callId
-        appliedLanguage = sourceLanguage
-        store.startTranscription(sourceLanguage, TranscriptionConfig(enableTranslation = true), object : CompletionHandler {
-            override fun onSuccess() {}
-            override fun onFailure(code: Int, desc: String) {
-                if (generation != transcriptionGeneration || runningCallId != callId || transcriber !== store) {
-                    return
-                }
-                logger.error("startTranscription failed: code=$code desc=$desc")
-                val context = CallKitContext.requireContext().applicationContext
-                CallKitToast.show(context.getString(R.string.tuicallkit_cc_start_failed, "$code $desc"))
-                scope.launch {
-                    CallKitConfig.shared.updateAITranscriber(false)
-                }
+    private fun sendTranscriptionRequest(
+        send: (AITranscriberStore, CompletionHandler) -> Unit,
+        onResult: (error: String?) -> Unit
+    ) {
+        val store = transcriber ?: return
+        isTranscriptionBusy = true
+        val generation = transcriptionGeneration
+        val wait = lastTranscriptionRequestTime + TRANSCRIPTION_REQUEST_INTERVAL_MS - SystemClock.elapsedRealtime()
+        scope.launch {
+            if (wait > 0) {
+                delay(wait)
             }
-        })
+            if (generation != transcriptionGeneration) {
+                return@launch
+            }
+            lastTranscriptionRequestTime = SystemClock.elapsedRealtime()
+            send(store, object : CompletionHandler {
+                override fun onSuccess() = finish(null)
+
+                override fun onFailure(code: Int, desc: String) = finish("code=$code desc=$desc")
+
+                private fun finish(error: String?) {
+                    scope.launch {
+                        if (generation != transcriptionGeneration) {
+                            return@launch
+                        }
+                        isTranscriptionBusy = false
+                        onResult(error)
+                        applyTranscriptionState()
+                    }
+                }
+            })
+        }
+    }
+
+    private fun startTranscriber(callId: String) {
+        val language = sourceLanguage
+        transcriber = AITranscriberStore.create(callId)
+        runningCallId = callId
+        appliedLanguage = language
+        sendTranscriptionRequest({ store, done ->
+            store.startTranscription(language, TranscriptionConfig(enableTranslation = true), done)
+        }) { error ->
+            if (error == null) {
+                return@sendTranscriptionRequest
+            }
+            logger.error("startTranscription failed: $error")
+            transcriber = null
+            runningCallId = ""
+            appliedLanguage = null
+            if (!CallKitConfig.shared.enableAITranscriber) {
+                return@sendTranscriptionRequest
+            }
+            val context = CallKitContext.requireContext().applicationContext
+            CallKitToast.show(context.getString(R.string.tuicallkit_cc_start_failed))
+            CallKitConfig.shared.updateCurrentCallAITranscriber(false)
+        }
     }
 
     private fun updateTranscriberLanguages() {
-        appliedLanguage = sourceLanguage
-        transcriber?.updateTranscription(sourceLanguage, TranscriptionConfig(enableTranslation = true), object : CompletionHandler {
-            override fun onSuccess() {}
-            override fun onFailure(code: Int, desc: String) {
-                logger.error("updateTranscription failed: code=$code desc=$desc")
+        val language = sourceLanguage
+        appliedLanguage = language
+        sendTranscriptionRequest({ store, done ->
+            store.updateTranscription(language, TranscriptionConfig(enableTranslation = true), done)
+        }) { error ->
+            if (error != null) {
+                logger.error("updateTranscription failed: $error")
             }
-        })
+        }
     }
 
     private fun stopTranscriber() {
+        sendTranscriptionRequest({ store, done -> store.stopTranscription(done) }) { error ->
+            if (error != null) {
+                logger.warn("stopTranscription failed: $error")
+                if (!didRetryStopTranscription) {
+                    didRetryStopTranscription = true
+                    return@sendTranscriptionRequest
+                }
+            }
+            didRetryStopTranscription = false
+            transcriber = null
+            runningCallId = ""
+            appliedLanguage = null
+        }
+    }
+
+    private fun releaseTranscriber() {
         transcriptionGeneration += 1
+        isTranscriptionBusy = false
+        didRetryStopTranscription = false
         transcriber?.stopTranscription(object : CompletionHandler {
             override fun onSuccess() {}
             override fun onFailure(code: Int, desc: String) {
@@ -154,6 +236,22 @@ internal object CallLauncher {
         transcriber = null
         runningCallId = ""
         appliedLanguage = null
+    }
+
+    fun join(callId: String, completion: CompletionHandler?) {
+        joiningCallId = callId
+        CallStore.shared.join(callId, object : CompletionHandler {
+            override fun onSuccess() {
+                completion?.onSuccess()
+            }
+
+            override fun onFailure(code: Int, desc: String) {
+                if (joiningCallId == callId) {
+                    joiningCallId = ""
+                }
+                completion?.onFailure(code, desc)
+            }
+        })
     }
 
     fun hangup() {
@@ -172,7 +270,29 @@ internal object CallLauncher {
     }
 
     fun acceptIncoming() {
-        respondIncoming(accept = true)
+        val call = CallStore.shared.observerState.activeCall.value
+        val selfID = LoginStore.shared.loginState.loginUserInfo.value?.userID.orEmpty()
+        val status = CallStore.shared.observerState.selfInfo.value.status
+        val isIncomingWaiting = call.callId.isNotEmpty() && status == CallParticipantStatus.Waiting &&
+            call.inviterId.isNotEmpty() && call.inviterId != selfID
+        if (!isIncomingWaiting) {
+            respondIncoming(accept = true)
+            return
+        }
+        if (incomingPermissionInFlight) {
+            return
+        }
+        incomingPermissionCallId = call.callId
+        incomingPermissionInFlight = true
+        val generation = permissionGeneration
+        CallKitPermission.ensure(call.mediaType, "incoming-${call.callId}") { granted ->
+            incomingPermissionInFlight = false
+            val current = CallStore.shared.observerState.activeCall.value
+            if (generation != permissionGeneration || current.callId != call.callId) {
+                return@ensure
+            }
+            respondIncoming(accept = granted)
+        }
     }
 
     fun rejectIncoming() {
@@ -216,6 +336,10 @@ internal object CallLauncher {
             dismissAllCallUI()
             return
         }
+        if (call.callId == joiningCallId && joiningCallId.isNotEmpty() &&
+            status == CallParticipantStatus.Waiting) {
+            return
+        }
 
         when {
             status == CallParticipantStatus.Waiting && isOutgoing -> {
@@ -224,36 +348,64 @@ internal object CallLauncher {
                 Ringtone.startDialTone()
             }
             status == CallParticipantStatus.Waiting -> {
-                val bannerEnabled = CallKitConfig.shared.enableIncomingBanner
-                val isExpanded = expandedIncomingCallId == call.callId
-                val hasFullScreen = CallWindow.isShowing
-                val isForeground = CallKitContext.isForeground
-                val wantsBanner = bannerEnabled && !isExpanded && !hasFullScreen && isForeground
-                logger.info(
-                    "incoming route: enabled=$bannerEnabled foreground=$isForeground " +
-                        "expanded=$isExpanded fullScreen=$hasFullScreen target=${if (wantsBanner) "banner" else "fullscreen"}"
-                )
-                if (wantsBanner) {
-                    showIncomingBanner()
-                } else {
-                    showCallViewIfNeeded()
-                }
                 Ringtone.startRinging()
-                postIncomingNotificationIfBackground()
+                routeIncoming(call.callId)
             }
             status == CallParticipantStatus.Accept -> {
-                cancelIncomingNotification()
+                joiningCallId = ""
                 CallWindow.dismissBanner()
                 prepareCall(call.callId)
                 showCallViewIfNeeded()
                 Ringtone.stopAll()
             }
+            status == CallParticipantStatus.None -> CallWindow.dismissBanner()
             else -> {}
         }
     }
 
+    private fun routeIncoming(callId: String) {
+        if (expandedIncomingCallId == callId || CallWindow.isShowing) {
+            showCallViewIfNeeded()
+            return
+        }
+        val isBackground = !CallKitContext.isAppRunningForeground()
+        val isLocked = CallKitContext.isScreenLocked()
+        val bannerEnabled = CallKitConfig.shared.enableIncomingBanner
+        logger.info("routeIncoming locked=$isLocked background=$isBackground bannerEnabled=$bannerEnabled")
+        when {
+            isLocked -> showCallViewIfNeeded()
+            isBackground && bannerEnabled -> Unit
+            isBackground -> showCallViewIfNeeded()
+            else -> showForegroundIncoming()
+        }
+    }
+
+    private fun showForegroundIncoming() {
+        if (CallKitConfig.shared.enableIncomingBanner) {
+            showIncomingBanner()
+        } else {
+            showCallViewIfNeeded()
+        }
+    }
+
+    private fun restoreIncomingUIIfNeeded() {
+        val call = CallStore.shared.observerState.activeCall.value
+        val selfID = LoginStore.shared.loginState.loginUserInfo.value?.userID.orEmpty()
+        val status = CallStore.shared.observerState.selfInfo.value.status
+        val isIncomingWaiting = call.callId.isNotEmpty() && status == CallParticipantStatus.Waiting &&
+            call.inviterId.isNotEmpty() && call.inviterId != selfID
+        if (!isIncomingWaiting || CallWindow.isShowing || CallWindow.isBannerShowing || CallKitContext.isScreenLocked()) {
+            return
+        }
+        if (expandedIncomingCallId == call.callId) {
+            showCallViewIfNeeded()
+        } else {
+            showForegroundIncoming()
+        }
+    }
+
     private fun showIncomingBanner() {
-        if (CallWindow.isBannerShowing) {
+        if (CallWindow.isBannerShowing || CallWindow.isShowing) {
             return
         }
         val context = CallKitContext.topActivity() ?: CallKitContext.requireContext()
@@ -278,110 +430,47 @@ internal object CallLauncher {
     }
 
     private fun dismissAllCallUI() {
+        permissionGeneration += 1
+        if (incomingPermissionCallId.isNotEmpty()) {
+            CallKitPermission.reset("incoming-$incomingPermissionCallId")
+        }
+        incomingPermissionCallId = ""
+        incomingPermissionInFlight = false
         Ringtone.stopAll()
         CallWindow.dismissBanner()
-        cancelIncomingNotification()
+        CallWindow.dismissFloat()
         if (CallWindow.isShowing) {
             CallWindow.dismiss()
         }
         CallKeepAliveService.stop(CallKitContext.requireContext())
+        CallKitConfig.shared.resetCurrentCallAITranscriber()
         teardownCall()
         expandedIncomingCallId = ""
     }
 
     private fun handleCallEnded(reason: CallEndReason, userId: String) {
-        dismissAllCallUI()
+        joiningCallId = ""
+        val call = CallStore.shared.observerState.activeCall.value
+        val isMulti = call.chatGroupId.isNotEmpty() || call.inviteeIds.size > 1
         val selfID = LoginStore.shared.loginState.loginUserInfo.value?.userID.orEmpty()
-        if (userId == selfID) {
-            return
-        }
-        val context = CallKitContext.requireContext()
-        when (reason) {
-            CallEndReason.Reject, CallEndReason.LineBusy ->
-                CallKitToast.show(context.getString(R.string.tuicallkit_call_peer_rejected))
-            CallEndReason.NoResponse ->
-                CallKitToast.show(context.getString(R.string.tuicallkit_call_peer_no_answer))
-            CallEndReason.Canceled ->
-                CallKitToast.show(context.getString(R.string.tuicallkit_call_peer_canceled))
-            CallEndReason.Hangup ->
-                CallKitToast.show(context.getString(R.string.tuicallkit_call_call_ended))
-            else -> {}
-        }
-    }
-
-    private fun postIncomingNotificationIfBackground() {
-        if (CallKitContext.isForeground) {
-            return
-        }
-        val context = CallKitContext.requireContext()
-        try {
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                manager.createNotificationChannel(
-                    NotificationChannel(
-                        INCOMING_CHANNEL_ID,
-                        context.getString(R.string.tuicallkit_incoming_channel_name),
-                        NotificationManager.IMPORTANCE_HIGH
-                    )
-                )
+        if (selfID.isNotEmpty() && userId != selfID && (!isMulti || reason == CallEndReason.EndByServer)) {
+            val textRes = when (reason) {
+                CallEndReason.Hangup,
+                CallEndReason.Unknown,
+                CallEndReason.Offline,
+                CallEndReason.EndByServer -> R.string.tuicallkit_call_call_ended
+                CallEndReason.Reject -> R.string.tuicallkit_call_peer_rejected
+                CallEndReason.NoResponse -> R.string.tuicallkit_call_peer_no_answer
+                CallEndReason.LineBusy -> R.string.tuicallkit_call_peer_busy
+                CallEndReason.Canceled -> R.string.tuicallkit_call_peer_canceled
+                else -> null
             }
-            val call = CallStore.shared.observerState.activeCall.value
-            val base = context.getString(
-                if (call.mediaType == CallMediaType.Video) R.string.tuicallkit_incoming_video
-                else R.string.tuicallkit_incoming_audio
-            )
-            val content = if (CallKitConfig.shared.enableMuteMode) {
-                base + context.getString(R.string.tuicallkit_incoming_muted_suffix)
-            } else {
-                base
+            if (textRes != null) {
+                val context = CallKitContext.requireContext()
+                CallKitToast.show(context.getString(textRes))
             }
-            CallKitContactLoader.load(listOf(call.inviterId)) { _, nickname, _, _ ->
-                val title = nickname?.takeIf { it.isNotEmpty() } ?: call.inviterId
-                notifyIncoming(context, title, content)
-            }
-        } catch (e: SecurityException) {
-            logger.warn("incoming notification denied: ${e.message}")
-        } catch (e: Exception) {
-            logger.warn("incoming notification failed: ${e.javaClass.simpleName}")
         }
-    }
-
-    private fun notifyIncoming(context: Context, title: String, content: String) {
-        try {
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val fullScreenIntent = PendingIntent.getActivity(
-                context,
-                0,
-                Intent(context, CallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                Notification.Builder(context, INCOMING_CHANNEL_ID)
-            } else {
-                @Suppress("DEPRECATION")
-                Notification.Builder(context)
-            }
-            val notification = builder
-                .setSmallIcon(R.drawable.tuicallkit_icon_accept)
-                .setContentTitle(title)
-                .setContentText(content)
-                .setCategory(Notification.CATEGORY_CALL)
-                .setOngoing(true)
-                .setFullScreenIntent(fullScreenIntent, true)
-                .setContentIntent(fullScreenIntent)
-                .build()
-            manager.notify(INCOMING_NOTIFICATION_ID, notification)
-        } catch (e: SecurityException) {
-            logger.warn("incoming notification denied: ${e.message}")
-        } catch (e: Exception) {
-            logger.warn("incoming notification failed: ${e.javaClass.simpleName}")
-        }
-    }
-
-    private fun cancelIncomingNotification() {
-        val context = CallKitContext.requireContext()
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.cancel(INCOMING_NOTIFICATION_ID)
+        dismissAllCallUI()
     }
 
     private fun prepareCall(callId: String) {

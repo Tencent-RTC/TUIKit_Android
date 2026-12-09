@@ -1,6 +1,5 @@
 package com.tencent.qcloud.tuikit.tuicallkit.call
 
-import android.content.Context
 import com.tencent.qcloud.tuikit.tuicallkit.common.CallKitContext
 import com.tencent.qcloud.tuikit.tuicallkit.common.CallKitLogger
 import io.trtc.tuikit.atomicxcore.api.view.VolumeLevel

@@ -6,10 +6,16 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 
 internal class CallKitConfig private constructor(context: Context) {
 
-    enum class TranscriptFontSize(val storeValue: String, val textSizeSp: Float) {
-        SM("sm", 11f),
-        MD("md", 12f),
-        LG("lg", 14f);
+    enum class TranscriptFontSize(
+        val storeValue: String,
+        val textSizeSp: Float,
+        val textLineHeightDp: Int,
+        val auxSizeSp: Float,
+        val auxLineHeightDp: Int,
+    ) {
+        SM("sm", 14f, 20, 11f, 16),
+        MD("md", 16f, 22, 13f, 18),
+        LG("lg", 18f, 24, 15f, 20);
 
         companion object {
             fun fromStoreValue(value: String): TranscriptFontSize {
@@ -30,9 +36,9 @@ internal class CallKitConfig private constructor(context: Context) {
         private set
     var enableVirtualBackground: Boolean = false
         private set
-    /** 字幕总开关（控制字幕真实运行与底部按钮态）；app 侧通过 `enableAITranscriber(enable)` 翻转。 */
     var enableAITranscriber: Boolean = true
         private set
+    private var configuredAITranscriber: Boolean = true
     var screenOrientation: Int = 0
         private set
 
@@ -42,48 +48,42 @@ internal class CallKitConfig private constructor(context: Context) {
         private set
     var transcriptFontSize: TranscriptFontSize = TranscriptFontSize.MD
         private set
-    var transcriptionSourceLanguage: String = DEFAULT_SOURCE_LANGUAGE
-        private set
     var transcriptionTargetLanguage: String = ""
         private set
 
     var ccPresetEnabled: Boolean = true
         private set
+    var simpleViewHintShown: Boolean = false
+        private set
 
     init {
         enableMuteMode = preferences.getBoolean(KEY_MUTE_MODE, false)
-        enableAITranscriber = preferences.getBoolean(KEY_TRANSCRIPTION_ENABLED, true)
+        simpleViewHintShown = preferences.getBoolean(KEY_SIMPLE_VIEW_HINT_SHOWN, false)
         restoreTranscriptionPrefs()
     }
 
     private fun restoreTranscriptionPrefs() {
         when (preferences.getString(KEY_CC_PRESET_ENABLED, null)) {
-            null -> {
+            null, PRESET_ON -> {
                 ccPresetEnabled = true
                 showOriginalTranscript = preferences.getBoolean(KEY_SHOW_ORIGINAL_TRANSCRIPT, false)
                 transcriptFontSize = TranscriptFontSize.fromStoreValue(preferences.getString(KEY_TRANSCRIPT_FONT_SIZE, "").orEmpty())
-                transcriptionSourceLanguage = preferences.getString(KEY_TRANSCRIPTION_SOURCE_LANGUAGE, null) ?: DEFAULT_SOURCE_LANGUAGE
-                transcriptionTargetLanguage = preferences.getString(KEY_TRANSCRIPTION_TARGET_LANGUAGE, null).orEmpty()
-                    .ifEmpty { defaultTargetLanguage() }
-            }
-            PRESET_ON -> {
-                // 用户勾选：按已持久化的快照还原。
-                ccPresetEnabled = true
-                showOriginalTranscript = preferences.getBoolean(KEY_SHOW_ORIGINAL_TRANSCRIPT, false)
-                transcriptFontSize = TranscriptFontSize.fromStoreValue(preferences.getString(KEY_TRANSCRIPT_FONT_SIZE, "").orEmpty())
-                transcriptionSourceLanguage = preferences.getString(KEY_TRANSCRIPTION_SOURCE_LANGUAGE, null) ?: DEFAULT_SOURCE_LANGUAGE
-                transcriptionTargetLanguage = preferences.getString(KEY_TRANSCRIPTION_TARGET_LANGUAGE, null).orEmpty()
-                    .ifEmpty { defaultTargetLanguage() }
+                transcriptionTargetLanguage = preferences.getString(KEY_TRANSCRIPTION_TARGET_LANGUAGE, null)
+                    ?.takeIf { it in SUPPORTED_TRANSCRIPTION_LANGUAGES }
+                    ?: defaultTargetLanguage()
             }
             else -> {
-                // 用户主动取消：下次启动三项全部工厂默认。
                 ccPresetEnabled = false
                 showOriginalTranscript = false
                 transcriptFontSize = TranscriptFontSize.MD
-                transcriptionSourceLanguage = DEFAULT_SOURCE_LANGUAGE
                 transcriptionTargetLanguage = defaultTargetLanguage()
             }
         }
+    }
+
+    fun markSimpleViewHintShown() {
+        simpleViewHintShown = true
+        preferences.edit().putBoolean(KEY_SIMPLE_VIEW_HINT_SHOWN, true).apply()
     }
 
     fun updateMuteMode(enable: Boolean) {
@@ -108,10 +108,23 @@ internal class CallKitConfig private constructor(context: Context) {
     }
 
     fun updateAITranscriber(enable: Boolean) {
+        configuredAITranscriber = enable
+        updateCurrentCallAITranscriber(enable)
+    }
+
+    fun updateCurrentCallAITranscriber(enable: Boolean) {
         if (enableAITranscriber == enable) return
         enableAITranscriber = enable
-        preferences.edit().putBoolean(KEY_TRANSCRIPTION_ENABLED, enable).apply()
         transcriptionChanged.tryEmit(Unit)
+    }
+
+    fun resetCurrentCallAITranscriber() {
+        enableAITranscriber = configuredAITranscriber
+        if (!ccPresetEnabled) {
+            showOriginalTranscript = false
+            transcriptFontSize = TranscriptFontSize.MD
+            transcriptionTargetLanguage = defaultTargetLanguage()
+        }
     }
 
     fun updateScreenOrientation(orientation: Int) {
@@ -134,14 +147,10 @@ internal class CallKitConfig private constructor(context: Context) {
         transcriptionChanged.tryEmit(Unit)
     }
 
-    fun updateTranscriptionLanguages(source: String, target: String) {
-        transcriptionSourceLanguage = source
-        transcriptionTargetLanguage = target
+    fun updateTranscriptionLanguage(language: String) {
+        transcriptionTargetLanguage = language
         if (ccPresetEnabled) {
-            preferences.edit()
-                .putString(KEY_TRANSCRIPTION_SOURCE_LANGUAGE, source)
-                .putString(KEY_TRANSCRIPTION_TARGET_LANGUAGE, target)
-                .apply()
+            preferences.edit().putString(KEY_TRANSCRIPTION_TARGET_LANGUAGE, language).apply()
         }
         transcriptionChanged.tryEmit(Unit)
     }
@@ -154,12 +163,10 @@ internal class CallKitConfig private constructor(context: Context) {
         if (enabled) {
             editor.putBoolean(KEY_SHOW_ORIGINAL_TRANSCRIPT, showOriginalTranscript)
             editor.putString(KEY_TRANSCRIPT_FONT_SIZE, transcriptFontSize.storeValue)
-            editor.putString(KEY_TRANSCRIPTION_SOURCE_LANGUAGE, transcriptionSourceLanguage)
             editor.putString(KEY_TRANSCRIPTION_TARGET_LANGUAGE, transcriptionTargetLanguage)
         } else {
             editor.remove(KEY_SHOW_ORIGINAL_TRANSCRIPT)
             editor.remove(KEY_TRANSCRIPT_FONT_SIZE)
-            editor.remove(KEY_TRANSCRIPTION_SOURCE_LANGUAGE)
             editor.remove(KEY_TRANSCRIPTION_TARGET_LANGUAGE)
         }
         editor.apply()
@@ -173,13 +180,12 @@ internal class CallKitConfig private constructor(context: Context) {
     companion object {
         private const val PREFS_NAME = "com.tencent.callkit.config"
         private const val KEY_MUTE_MODE = "com.tencent.callkit.config.muteMode"
-        private const val KEY_TRANSCRIPTION_ENABLED = "com.tencent.callkit.config.transcriptionEnabled"
         private const val KEY_SHOW_ORIGINAL_TRANSCRIPT = "com.tencent.callkit.config.showOriginalTranscript"
         private const val KEY_TRANSCRIPT_FONT_SIZE = "com.tencent.callkit.config.transcriptFontSize"
-        private const val KEY_TRANSCRIPTION_SOURCE_LANGUAGE = "com.tencent.callkit.config.transcriptionSourceLanguage"
         private const val KEY_TRANSCRIPTION_TARGET_LANGUAGE = "com.tencent.callkit.config.transcriptionTargetLanguage"
         private const val KEY_CC_PRESET_ENABLED = "com.tencent.callkit.config.ccPresetEnabled"
-        private const val DEFAULT_SOURCE_LANGUAGE = "auto"
+        private const val KEY_SIMPLE_VIEW_HINT_SHOWN = "com.tencent.callkit.config.simpleViewHintShown"
+        val SUPPORTED_TRANSCRIPTION_LANGUAGES = listOf("zh", "en", "ja", "ko")
         private const val PRESET_ON = "1"
         private const val PRESET_OFF = "0"
 
