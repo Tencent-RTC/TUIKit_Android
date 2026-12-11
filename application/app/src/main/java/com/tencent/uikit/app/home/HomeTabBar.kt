@@ -37,8 +37,14 @@ class HomeTabBar @JvmOverloads constructor(
     }
 
     fun updateSelection(selected: Int) {
-        val dark = selected == 1
-        setBackgroundResource(if (dark) R.color.home_dark else R.color.home_light)
+        val dark = selected == 1 || (selected == 0 && isNight())
+        setBackgroundResource(
+            when {
+                selected == 0 -> R.color.app_bg_canvas
+                dark -> R.color.home_dark
+                else -> R.color.home_light
+            }
+        )
         tabs.forEachIndexed { index, tab ->
             val active = selected == index
             tab.isSelected = active
@@ -52,5 +58,11 @@ class HomeTabBar @JvmOverloads constructor(
                 )
             )
         }
+    }
+
+    private fun isNight(): Boolean {
+        val uiMode = context.resources.configuration.uiMode
+        return uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
     }
 }

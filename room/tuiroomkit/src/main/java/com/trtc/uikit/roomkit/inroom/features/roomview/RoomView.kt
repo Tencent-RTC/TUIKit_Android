@@ -10,9 +10,11 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.core.view.doOnPreDraw
 import androidx.recyclerview.widget.RecyclerView
 import com.trtc.uikit.roomkit.R
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.inroom.features.device.micbutton.RoomMicLevelView
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStatus
 import io.trtc.tuikit.atomicxcore.api.device.NetworkInfo
@@ -129,9 +131,15 @@ class RoomView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
         boundState?.let(::observeState)
         showTargetPage()
         decidePlayablePage()
+    }
+
+    private fun applyTheme() {
+        emptyView.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_secondary))
     }
 
     override fun onDetachedFromWindow() {

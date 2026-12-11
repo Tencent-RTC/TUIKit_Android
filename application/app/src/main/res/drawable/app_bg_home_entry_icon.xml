@@ -4,5 +4,5 @@
     <gradient
         android:angle="270"
         android:startColor="#FF3890E9"
-        android:endColor="@color/roomkit_accent" />
+        android:endColor="@color/app_accent" />
 </shape>

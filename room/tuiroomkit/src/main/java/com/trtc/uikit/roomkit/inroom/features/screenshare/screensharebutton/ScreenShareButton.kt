@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.util.AttributeSet
 import android.view.LayoutInflater
+import android.view.View
 import android.widget.FrameLayout
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.core.net.toUri
@@ -12,6 +14,7 @@ import androidx.core.view.isVisible
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.inroom.views.TitleDisplaying
 import com.trtc.uikit.roomkit.base.dialog.RoomDialog
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.toast.RoomToast
 import com.trtc.uikit.roomkit.base.util.getDisplayName
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStatus
@@ -66,6 +69,8 @@ class ScreenShareButton @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
         if (roomID.isNotEmpty() && subscribeJob == null) subscribe()
     }
 
@@ -112,9 +117,18 @@ class ScreenShareButton @JvmOverloads constructor(
         alpha = if (restricted) RESTRICTED_ALPHA else 1f
     }
 
+    private fun applyTheme() {
+        (iconView.parent as View).background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_toolbar_button)
+        labelView.setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.roomkit_fg_secondary))
+        render(isSharing)
+    }
+
     private fun render(sharing: Boolean) {
-        iconView.setImageResource(
-            if (sharing) R.drawable.roomkit_icon_screen_share_stop else R.drawable.roomkit_icon_screen_share_start,
+        iconView.setImageDrawable(
+            AppCompatResources.getDrawable(
+                context,
+                if (sharing) R.drawable.roomkit_icon_screen_share_stop else R.drawable.roomkit_icon_screen_share_start,
+            ),
         )
         labelView.setText(
             if (sharing) R.string.roomkit_screen_share_stop else R.string.roomkit_more_screen_share

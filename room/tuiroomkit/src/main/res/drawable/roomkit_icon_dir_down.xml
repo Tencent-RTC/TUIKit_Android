@@ -5,6 +5,6 @@
     android:viewportWidth="8"
     android:viewportHeight="8">
     <path
-        android:fillColor="#FF636263"
+        android:fillColor="@color/roomkit_fg_secondary"
         android:pathData="M4,6.5 L1.5,3 h5 Z" />
 </vector>

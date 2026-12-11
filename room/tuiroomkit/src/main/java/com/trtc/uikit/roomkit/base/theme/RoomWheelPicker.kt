@@ -34,6 +34,11 @@ class RoomWheelPicker(private val context: Context) {
     private val popup = RoomPopup(context)
     private var columns: List<Column> = emptyList()
     private val selectedIndices = mutableListOf<Int>()
+    private var titleText: TextView? = null
+    private var cancelButton: TextView? = null
+    private var confirmButton: TextView? = null
+    private var selectionView: View? = null
+    private val wheelAdapters = mutableListOf<WheelAdapter>()
 
     fun show(title: String, columns: List<Column>) {
         hashCode()
@@ -44,11 +49,13 @@ class RoomWheelPicker(private val context: Context) {
         selectedIndices.addAll(columns.map { column ->
             column.items.indexOfFirst { it.value == column.selectedValue }.coerceAtLeast(0)
         })
+        wheelAdapters.clear()
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(createHeader(title))
             addView(createColumns())
         }
+        RoomTheme.bind(content, ::applyTheme)
         popup.setContentView(content, RoomPopup.ContentHeight.AUTO)
         popup.show()
     }
@@ -61,25 +68,40 @@ class RoomWheelPicker(private val context: Context) {
         val context = this@RoomWheelPicker.context
         return FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(44))
-            addView(actionView(context.getString(R.string.roomkit_common_cancel), false) {
+            cancelButton = actionView(context.getString(R.string.roomkit_common_cancel), false) {
                 popup.dismiss()
-            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, context.dp(44), Gravity.START))
-            addView(TextView(context).apply {
+            }
+            addView(cancelButton, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                context.dp(44),
+                Gravity.START,
+            ))
+            titleText = TextView(context).apply {
                 text = title
                 gravity = Gravity.CENTER
                 setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
                 textSize = 15f
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 maxLines = 1
-            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, context.dp(44), Gravity.CENTER).apply {
+            }
+            addView(titleText, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                context.dp(44),
+                Gravity.CENTER,
+            ).apply {
                 marginStart = context.dp(72)
                 marginEnd = context.dp(72)
             })
-            addView(actionView(context.getString(R.string.roomkit_common_confirm), true) {
+            confirmButton = actionView(context.getString(R.string.roomkit_common_confirm), true) {
                 val values = columns.mapIndexed { index, column -> column.items[selectedIndices[index]].value }
                 popup.dismiss()
                 onConfirm?.invoke(values)
-            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, context.dp(44), Gravity.END))
+            }
+            addView(confirmButton, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                context.dp(44),
+                Gravity.END,
+            ))
         }
     }
 
@@ -108,6 +130,7 @@ class RoomWheelPicker(private val context: Context) {
                 setColor(ContextCompat.getColor(context, R.color.roomkit_bg_form_canvas))
             }
         }
+        selectionView = selection
         container.addView(selection, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             context.dp(48),
@@ -126,9 +149,21 @@ class RoomWheelPicker(private val context: Context) {
         return container
     }
 
+    private fun applyTheme() {
+        titleText?.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
+        cancelButton?.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_secondary))
+        confirmButton?.setTextColor(ContextCompat.getColor(context, R.color.roomkit_accent))
+        selectionView?.background = GradientDrawable().apply {
+            cornerRadius = context.dp(8).toFloat()
+            setColor(ContextCompat.getColor(context, R.color.roomkit_bg_form_canvas))
+        }
+        wheelAdapters.forEach { adapter -> adapter.notifyDataSetChanged() }
+    }
+
     private fun createColumn(columnIndex: Int, column: Column): RecyclerView {
         val context = this@RoomWheelPicker.context
         val adapter = WheelAdapter(context, column)
+        wheelAdapters.add(adapter)
         val layoutManager = LinearLayoutManager(context)
         val initialIndex = selectedIndices[columnIndex]
         var isInitializing = true

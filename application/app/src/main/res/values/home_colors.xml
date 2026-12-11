@@ -18,4 +18,16 @@
     <color name="home_preview_border">#1FFFFFFF</color>
     <color name="home_start_fill">#0DFFFFFF</color>
     <color name="home_start_border">#1AFFFFFF</color>
+    <color name="app_fg_primary">#FF1C1B1C</color>
+    <color name="app_fg_secondary">#FF636263</color>
+    <color name="app_fg_tertiary">#FF8E8D8E</color>
+    <color name="app_fg_on_accent">#FFFFFFFF</color>
+    <color name="app_bg_canvas">#FFF5F4F5</color>
+    <color name="app_bg_surface">#FFFFFFFF</color>
+    <color name="app_bg_hover">#0F1C1B1C</color>
+    <color name="app_bg_press">#1F1C1B1C</color>
+    <color name="app_accent">#FF0071E3</color>
+    <color name="app_control_knob">#FFFFFFFF</color>
+    <color name="app_control_knob_shadow">#1F000000</color>
+    <color name="app_toggle_off">#FFE5E5EA</color>
 </resources>

@@ -7,21 +7,21 @@
     <path
         android:pathData="M12,2a10,10 0 1,0 0,20a10,10 0 1,0 0,-20Z"
         android:fillColor="#00000000"
-        android:strokeColor="#000000"
+        android:strokeColor="@color/roomkit_fg_primary"
         android:strokeWidth="2"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:pathData="M8 14s1.5 2 4 2 4-2 4-2"
         android:fillColor="#00000000"
-        android:strokeColor="#000000"
+        android:strokeColor="@color/roomkit_fg_primary"
         android:strokeWidth="2"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:pathData="M9,8a1,1 0 1,0 0,2a1,1 0 1,0 0,-2Z"
-        android:fillColor="#000000" />
+        android:fillColor="@color/roomkit_fg_primary" />
     <path
         android:pathData="M15,8a1,1 0 1,0 0,2a1,1 0 1,0 0,-2Z"
-        android:fillColor="#000000" />
+        android:fillColor="@color/roomkit_fg_primary" />
 </vector>

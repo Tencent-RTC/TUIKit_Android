@@ -1,6 +1,7 @@
 package com.tencent.uikit.app.room
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -31,5 +32,10 @@ class RoomQuickStartFragment : Fragment() {
                 (requireActivity() as MainActivity).openMeeting(intent)
             }
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        (view as? RoomQuickStartView)?.applyTheme()
     }
 }

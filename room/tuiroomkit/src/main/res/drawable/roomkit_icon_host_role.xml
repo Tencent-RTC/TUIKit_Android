@@ -5,9 +5,9 @@
     android:viewportWidth="16"
     android:viewportHeight="16">
     <path
-        android:fillColor="#FFFFFFFF"
+        android:fillColor="@color/roomkit_fg_on_accent"
         android:pathData="M8,3.05a2.05,2.05 0 1,1 0,4.1a2.05,2.05 0 1,1 0,-4.1" />
     <path
-        android:fillColor="#FFFFFFFF"
+        android:fillColor="@color/roomkit_fg_on_accent"
         android:pathData="M4.4 12.7c.42-2.15 1.88-3.3 3.6-3.3s3.18 1.15 3.6 3.3c.08.42-.25.75-.68.75H5.08c-.43 0-.76-.33-.68-.75Z" />
 </vector>

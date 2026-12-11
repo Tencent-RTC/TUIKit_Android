@@ -12,11 +12,14 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.SwitchCompat
+import androidx.core.content.ContextCompat
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.avatar.RoomAvatar
 import com.trtc.uikit.roomkit.base.error.ErrorLocalized
 import com.trtc.uikit.roomkit.base.theme.RoomNavigationBar
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.toast.RoomToast
 import com.trtc.uikit.roomkit.base.util.applyBottomWindowInsets
 import com.trtc.uikit.roomkit.base.util.generateRoomID
@@ -68,6 +71,8 @@ class RoomScheduleView @JvmOverloads constructor(
     private val userPicker = RoomUserPicker(context)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var roomID = ""
+    private var isEditMode = false
+    var isShowDetailPage = true
     private var editingRoomInfo: RoomInfo? = null
     private var startTimeMillis = 0L
     private var durationMinutes = 60
@@ -109,15 +114,16 @@ class RoomScheduleView @JvmOverloads constructor(
         bindActions()
     }
 
-    fun init(roomID: String) {
+    fun init(roomID: String, isEditMode: Boolean) {
         this.roomID = roomID
+        this.isEditMode = isEditMode
         editingRoomInfo = null
         isSubmitting = false
         isLoadingRoomInfo = false
         isLoadingAttendees = false
-        submitButton.isEnabled = true
+        submitButton.isEnabled = !isEditMode
         resetForm()
-        if (roomID.isNotEmpty()) loadRoomInfo()
+        if (isEditMode) loadRoomInfo()
         if (isAttachedToWindow) subscribe()
     }
 
@@ -129,9 +135,11 @@ class RoomScheduleView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
         RoomStore.shared().addRoomListener(roomListener)
         subscribe()
-        if (roomID.isNotEmpty() && editingRoomInfo == null && !isLoadingRoomInfo) loadRoomInfo()
+        if (isEditMode && editingRoomInfo == null && !isLoadingRoomInfo) loadRoomInfo()
     }
 
     override fun onDetachedFromWindow() {
@@ -144,6 +152,48 @@ class RoomScheduleView @JvmOverloads constructor(
         wheelPicker.dismiss()
         userPicker.dismiss()
         super.onDetachedFromWindow()
+    }
+
+    private fun applyTheme() {
+        val primary = ContextCompat.getColor(context, R.color.roomkit_fg_primary)
+        val secondary = ContextCompat.getColor(context, R.color.roomkit_fg_secondary)
+        val tertiary = ContextCompat.getColor(context, R.color.roomkit_fg_tertiary)
+        getChildAt(0).setBackgroundColor(ContextCompat.getColor(context, R.color.roomkit_bg_form_canvas))
+        findViewById<View>(R.id.form_footer).setBackgroundColor(
+            ContextCompat.getColor(context, R.color.roomkit_bg_form_canvas),
+        )
+        listOf(R.id.basic_info_card, R.id.security_card, R.id.device_options_card).forEach { id ->
+            findViewById<View>(id).background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_form_card)
+        }
+        listOf(
+            R.id.meeting_name_label,
+            R.id.start_time_label,
+            R.id.duration_label,
+            R.id.timezone_label,
+            R.id.members_label,
+            R.id.password_option_label,
+            R.id.password_label,
+            R.id.microphone_option_label,
+            R.id.camera_option_label,
+        ).forEach { id -> findViewById<TextView>(id).setTextColor(primary) }
+        listOf(nameInput, startTimeText, durationText, timezoneText, membersCount, passwordInput)
+            .forEach { textView -> textView.setTextColor(secondary) }
+        nameInput.setHintTextColor(tertiary)
+        passwordInput.setHintTextColor(tertiary)
+        membersPlaceholder.setTextColor(tertiary)
+        listOf(R.id.start_time_arrow, R.id.duration_arrow, R.id.timezone_arrow, R.id.members_arrow)
+            .forEach { id ->
+                findViewById<android.widget.ImageView>(id).setImageDrawable(
+                    AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_chevron_right_tertiary),
+                )
+            }
+        listOf(passwordSwitch, microphoneSwitch, cameraSwitch).forEach { switch ->
+            switch.thumbDrawable = AppCompatResources.getDrawable(context, R.drawable.roomkit_switch_thumb)
+            switch.trackDrawable = AppCompatResources.getDrawable(context, R.drawable.roomkit_switch_track)
+        }
+        submitButton.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_schedule_primary)
+        submitButton.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_on_accent))
+        memberAvatars.forEach(View::invalidate)
     }
 
     private fun bindActions() {
@@ -173,8 +223,8 @@ class RoomScheduleView @JvmOverloads constructor(
         passwordRow.visibility = GONE
         microphoneSwitch.isChecked = false
         cameraSwitch.isChecked = false
-        securityCard.visibility = VISIBLE
-        deviceOptionsCard.visibility = VISIBLE
+        securityCard.visibility = if (isEditMode) GONE else VISIBLE
+        deviceOptionsCard.visibility = if (isEditMode) GONE else VISIBLE
         updateMode()
         updateForm()
     }
@@ -183,7 +233,7 @@ class RoomScheduleView @JvmOverloads constructor(
         subscribeJob?.cancel()
         subscribeJob = CoroutineScope(Dispatchers.Main).launch {
             RoomStore.shared().state.scheduledRoomList.collect { roomList ->
-                if (editingRoomInfo == null && roomID.isNotEmpty()) {
+                if (editingRoomInfo == null && isEditMode) {
                     roomList.firstOrNull { it.roomID == roomID }?.let { fillFromRoomInfo(it) }
                 }
             }
@@ -261,11 +311,10 @@ class RoomScheduleView @JvmOverloads constructor(
     }
 
     private fun updateMode() {
-        val isEditing = roomID.isNotEmpty()
         navigation.title = context.getString(
-            if (isEditing) R.string.roomkit_pre_room_edit_meeting_info else R.string.roomkit_schedule_title,
+            if (isEditMode) R.string.roomkit_pre_room_edit_meeting_info else R.string.roomkit_schedule_title,
         )
-        submitButton.setText(if (isEditing) R.string.roomkit_pre_room_save_meeting else R.string.roomkit_schedule_title)
+        submitButton.setText(if (isEditMode) R.string.roomkit_pre_room_save_meeting else R.string.roomkit_schedule_title)
     }
 
     private fun updateForm() {
@@ -391,16 +440,13 @@ class RoomScheduleView @JvmOverloads constructor(
 
     private fun submit() {
         if (isSubmitting || isLoadingAttendees) return
-        val original = editingRoomInfo
-        if (roomID.isNotEmpty() && original == null) return
-        if (original?.roomStatus == RoomStatus.RUNNING) return
         val roomName = nameInput.text.toString().trim().ifEmpty { defaultRoomName() }
         if (roomName.length > 15) {
             RoomToast.show(context, context.getString(R.string.roomkit_schedule_error_topic, "1", "15"))
             return
         }
         val password = if (passwordSwitch.isChecked) passwordInput.text.toString().trim() else ""
-        if (roomID.isEmpty() && passwordSwitch.isChecked && !password.matches(Regex("\\d{6}"))) {
+        if (!isEditMode && passwordSwitch.isChecked && !password.matches(Regex("\\d{6}"))) {
             RoomToast.show(context, context.getString(R.string.roomkit_schedule_password_hint))
             return
         }
@@ -408,22 +454,36 @@ class RoomScheduleView @JvmOverloads constructor(
             RoomToast.show(context, context.getString(R.string.roomkit_schedule_start_before_now))
             return
         }
-        isSubmitting = true
-        submitButton.isEnabled = false
-        if (roomID.isEmpty()) createRoom(roomName, password) else updateRoom(roomName, original!!)
+        if (!isEditMode) {
+            createRoom(roomName, password)
+            return
+        }
+        val original = editingRoomInfo ?: return
+        if (original.roomStatus == RoomStatus.RUNNING) return
+        updateRoom(roomName, original)
     }
 
     private fun createRoom(roomName: String, password: String) {
+        isSubmitting = true
+        submitButton.isEnabled = false
         val createdRoomID = generateRoomID()
         val options = buildOptions(roomName, password)
         RoomStore.shared().scheduleRoom(createdRoomID, options, object : CompletionHandler {
             override fun onSuccess() {
                 if (!isAttachedToWindow) return
-                val intent = Intent(context, RoomScheduleDetailActivity::class.java).apply {
-                    putExtra(RoomScheduleDetailActivity.EXTRA_ROOM_ID, createdRoomID)
+                val activity = context as? Activity
+                if (isShowDetailPage) {
+                    val intent = Intent(context, RoomScheduleDetailActivity::class.java).apply {
+                        putExtra(RoomScheduleDetailActivity.EXTRA_ROOM_ID, createdRoomID)
+                    }
+                    context.startActivity(intent)
+                } else {
+                    activity?.setResult(
+                        Activity.RESULT_OK,
+                        Intent().putExtra(RoomScheduleActivity.EXTRA_ROOM_ID, createdRoomID),
+                    )
                 }
-                context.startActivity(intent)
-                (context as? Activity)?.finish()
+                activity?.finish()
             }
 
             override fun onFailure(code: Int, desc: String) {
@@ -433,6 +493,8 @@ class RoomScheduleView @JvmOverloads constructor(
     }
 
     private fun updateRoom(roomName: String, original: RoomInfo) {
+        isSubmitting = true
+        submitButton.isEnabled = false
         val options = buildOptions(roomName, "")
         val flags = RoomScheduleUtil.modifyFlags(
             original.roomName,

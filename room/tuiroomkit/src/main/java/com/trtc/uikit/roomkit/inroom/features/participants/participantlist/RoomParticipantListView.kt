@@ -14,12 +14,15 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.appcompat.widget.AppCompatTextView
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.error.ErrorLocalized
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.toast.RoomToast
 import com.trtc.uikit.roomkit.base.util.canManage
 import com.trtc.uikit.roomkit.base.util.getDisplayName
@@ -114,7 +117,43 @@ class RoomParticipantListView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
         if (roomID.isNotBlank()) observeParticipants()
+    }
+
+    private fun applyTheme() {
+        val primary = ContextCompat.getColor(context, R.color.roomkit_fg_primary)
+        val tertiary = ContextCompat.getColor(context, R.color.roomkit_fg_tertiary)
+        titleText.setTextColor(primary)
+        searchInput.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_input_search_bg)
+        searchInput.setTextColor(primary)
+        searchInput.setHintTextColor(tertiary)
+        searchInput.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.roomkit_icon_search, 0, 0, 0)
+        val inviteButton = findViewById<ViewGroup>(R.id.participant_invite_button)
+        inviteButton.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_invite_button)
+        (inviteButton.getChildAt(0) as AppCompatImageView).setImageDrawable(
+            AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_user_plus),
+        )
+        ((emptyView as ViewGroup).getChildAt(0) as AppCompatImageView).setImageDrawable(
+            AppCompatResources.getDrawable(context, R.drawable.roomkit_ill_participant_search_empty),
+        )
+        findViewById<TextView>(R.id.search_empty_title).setTextColor(primary)
+        emptyDesc.setTextColor(tertiary)
+        findViewById<TextView>(R.id.search_empty_clear_button).apply {
+            background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_participant_empty_button)
+            setTextColor(primary)
+        }
+        footer.setBackgroundColor(ContextCompat.getColor(context, R.color.roomkit_bg_surface))
+        val footerTextColors = ContextCompat.getColorStateList(context, R.color.roomkit_footer_button_text)
+        listOf(
+            muteAllMicrophoneButton,
+            muteAllCameraButton,
+            findViewById<TextView>(R.id.footer_more_button),
+        ).forEach { button ->
+            button.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_footer_button)
+            button.setTextColor(footerTextColors)
+        }
     }
 
     override fun onDetachedFromWindow() {
@@ -296,6 +335,14 @@ class RoomParticipantSectionView @JvmOverloads constructor(
         chevron = findViewById(R.id.section_chevron)
         titleText = findViewById(R.id.section_title)
         countText = findViewById(R.id.section_count)
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
+    }
+
+    private fun applyTheme() {
+        chevron.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_chevron_down))
+        titleText.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_secondary))
+        countText.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_tertiary))
     }
 
     fun setTitle(title: String) {

@@ -24,6 +24,7 @@ import com.trtc.uikit.roomkit.R
 import androidx.appcompat.widget.AppCompatButton
 import androidx.appcompat.widget.AppCompatImageView
 import android.os.Build
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.util.dp
 
 class RoomDialog private constructor(
@@ -32,6 +33,12 @@ class RoomDialog private constructor(
 ) : Dialog(context, R.style.RoomKitDialog) {
 
     enum class Variant { PRIMARY, GHOST, DANGER }
+
+    private var cardView: LinearLayout? = null
+    private var titleView: AppCompatTextView? = null
+    private var messageView: AppCompatTextView? = null
+    private var closeButton: AppCompatImageView? = null
+    private val actionButtons = mutableListOf<Pair<AppCompatButton, Variant>>()
 
     class Config(
         val title: CharSequence?,
@@ -100,6 +107,7 @@ class RoomDialog private constructor(
     }
 
     init {
+        requestWindowFeature(Window.FEATURE_NO_TITLE)
         setCancelable(config.cancelable)
         setCanceledOnTouchOutside(config.cancelable)
         setOnCancelListener { config.onCancel?.invoke() }
@@ -115,12 +123,45 @@ class RoomDialog private constructor(
             )
         }
         super.show()
+        RoomTheme.register(this, RoomDialog::applyTheme)
+        applyTheme()
         input?.post {
             input.requestFocus()
             input.setSelection(input.text?.length ?: 0)
             (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
                 ?.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
         }
+    }
+
+    private fun applyTheme() {
+        applyWindowTheme()
+        val ctx = context
+        cardView?.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = ctx.dp(12).toFloat()
+            setColor(ContextCompat.getColor(ctx, R.color.roomkit_bg_surface))
+        }
+        titleView?.setTextColor(ContextCompat.getColor(ctx, R.color.roomkit_fg_primary))
+        messageView?.setTextColor(ContextCompat.getColor(ctx, R.color.roomkit_fg_secondary))
+        closeButton?.setImageResource(R.drawable.roomkit_icon_close)
+        (closeButton?.background as? GradientDrawable)?.setColor(Color.TRANSPARENT)
+        actionButtons.forEach { (button, variant) -> applyButtonTheme(button, variant) }
+        window?.let(RoomTheme::applySystemBars)
+        cardView?.let(RoomTheme::applyToHierarchy)
+    }
+
+    private fun applyWindowTheme() {
+        window?.setBackgroundDrawable(ColorDrawable(ContextCompat.getColor(context, R.color.roomkit_bg_overlay)))
+        window?.setDimAmount(0f)
+        window?.navigationBarColor = ContextCompat.getColor(context, R.color.roomkit_dialog_nav_bar)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window?.isNavigationBarContrastEnforced = false
+        }
+    }
+
+    override fun dismiss() {
+        RoomTheme.unregister(this)
+        super.dismiss()
     }
 
     private fun findEditText(view: View?): EditText? {
@@ -135,15 +176,10 @@ class RoomDialog private constructor(
     }
 
     private fun buildLayout() {
+        (config.contentView?.parent as? ViewGroup)?.removeView(config.contentView)
         val ctx = context
 
-        requestWindowFeature(Window.FEATURE_NO_TITLE)
-        window?.setBackgroundDrawable(ColorDrawable(ContextCompat.getColor(context, R.color.roomkit_scrim)))
-        window?.setDimAmount(0f)
-        window?.navigationBarColor = ContextCompat.getColor(context, R.color.roomkit_dialog_nav_bar)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            window?.isNavigationBarContrastEnforced = false
-        }
+        applyWindowTheme()
 
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -156,6 +192,7 @@ class RoomDialog private constructor(
             }
             setOnClickListener { hideKeyboard() }
         }
+        cardView = card
 
         val centerStyle = !config.closable
 
@@ -166,6 +203,7 @@ class RoomDialog private constructor(
             }
             config.title?.let {
                 head.addView(AppCompatTextView(ctx).apply {
+                    titleView = this
                     text = it
                     textSize = 15f
                     typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -175,13 +213,14 @@ class RoomDialog private constructor(
                 })
             }
             if (config.closable) {
-                head.addView(makeCloseButton(ctx))
+                head.addView(makeCloseButton(ctx).apply { closeButton = this })
             }
             card.addView(head)
         }
 
         config.message?.let {
             card.addView(AppCompatTextView(ctx).apply {
+                messageView = this
                 text = it
                 textSize = 13f
                 setTextColor(ContextCompat.getColor(ctx, R.color.roomkit_fg_secondary))
@@ -217,6 +256,7 @@ class RoomDialog private constructor(
             }
             config.secondaryText?.let { text ->
                 actions.addView(styledButton(ctx, Variant.GHOST).apply {
+                    actionButtons += this to Variant.GHOST
                     this.text = text
                     setOnClickListener {
                         config.onSecondary?.invoke()
@@ -232,6 +272,7 @@ class RoomDialog private constructor(
             }
             config.primaryText?.let { text ->
                 actions.addView(styledButton(ctx, config.primaryVariant).apply {
+                    actionButtons += this to config.primaryVariant
                     this.text = text
                     setOnClickListener {
                         config.onPrimary?.invoke()
@@ -273,7 +314,7 @@ class RoomDialog private constructor(
         }
     }
 
-    private fun makeCloseButton(ctx: Context): View {
+    private fun makeCloseButton(ctx: Context): AppCompatImageView {
         return AppCompatImageView(ctx).apply {
             setImageResource(R.drawable.roomkit_icon_close)
             background = GradientDrawable().apply {
@@ -310,6 +351,11 @@ class RoomDialog private constructor(
         textSize = 14f
         typeface = Typeface.DEFAULT_BOLD
         setPadding(ctx.dp(16), 0, ctx.dp(16), 0)
+        applyButtonTheme(this, variant)
+    }
+
+    private fun applyButtonTheme(button: AppCompatButton, variant: Variant) {
+        val ctx = button.context
         val normalColor: Int
         val pressedColor: Int
         val textColor: Int
@@ -326,15 +372,15 @@ class RoomDialog private constructor(
             }
             Variant.DANGER -> {
                 normalColor = ContextCompat.getColor(ctx, R.color.roomkit_danger)
-                pressedColor = ContextCompat.getColor(ctx, R.color.roomkit_danger_pressed)
+                pressedColor = ContextCompat.getColor(ctx, R.color.roomkit_danger_hover)
                 textColor = ContextCompat.getColor(ctx, R.color.roomkit_fg_on_danger)
             }
         }
-        background = StateListDrawable().apply {
+        button.background = StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_pressed), roundedBackground(ctx, pressedColor))
             addState(intArrayOf(), roundedBackground(ctx, normalColor))
         }
-        setTextColor(textColor)
+        button.setTextColor(textColor)
     }
 
     private fun roundedBackground(ctx: Context, color: Int) = GradientDrawable().apply {

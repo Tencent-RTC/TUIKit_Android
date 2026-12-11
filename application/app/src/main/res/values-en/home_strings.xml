@@ -33,4 +33,17 @@
     <string name="home_broadcast_voice">Voice</string>
     <string name="home_broadcast_game">Game</string>
     <string name="home_cover_unavailable">Cover unavailable</string>
+    <string name="app_device_mic_open">Turn on microphone</string>
+    <string name="app_pre_room_agenda">Schedule</string>
+    <string name="app_pre_room_create_title">New meeting</string>
+    <string name="app_pre_room_enable_speaker">Turn on speaker</string>
+    <string name="app_pre_room_enable_video">Turn on video</string>
+    <string name="app_pre_room_join">Join</string>
+    <string name="app_pre_room_meeting_name">Meeting name</string>
+    <string name="app_pre_room_quick_meeting">Start</string>
+    <string name="app_pre_room_room_id_label">Meeting number</string>
+    <string name="app_pre_room_room_id_placeholder">Enter a meeting number</string>
+    <string name="app_room_common_back">Back</string>
+    <string name="app_schedule_title">Schedule</string>
+    <string name="app_settings_title">Settings</string>
 </resources>

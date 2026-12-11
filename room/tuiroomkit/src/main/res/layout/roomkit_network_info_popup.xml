@@ -24,6 +24,7 @@
         android:orientation="horizontal">
 
         <LinearLayout
+            android:id="@+id/network_latency_metric"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginEnd="4dp"
@@ -36,6 +37,7 @@
             android:paddingBottom="10dp">
 
             <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/network_latency_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
@@ -61,6 +63,7 @@
                     android:textSize="@dimen/roomkit_fs_md" />
 
                 <androidx.appcompat.widget.AppCompatTextView
+                    android:id="@+id/network_latency_unit"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="2dp"
@@ -73,6 +76,7 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/network_uploss_metric"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
@@ -92,6 +96,7 @@
                 android:orientation="horizontal">
 
                 <androidx.appcompat.widget.AppCompatImageView
+                    android:id="@+id/network_uploss_icon"
                     android:layout_width="8dp"
                     android:layout_height="8dp"
                     android:alpha="0.72"
@@ -99,6 +104,7 @@
                     android:src="@drawable/roomkit_icon_dir_up_tertiary" />
 
                 <androidx.appcompat.widget.AppCompatTextView
+                    android:id="@+id/network_uploss_label"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="2dp"
@@ -126,6 +132,7 @@
                     android:textSize="@dimen/roomkit_fs_md" />
 
                 <androidx.appcompat.widget.AppCompatTextView
+                    android:id="@+id/network_uploss_unit"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="2dp"
@@ -138,6 +145,7 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/network_downloss_metric"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
@@ -156,6 +164,7 @@
                 android:orientation="horizontal">
 
                 <androidx.appcompat.widget.AppCompatImageView
+                    android:id="@+id/network_downloss_icon"
                     android:layout_width="8dp"
                     android:layout_height="8dp"
                     android:alpha="0.72"
@@ -163,6 +172,7 @@
                     android:src="@drawable/roomkit_icon_dir_down_tertiary" />
 
                 <androidx.appcompat.widget.AppCompatTextView
+                    android:id="@+id/network_downloss_label"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="2dp"
@@ -190,6 +200,7 @@
                     android:textSize="@dimen/roomkit_fs_md" />
 
                 <androidx.appcompat.widget.AppCompatTextView
+                    android:id="@+id/network_downloss_unit"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="2dp"

@@ -2,7 +2,9 @@ package com.trtc.uikit.roomkit.inroom.features.setting
 
 import android.app.Activity
 import android.app.Dialog
+import android.content.ComponentCallbacks
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.KeyEvent
@@ -11,6 +13,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.appcompat.widget.SwitchCompat
@@ -20,6 +24,8 @@ import androidx.core.view.isNotEmpty
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.trtc.uikit.roomkit.R
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
+import com.trtc.uikit.roomkit.base.theme.themeDisplayName
 import com.trtc.uikit.roomkit.base.util.applyTopWindowInsets
 import com.trtc.uikit.roomkit.base.util.dp
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStore
@@ -39,6 +45,15 @@ class RoomSettingsDialog(context: Context) : RoomSettingsView.NavigationHost {
     private val dialog = Dialog(activity, R.style.RoomKitFullScreenDialog)
     private val host = FrameLayout(activity)
     private val stack = ArrayDeque<View>()
+    private val configurationCallback = object : ComponentCallbacks {
+        override fun onConfigurationChanged(newConfig: Configuration) {
+            host.post {
+                if (dialog.isShowing) applyThemeToContent()
+            }
+        }
+
+        override fun onLowMemory() = Unit
+    }
 
     init {
         dialog.setContentView(
@@ -66,12 +81,33 @@ class RoomSettingsDialog(context: Context) : RoomSettingsView.NavigationHost {
         if (activity.isFinishing || activity.isDestroyed) return
         if (activeDialog?.dialog?.isShowing == true) return
         activeDialog = this
-        dialog.setOnDismissListener { activeDialog = null }
+        dialog.setOnDismissListener {
+            activity.unregisterComponentCallbacks(configurationCallback)
+            RoomTheme.unregister(this)
+            activeDialog = null
+        }
         dialog.show()
+        activity.registerComponentCallbacks(configurationCallback)
+        RoomTheme.register(this, RoomSettingsDialog::applyTheme)
+        applyTheme()
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
     }
 
-    fun dismiss() = dialog.dismiss()
+    fun dismiss() {
+        RoomTheme.unregister(this)
+        dialog.dismiss()
+    }
+
+    private fun applyTheme() {
+        (activity as? AppCompatActivity)?.let(RoomTheme::apply)
+        applyThemeToContent()
+        host.post { applyThemeToContent() }
+    }
+
+    private fun applyThemeToContent() {
+        dialog.window?.let(RoomTheme::applySystemBars)
+        RoomTheme.applyToHierarchy(host)
+    }
 
     override fun pushOptions(mode: RoomSettingsOptionsView.Mode) {
         push(RoomSettingsOptionsView(activity, mode = mode).apply { navigationHost = this@RoomSettingsDialog })
@@ -121,6 +157,7 @@ class RoomSettingsView @JvmOverloads constructor(
 
     private val mirrorRow = RoomSettingsRow.toggle(context)
     private val resolutionRow = RoomSettingsRow.navigation(context)
+    private val themeRow = RoomSettingsRow.navigation(context)
 
     private val deviceStore = DeviceStore.shared()
     private var observeJob: Job? = null
@@ -145,12 +182,11 @@ class RoomSettingsView @JvmOverloads constructor(
         findViewById<View>(R.id.nav_back_button).setOnClickListener { navigationHost?.finishCurrent() }
 
         resolutionRow.showsArrow = true
+        themeRow.showsArrow = true
 
         videoSection.addRow(mirrorRow)
         videoSection.addRow(resolutionRow)
-
-        generalGroupLabel.visibility = View.GONE
-        generalSection.visibility = View.GONE
+        generalSection.addRow(themeRow)
     }
 
     private fun setupBindings() {
@@ -158,10 +194,13 @@ class RoomSettingsView @JvmOverloads constructor(
             deviceStore.switchMirror(if (isOn) MirrorType.ENABLE else MirrorType.DISABLE)
         }
         resolutionRow.onTap = { navigationHost?.pushOptions(RoomSettingsOptionsView.Mode.RESOLUTION) }
+        themeRow.onTap = { navigationHost?.pushOptions(RoomSettingsOptionsView.Mode.THEME) }
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
         observeDeviceState()
     }
 
@@ -169,6 +208,20 @@ class RoomSettingsView @JvmOverloads constructor(
         observeJob?.cancel()
         observeJob = null
         super.onDetachedFromWindow()
+    }
+
+    private fun applyTheme() {
+        getChildAt(0).setBackgroundColor(ContextCompat.getColor(context, R.color.roomkit_bg_canvas))
+        findViewById<View>(R.id.settings_nav_bar).background =
+            AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_surface)
+        navTitle.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
+        videoGroupLabel.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_tertiary))
+        generalGroupLabel.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_tertiary))
+        themeRow.value = context.getString(themeDisplayName(RoomTheme.mode))
+        val backButton = findViewById<ViewGroup>(R.id.nav_back_button)
+        (backButton.getChildAt(0) as AppCompatImageView).setImageDrawable(
+            AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_back),
+        )
     }
 
     private fun observeDeviceState() {
@@ -203,6 +256,8 @@ class RoomSettingsView @JvmOverloads constructor(
         mirrorRow.title = context.getString(R.string.roomkit_settings_mirror)
         mirrorRow.desc = context.getString(R.string.roomkit_settings_mirror_desc)
         resolutionRow.title = context.getString(R.string.roomkit_settings_resolution)
+        themeRow.title = context.getString(R.string.roomkit_settings_theme)
+        themeRow.value = context.getString(themeDisplayName(RoomTheme.mode))
     }
 
     private companion object {
@@ -283,6 +338,20 @@ class RoomSettingsRow private constructor(
             setOnClickListener { onTap?.invoke() }
         }
         toggleView?.setOnCheckedChangeListener { _, isChecked -> onToggle?.invoke(isChecked) }
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
+    }
+
+    private fun applyTheme() {
+        val primary = ContextCompat.getColor(context, R.color.roomkit_fg_primary)
+        val tertiary = ContextCompat.getColor(context, R.color.roomkit_fg_tertiary)
+        titleView.setTextColor(primary)
+        valueView?.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_secondary))
+        descView?.setTextColor(tertiary)
+        arrowView?.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_chevron_right_tertiary))
+        checkView?.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_check_accent))
+        toggleView?.setThumbResource(R.drawable.roomkit_switch_thumb)
+        toggleView?.setTrackResource(R.drawable.roomkit_switch_track)
     }
 
     fun setEnabledState(enabled: Boolean) {
@@ -300,12 +369,23 @@ class RoomSettingsSection @JvmOverloads constructor(
 
     init {
         orientation = VERTICAL
+        clipToOutline = true
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
+    }
+
+    private fun applyTheme() {
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = context.dp(12).toFloat()
             setColor(ContextCompat.getColor(context, R.color.roomkit_bg_surface))
         }
-        clipToOutline = true
+        for (index in 0 until childCount) {
+            val child = getChildAt(index)
+            if (child !is RoomSettingsRow) {
+                child.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_settings_row_divider)
+            }
+        }
     }
 
     fun addRow(row: RoomSettingsRow) {
@@ -313,7 +393,7 @@ class RoomSettingsSection @JvmOverloads constructor(
             addView(
                 View(context).apply {
                     layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, context.dp(1))
-                    setBackgroundResource(R.drawable.roomkit_settings_row_divider)
+                    background = AppCompatResources.getDrawable(context, R.drawable.roomkit_settings_row_divider)
                 },
             )
         }

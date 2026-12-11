@@ -2,6 +2,7 @@ package com.trtc.uikit.roomkit.inroom.features.roomview
 
 import androidx.core.content.ContextCompat
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.LayoutInflater
@@ -9,9 +10,12 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.avatar.RoomAvatar
 import androidx.appcompat.widget.AppCompatImageView
+import androidx.core.widget.ImageViewCompat
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.util.dp
 import com.trtc.uikit.roomkit.base.util.dpF
 import com.trtc.uikit.roomkit.inroom.features.device.micbutton.RoomMicLevelView
@@ -31,6 +35,7 @@ class RoomParticipantOverlayView @JvmOverloads constructor(
 
     private val avatar: RoomAvatar
     private val shareWho: View
+    private val shareWhoIcon: AppCompatImageView
     private val shareWhoText: TextView
     private val tileFooter: View
     private val microphone: AppCompatImageView
@@ -44,6 +49,7 @@ class RoomParticipantOverlayView @JvmOverloads constructor(
     private var role: ParticipantRole? = null
     private var isLocal = false
     private var isCameraOn = false
+    private var isMicrophoneOn = false
     private val deviceStore = DeviceStore.shared()
 
     init {
@@ -51,6 +57,7 @@ class RoomParticipantOverlayView @JvmOverloads constructor(
         flipCamera = findViewById(R.id.flip_camera)
         avatar = findViewById(R.id.tile_avatar)
         shareWho = findViewById(R.id.share_who)
+        shareWhoIcon = findViewById(R.id.share_who_icon)
         shareWhoText = findViewById(R.id.share_who_text)
         tileFooter = findViewById(R.id.tile_footer)
         microphone = findViewById(R.id.microphone_icon)
@@ -96,6 +103,33 @@ class RoomParticipantOverlayView @JvmOverloads constructor(
         micLevel.setVolume(if (microphoneOn) volume else 0)
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
+    }
+
+    private fun applyTheme() {
+        avatar.invalidate()
+        flipCamera.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_flip_camera_button))
+        shareWho.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_tile_footer)
+        shareWhoIcon.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_screen_share))
+        val shareColor = ContextCompat.getColor(context, R.color.roomkit_fg_on_media_muted)
+        ImageViewCompat.setImageTintList(shareWhoIcon, ColorStateList.valueOf(shareColor))
+        shareWhoText.setTextColor(shareColor)
+        tileFooter.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_tile_footer)
+        nameLabel.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_on_media))
+        speakingBorder.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_tile_border)
+        updateMicrophone(if (isMicrophoneOn) DeviceStatus.ON else DeviceStatus.OFF)
+        updateBadges()
+        micLevel.invalidate()
+        val danger = ContextCompat.getColor(context, R.color.roomkit_danger)
+        for (index in 0 until netMark.childCount) {
+            (netMark.getChildAt(index).background as? GradientDrawable)?.setColor(danger)
+        }
+        netMark.invalidate()
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         updateBadges(View.MeasureSpec.getSize(widthMeasureSpec))
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -104,6 +138,7 @@ class RoomParticipantOverlayView @JvmOverloads constructor(
     fun reset() {
         isLocal = false
         isCameraOn = false
+        isMicrophoneOn = false
         role = null
         flipCamera.visibility = GONE
         avatar.url = null
@@ -138,7 +173,7 @@ class RoomParticipantOverlayView @JvmOverloads constructor(
     }
 
     private fun updateMicrophone(status: DeviceStatus) {
-        val isMicrophoneOn = status == DeviceStatus.ON
+        isMicrophoneOn = status == DeviceStatus.ON
         val iconResource = if (isMicrophoneOn) {
             R.drawable.roomkit_icon_microphone_on_roomview
         } else {
@@ -149,7 +184,7 @@ class RoomParticipantOverlayView @JvmOverloads constructor(
         } else {
             R.string.roomkit_participants_mic_off_hint
         }
-        microphone.setImageResource(iconResource)
+        microphone.setImageDrawable(AppCompatResources.getDrawable(context, iconResource))
         microphone.contentDescription = context.getString(descriptionResource)
     }
 
@@ -164,9 +199,9 @@ class RoomParticipantOverlayView @JvmOverloads constructor(
         localBadge.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_on_media))
         localBadge.background = chip(ContextCompat.getColor(context, R.color.roomkit_bg_press_on_media))
         if (role == ParticipantRole.OWNER) {
-            roleBadge.setImageResource(R.drawable.roomkit_icon_role_owner)
+            roleBadge.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_role_owner))
         } else {
-            roleBadge.setImageResource(R.drawable.roomkit_icon_role_admin)
+            roleBadge.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_role_admin))
         }
         updateNameMaxWidth(availableWidth)
     }

@@ -7,6 +7,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.AppCompatEditText
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.appcompat.widget.AppCompatTextView
@@ -16,6 +17,7 @@ import com.trtc.uikit.roomkit.base.dialog.RoomDialog
 import com.trtc.uikit.roomkit.base.error.ErrorLocalized
 import com.trtc.uikit.roomkit.base.popup.RoomPopup
 import com.trtc.uikit.roomkit.base.service.RoomForegroundService
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.toast.RoomToast
 import com.trtc.uikit.roomkit.base.util.RoomDevicePermission
 import com.trtc.uikit.roomkit.base.util.dp
@@ -52,6 +54,11 @@ class RoomParticipantActionPopup(private val context: Context, private val roomI
 
     init {
         popup.onDismiss = { subscribeJob?.cancel() }
+        RoomTheme.bind(container, ::applyTheme)
+    }
+
+    private fun applyTheme() {
+        updateActions(force = true)
     }
 
     fun show(target: RoomParticipant) {
@@ -90,12 +97,16 @@ class RoomParticipantActionPopup(private val context: Context, private val roomI
         return target.userID == local.userID || local.role.canManage(target.role)
     }
 
-    private fun updateActions() {
+    private fun updateActions(force: Boolean = false) {
         val state = participantStore.state
         val local = state.localParticipant.value ?: return
         val target = state.participantList.value.find { it.userID == targetUserID } ?: return
         val chatMuted = state.messageDisabledUserList.value.any { it.userID == target.userID }
-        if (target == lastRenderedTarget && local.role == lastRenderedLocalRole && chatMuted == lastRenderedChatMuted) return
+        if (!force && target == lastRenderedTarget && local.role == lastRenderedLocalRole &&
+            chatMuted == lastRenderedChatMuted
+        ) {
+            return
+        }
         lastRenderedTarget = target
         lastRenderedLocalRole = local.role
         lastRenderedChatMuted = chatMuted
@@ -130,11 +141,11 @@ class RoomParticipantActionPopup(private val context: Context, private val roomI
         val microphoneOn = target.microphoneStatus == DeviceStatus.ON
         val cameraOn = target.cameraStatus == DeviceStatus.ON
         addAction(
-            if (microphoneOn) R.drawable.roomkit_icon_microphone_on else R.drawable.roomkit_icon_microphone_off,
+            if (microphoneOn) R.drawable.roomkit_icon_microphone_on_secondary else R.drawable.roomkit_icon_microphone_off_secondary,
             if (microphoneOn) R.string.roomkit_participants_mic_close else R.string.roomkit_participants_mic_open,
         ) { toggleSelfMicrophone(microphoneOn) }
         addAction(
-            if (cameraOn) R.drawable.roomkit_icon_camera_on else R.drawable.roomkit_icon_camera_off,
+            if (cameraOn) R.drawable.roomkit_icon_camera_on_secondary else R.drawable.roomkit_icon_camera_off_secondary,
             if (cameraOn) R.string.roomkit_participants_cam_close else R.string.roomkit_participants_cam_open,
         ) { toggleSelfCamera(cameraOn) }
         addAction(R.drawable.roomkit_icon_rename, R.string.roomkit_participants_rename) { showRenameDialog(target) }
@@ -194,11 +205,11 @@ class RoomParticipantActionPopup(private val context: Context, private val roomI
         val cameraOn = target.cameraStatus == DeviceStatus.ON
         val chatMuted = participantStore.state.messageDisabledUserList.value.any { it.userID == target.userID }
         addAction(
-            if (microphoneOn) R.drawable.roomkit_icon_microphone_on else R.drawable.roomkit_icon_microphone_off,
+            if (microphoneOn) R.drawable.roomkit_icon_microphone_on_secondary else R.drawable.roomkit_icon_microphone_off_secondary,
             if (microphoneOn) R.string.roomkit_participants_audio_disable else R.string.roomkit_participants_audio_allow,
         ) { toggleParticipantDevice(target, DeviceType.MICROPHONE, microphoneOn) }
         addAction(
-            if (cameraOn) R.drawable.roomkit_icon_camera_on else R.drawable.roomkit_icon_camera_off,
+            if (cameraOn) R.drawable.roomkit_icon_camera_on_secondary else R.drawable.roomkit_icon_camera_off_secondary,
             if (cameraOn) R.string.roomkit_participants_video_disable else R.string.roomkit_participants_video_allow,
         ) { toggleParticipantDevice(target, DeviceType.CAMERA, cameraOn) }
         addAction(
@@ -214,10 +225,17 @@ class RoomParticipantActionPopup(private val context: Context, private val roomI
         onClick: () -> Unit,
     ) {
         val row = LayoutInflater.from(context).inflate(R.layout.roomkit_participant_action_row, container, false)
-        row.findViewById<AppCompatImageView>(R.id.action_icon).setImageResource(iconRes)
+        row.findViewById<AppCompatImageView>(R.id.action_icon).setImageDrawable(
+            AppCompatResources.getDrawable(context, iconRes),
+        )
         row.findViewById<AppCompatTextView>(R.id.action_label).apply {
             setText(labelRes)
-            if (danger) setTextColor(ContextCompat.getColor(context, R.color.roomkit_danger))
+            setTextColor(
+                ContextCompat.getColor(
+                    context,
+                    if (danger) R.color.roomkit_danger else R.color.roomkit_fg_primary,
+                ),
+            )
         }
         row.setOnClickListener {
             dismissPopup()
@@ -343,11 +361,13 @@ class RoomParticipantActionPopup(private val context: Context, private val roomI
             setSelection(text?.length ?: 0)
             setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_DONE
-            setBackgroundResource(R.drawable.roomkit_input_box)
+            background = AppCompatResources.getDrawable(context, R.drawable.roomkit_input_box)
             setPadding(context.dp(14), context.dp(12), context.dp(14), context.dp(12))
             textSize = 15f
             filters = arrayOf(InputFilter.LengthFilter(NAME_MAX_LENGTH))
         }
+        RoomTheme.bind(input) { applyRenameInputTheme(input) }
+        applyRenameInputTheme(input)
         val dialog = showConfirmDialog(
             R.string.roomkit_participants_rename,
             context.getString(R.string.roomkit_participants_rename_desc),
@@ -369,6 +389,12 @@ class RoomParticipantActionPopup(private val context: Context, private val roomI
             )
         }
         dismissDialogWhenInvalid(dialog) { isTargetManageable() }
+    }
+
+    private fun applyRenameInputTheme(input: AppCompatEditText) {
+        input.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_input_box)
+        input.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
+        input.setHintTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_tertiary))
     }
 
     private fun showTransferOwnerDialog(target: RoomParticipant) {

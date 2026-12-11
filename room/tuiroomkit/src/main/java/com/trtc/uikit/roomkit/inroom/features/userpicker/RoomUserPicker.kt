@@ -12,6 +12,8 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.content.ContextCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -19,6 +21,7 @@ import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.avatar.RoomAvatar
 import com.trtc.uikit.roomkit.base.error.ErrorLocalized
 import com.trtc.uikit.roomkit.base.popup.RoomPopup
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.util.dp
 import com.trtc.uikit.roomkit.base.util.getDisplayName
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
@@ -73,6 +76,7 @@ class RoomUserPicker(context: Context) {
         selectedFacesScroll.setFadingEdgeLength(root.context.dp(10))
         popup.setContentView(root, RoomPopup.ContentHeight.FILL)
         popup.onDismiss = { cleanup() }
+        RoomTheme.bind(root, ::applyTheme)
         cancelButton.setOnClickListener { handleCancel() }
         confirmButton.setOnClickListener { confirm() }
         selectedSummary.setOnClickListener {
@@ -237,6 +241,29 @@ class RoomUserPicker(context: Context) {
         emptyText.setText(if (query.isEmpty()) R.string.roomkit_user_picker_no_contacts else R.string.roomkit_user_picker_search_empty)
     }
 
+    private fun applyTheme() {
+        val context = root.context
+        root.setBackgroundColor(ContextCompat.getColor(context, R.color.roomkit_bg_surface))
+        cancelButton.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_secondary))
+        titleText.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
+        confirmButton.setTextColor(ContextCompat.getColor(context, R.color.roomkit_accent))
+        backIcon.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_back_small))
+        searchInput.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_user_picker_search)
+        searchInput.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
+        searchInput.setHintTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_tertiary))
+        searchInput.setCompoundDrawablesRelativeWithIntrinsicBounds(
+            AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_search), null, null, null,
+        )
+        selectedCount.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_secondary))
+        root.findViewById<ImageView>(R.id.selected_arrow).setImageDrawable(
+            AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_chevron_right_tertiary),
+        )
+        selectedDivider.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_divider_line)
+        emptyText.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_tertiary))
+        adapter.notifyDataSetChanged()
+        for (index in 0 until selectedFaces.childCount) selectedFaces.getChildAt(index).invalidate()
+    }
+
     private fun cleanup() {
         isOpen = false
         subscribeJob?.cancel()
@@ -283,15 +310,22 @@ private class RoomUserPickerAdapter(
         private val removeButton: TextView = itemView.findViewById(R.id.item_remove)
 
         fun bind(item: RoomUser, isFirst: Boolean) {
+            val context = itemView.context
             avatar.text = item.getDisplayName()
             avatar.url = item.avatarURL
+            avatar.invalidate()
             nameText.text = item.getDisplayName()
+            nameText.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
             val isSelected = selectedIDs.contains(item.userID)
             checkIcon.visibility = if (isRemoveMode) View.GONE else View.VISIBLE
             checkIcon.isSelected = isSelected
             checkIcon.imageAlpha = if (isSelected) 255 else 0
+            checkIcon.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_user_picker_check)
+            checkIcon.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_check_on_accent))
             removeButton.visibility = if (isRemoveMode) View.VISIBLE else View.GONE
-            (itemView.layoutParams as ViewGroup.MarginLayoutParams).topMargin = if (isFirst) 0 else itemView.context.dp(2)
+            removeButton.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_user_picker_remove)
+            removeButton.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
+            (itemView.layoutParams as ViewGroup.MarginLayoutParams).topMargin = if (isFirst) 0 else context.dp(2)
             itemView.setOnClickListener { onContactClick(item) }
         }
     }

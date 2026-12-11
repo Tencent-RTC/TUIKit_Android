@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/sharing_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/roomkit_bg_share_placeholder"
@@ -22,6 +23,7 @@
             android:src="@drawable/roomkit_icon_screen_share_accent" />
 
         <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/sharing_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
@@ -55,6 +57,7 @@
         </LinearLayout>
 
         <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/sharing_hint"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
@@ -78,7 +81,7 @@
             android:paddingStart="20dp"
             android:paddingEnd="20dp"
             android:text="@string/roomkit_screen_share_stop"
-            android:textColor="@android:color/white"
+            android:textColor="@color/roomkit_fg_on_danger"
             android:textSize="14sp" />
     </LinearLayout>
 </FrameLayout>

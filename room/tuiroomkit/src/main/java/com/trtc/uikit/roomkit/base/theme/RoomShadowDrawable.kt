@@ -15,6 +15,7 @@ class RoomShadowDrawable(
     blurRadius: Float,
     private val offsetX: Float,
     private val offsetY: Float,
+    private val clipToBounds: Boolean = true,
 ) : Drawable() {
 
     private val contentInsets = Rect()
@@ -33,7 +34,7 @@ class RoomShadowDrawable(
             bounds.bottom - contentInsets.bottom + offsetY,
         )
         canvas.save()
-        canvas.clipRect(bounds)
+        if (clipToBounds) canvas.clipRect(bounds)
         canvas.drawRoundRect(shadowRect, cornerRadius, cornerRadius, paint)
         canvas.restore()
     }

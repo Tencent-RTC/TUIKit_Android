@@ -10,29 +10,31 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.ContextCompat
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.popup.RoomPopup
-import io.trtc.tuikit.atomicxcore.api.device.AudioRoute
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.util.dp
+import io.trtc.tuikit.atomicxcore.api.device.AudioRoute
 
 class RoomSpeakerPopup(
     context: Context,
-    current: AudioRoute,
+    private val current: AudioRoute,
 ) : FrameLayout(context) {
 
     var onSelect: ((AudioRoute) -> Unit)? = null
     var onDismiss: (() -> Unit)? = null
 
     private val popup = RoomPopup(context)
+    private val rowContainer: LinearLayout
+    private val cancelButton: Button
 
     init {
         LayoutInflater.from(context).inflate(R.layout.roomkit_speaker_popup, this, true)
-        val rowContainer = findViewById<LinearLayout>(R.id.speaker_row_container)
-        for (output in entries()) {
-            rowContainer.addView(inflateRow(output, output == current))
-        }
-        findViewById<Button>(R.id.speaker_cancel_button).setOnClickListener {
+        rowContainer = findViewById(R.id.speaker_row_container)
+        cancelButton = findViewById(R.id.speaker_cancel_button)
+        cancelButton.setOnClickListener {
             popup.dismiss()
             onDismiss?.invoke()
         }
@@ -43,6 +45,18 @@ class RoomSpeakerPopup(
         popup.onDismiss = {
             onDismiss?.invoke()
         }
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
+    }
+
+    private fun applyTheme() {
+        rowContainer.background = ContextCompat.getDrawable(context, R.drawable.roomkit_bg_speaker_popup_group)
+        rowContainer.removeAllViews()
+        for (output in entries()) {
+            rowContainer.addView(inflateRow(output, output == current))
+        }
+        cancelButton.background = ContextCompat.getDrawable(context, R.drawable.roomkit_bg_speaker_popup_cancel)
+        cancelButton.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
     }
 
     fun show() {
@@ -73,7 +87,7 @@ class RoomSpeakerPopup(
             AudioRoute.EARPIECE -> R.string.roomkit_main_audio_route_earpiece
         }
         row.findViewById<ImageView>(R.id.speaker_row_icon).apply {
-            setImageResource(iconRes)
+            setImageDrawable(AppCompatResources.getDrawable(context, iconRes))
         }
         row.findViewById<TextView>(R.id.speaker_row_title).apply {
             text = context.getString(titleRes)

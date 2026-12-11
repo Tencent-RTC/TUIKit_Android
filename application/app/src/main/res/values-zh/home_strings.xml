@@ -33,4 +33,17 @@
     <string name="home_broadcast_voice">语音</string>
     <string name="home_broadcast_game">游戏</string>
     <string name="home_cover_unavailable">暂无封面</string>
+    <string name="app_device_mic_open">打开麦克风</string>
+    <string name="app_pre_room_agenda">日程</string>
+    <string name="app_pre_room_create_title">发起会议</string>
+    <string name="app_pre_room_enable_speaker">开启扬声器</string>
+    <string name="app_pre_room_enable_video">开启视频</string>
+    <string name="app_pre_room_join">加入会议</string>
+    <string name="app_pre_room_meeting_name">会议名称</string>
+    <string name="app_pre_room_quick_meeting">快速会议</string>
+    <string name="app_pre_room_room_id_label">会议号码</string>
+    <string name="app_pre_room_room_id_placeholder">输入会议号码</string>
+    <string name="app_room_common_back">返回</string>
+    <string name="app_schedule_title">预约会议</string>
+    <string name="app_settings_title">设置</string>
 </resources>

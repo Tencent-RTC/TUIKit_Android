@@ -1,6 +1,7 @@
 package com.trtc.uikit.roomkit.inroom.features.roomview
 
 import android.content.Context
+import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
@@ -8,12 +9,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
-import androidx.annotation.ColorInt
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.trtc.uikit.roomkit.R
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.util.getDisplayName
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStatus
 import io.trtc.tuikit.atomicxcore.api.device.NetworkQuality
@@ -25,9 +26,6 @@ import io.trtc.tuikit.atomicxcore.api.view.VideoStreamType
 abstract class RoomParticipantCell(context: Context) : FrameLayout(context) {
 
     abstract val streamType: VideoStreamType
-
-    @get:ColorInt
-    abstract val cellBackgroundColor: Int
 
     private val videoContainer: FrameLayout
     private val overlayView: RoomParticipantOverlayView
@@ -96,7 +94,7 @@ abstract class RoomParticipantCell(context: Context) : FrameLayout(context) {
 
         val hasVideo = hasVideoStream(participant)
         overlayView.bind(participant, streamType, isLocal, volume, hasVideo, networkQuality)
-        applyStyle()
+        applyTheme()
         if (identityChanged || hadVideo != hasVideo) {
             updatePlayback()
         }
@@ -122,7 +120,8 @@ abstract class RoomParticipantCell(context: Context) : FrameLayout(context) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        applyStyle()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
         updatePlayback()
     }
 
@@ -193,20 +192,23 @@ abstract class RoomParticipantCell(context: Context) : FrameLayout(context) {
         videoView.setActive(shouldBeActive)
     }
 
-    private fun applyStyle() {
+    private fun applyTheme() {
         background = GradientDrawable().apply {
             cornerRadius = RoomParticipantLayout.CORNER_RADIUS_DP * resources.displayMetrics.density
-            setColor(cellBackgroundColor)
+            setColor(ContextCompat.getColor(context, R.color.roomkit_bg_video))
         }
+        val videoBackground = if (streamType == VideoStreamType.SCREEN) {
+            ContextCompat.getColor(context, R.color.roomkit_bg_camera)
+        } else {
+            Color.TRANSPARENT
+        }
+        videoContainer.setBackgroundColor(videoBackground)
     }
 }
 
 class RoomParticipantCameraCell(context: Context) : RoomParticipantCell(context) {
 
     override val streamType: VideoStreamType = VideoStreamType.CAMERA
-
-    override val cellBackgroundColor: Int
-        get() = ContextCompat.getColor(context, R.color.roomkit_bg_canvas)
 
     override fun hasVideoStream(participant: RoomParticipant): Boolean =
         participant.cameraStatus == DeviceStatus.ON
@@ -219,9 +221,6 @@ class RoomParticipantCameraCell(context: Context) : RoomParticipantCell(context)
 class RoomParticipantScreenShareCell(context: Context) : RoomParticipantCell(context) {
 
     override val streamType: VideoStreamType = VideoStreamType.SCREEN
-
-    override val cellBackgroundColor: Int
-        get() = ContextCompat.getColor(context, R.color.roomkit_bg_inverse)
 
     override fun hasVideoStream(participant: RoomParticipant): Boolean =
         !isLocal && participant.screenShareStatus == DeviceStatus.ON
