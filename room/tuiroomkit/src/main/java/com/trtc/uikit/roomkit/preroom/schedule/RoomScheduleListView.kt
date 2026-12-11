@@ -76,6 +76,11 @@ class RoomScheduleListView @JvmOverloads constructor(
         if (visibility == VISIBLE && isAttachedToWindow) refresh()
     }
 
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus) applyTheme()
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         val available = w - emptyView.paddingLeft - emptyView.paddingRight

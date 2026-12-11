@@ -106,6 +106,7 @@ class RoomSettingsDialog(context: Context) : RoomSettingsView.NavigationHost {
 
     private fun applyThemeToContent() {
         dialog.window?.let(RoomTheme::applySystemBars)
+        activity.window?.let { RoomTheme.applyToHierarchy(it.decorView) }
         RoomTheme.applyToHierarchy(host)
     }
 
