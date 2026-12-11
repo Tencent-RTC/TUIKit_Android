@@ -16,6 +16,7 @@ import io.trtc.tuikit.atomicxcore.api.call.CallListener
 import io.trtc.tuikit.atomicxcore.api.call.CallMediaType
 import io.trtc.tuikit.atomicxcore.api.call.CallParticipantStatus
 import io.trtc.tuikit.atomicxcore.api.call.CallStore
+import io.trtc.tuikit.atomicxcore.api.device.AudioRoute
 import io.trtc.tuikit.atomicxcore.api.device.DeviceError
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStore
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
@@ -488,8 +489,6 @@ internal object CallLauncher {
     }
 
     private fun setDefaultAudioRoute(earpiece: Boolean) {
-        val targetId = if (earpiece) "speaker_0" else "speaker_1"
-        val device = DeviceStore.shared().deviceState.speakerList.value.firstOrNull { it.deviceId == targetId } ?: return
-        DeviceStore.shared().setCurrentSpeaker(device)
+        DeviceStore.shared().setAudioRoute(if (earpiece) AudioRoute.EARPIECE else AudioRoute.SPEAKERPHONE)
     }
 }

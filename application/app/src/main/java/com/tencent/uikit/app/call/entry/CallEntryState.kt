@@ -20,7 +20,7 @@ class CallEntryState(context: Context) {
 
     private val preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    var captionOn: Boolean = true
+    var captionOn: Boolean = false
 
     var ringtone: String = ""
     var bannerOn: Boolean = true

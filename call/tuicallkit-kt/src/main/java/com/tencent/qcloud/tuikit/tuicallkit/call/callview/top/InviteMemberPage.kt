@@ -64,11 +64,14 @@ internal class InviteMemberPage @JvmOverloads constructor(
 
     private data class Row(
         val userID: String,
-        val displayName: String,
+        val names: List<String>,
         val avatarURL: String?,
         val showsFriendTag: Boolean,
     ) {
         val key: String get() = userID.lowercase(Locale.ROOT)
+        val displayName: String get() = names.firstOrNull { it.isNotEmpty() } ?: userID
+
+        fun matches(key: String): Boolean = this.key.contains(key) || names.any { it.lowercase(Locale.ROOT).contains(key) }
     }
 
     private data class Section(val title: String, val countText: String, val rows: List<Row>)
@@ -300,19 +303,17 @@ internal class InviteMemberPage @JvmOverloads constructor(
         subscribeJob?.cancel()
         subscribeJob = CoroutineScope(Dispatchers.Main + SupervisorJob()).launch {
             launch { CallStore.shared.observerState.allParticipants.collect { rebuild() } }
-            when (source) {
-                Source.Friends -> launch {
-                    ContactStore.shared.state.friendList.collect {
+            launch {
+                ContactStore.shared.state.friendList.collect {
+                    reloadContacts()
+                    rebuild()
+                }
+            }
+            memberStore?.let { store ->
+                launch {
+                    store.state.memberList.collect {
                         reloadContacts()
                         rebuild()
-                    }
-                }
-                Source.GroupMembers -> memberStore?.let { store ->
-                    launch {
-                        store.state.memberList.collect {
-                            reloadContacts()
-                            rebuild()
-                        }
                     }
                 }
             }
@@ -366,16 +367,20 @@ internal class InviteMemberPage @JvmOverloads constructor(
     }
 
     private fun reloadContacts() {
+        if (isClosed) return
         val selfID = LoginStore.shared.loginState.loginUserInfo.value?.userID.orEmpty().lowercase(Locale.ROOT)
+        val friends = ContactStore.shared.state.friendList.value
         contactRows = when (source) {
-            Source.Friends -> ContactStore.shared.state.friendList.value.filter { it.userID.lowercase(Locale.ROOT) != selfID }.map { info ->
-                Row(info.userID, info.nickname?.takeIf { it.isNotEmpty() } ?: info.userID, info.avatarURL, true)
+            Source.Friends -> friends.filter { it.userID.lowercase(Locale.ROOT) != selfID }.map { info ->
+                Row(info.userID, listOfNotNull(info.friendRemark, info.nickname), info.avatarURL, true)
             }
             Source.GroupMembers -> {
                 val store = memberStore ?: return
+                val friendsByID = friends.associateBy { it.userID }
                 store.state.memberList.value.filter { it.userID.lowercase(Locale.ROOT) != selfID }.map { member ->
-                    val name = listOfNotNull(member.nameCard, member.nickname).firstOrNull { it.isNotEmpty() } ?: member.userID
-                    Row(member.userID, name, member.avatarURL, false)
+                    val friend = friendsByID[member.userID]
+                    val remark = if (friend != null) friend.friendRemark else member.friendRemark
+                    Row(member.userID, listOfNotNull(remark, member.nameCard, member.nickname), member.avatarURL, false)
                 }
             }
         }
@@ -418,23 +423,13 @@ internal class InviteMemberPage @JvmOverloads constructor(
 
     private fun sortedContacts(): List<Row> {
         val busy = busyMap()
-        val pickedIndex = pickedOrder.withIndex().associate { it.value to it.index }
-        return contactRows.withIndex().sortedWith { left, right ->
-            val leftBusy = busy.containsKey(left.value.key)
-            val rightBusy = busy.containsKey(right.value.key)
-            if (leftBusy != rightBusy) return@sortedWith if (leftBusy) -1 else 1
-            val leftPick = pickedIndex[left.value.key]
-            val rightPick = pickedIndex[right.value.key]
-            if ((leftPick == null) != (rightPick == null)) return@sortedWith if (leftPick != null) -1 else 1
-            if (leftPick != null && rightPick != null && leftPick != rightPick) return@sortedWith leftPick.compareTo(rightPick)
-            left.index.compareTo(right.index)
-        }.map { it.value }
+        val (occupied, available) = contactRows.partition { busy.containsKey(it.key) }
+        return occupied + available
     }
 
     private fun matches(query: String): List<Row> {
         val key = query.lowercase(Locale.ROOT)
-        val localRows = contactRows.filter { it.displayName.lowercase(Locale.ROOT).contains(key) || it.key.contains(key) } +
-            extraRows().filter { it.displayName.lowercase(Locale.ROOT).contains(key) || it.key.contains(key) }
+        val localRows = contactRows.filter { it.matches(key) } + extraRows().filter { it.matches(key) }
         val remoteRow = searchedRow?.takeIf { it.key == key && localRows.none { row -> row.key == key } }
         return localRows + listOfNotNull(remoteRow)
     }
@@ -515,7 +510,7 @@ internal class InviteMemberPage @JvmOverloads constructor(
             CallKitToast.show(context.getString(R.string.tuicallkit_invite_need_query))
             return
         }
-        if (containsIDSeparator(query)) {
+        if (containsIDSeparator(query) && matches(query).isEmpty()) {
             addManualIDs(query)
             return
         }
@@ -560,7 +555,7 @@ internal class InviteMemberPage @JvmOverloads constructor(
         if (isClosed || token != searchToken) return
         isSearching = false
         searchedRow = profile?.let {
-            Row(it.userID, it.nickName.takeIf { name -> !name.isNullOrEmpty() } ?: it.userID, it.faceUrl, false)
+            Row(it.userID, listOfNotNull(it.nickName), it.faceUrl, false)
         }
         rebuild()
         if (profile == null) {
@@ -631,7 +626,7 @@ internal class InviteMemberPage @JvmOverloads constructor(
         for (userID in ids) {
             val key = userID.lowercase(Locale.ROOT)
             if (unregisteredKeys.contains(key)) continue
-            val row = contactRows.firstOrNull { it.key == key } ?: Row(userID, userID, null, false)
+            val row = contactRows.firstOrNull { it.key == key } ?: Row(userID, emptyList(), null, false)
             if (busy.containsKey(key) || pickedRows.containsKey(key)) {
                 skipped = skipped ?: row
                 continue

@@ -3,6 +3,8 @@ package com.tencent.qcloud.tuikit.tuicallkit.call
 import android.content.Context
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 internal class CallKitConfig private constructor(context: Context) {
 
@@ -36,9 +38,10 @@ internal class CallKitConfig private constructor(context: Context) {
         private set
     var enableVirtualBackground: Boolean = false
         private set
-    var enableAITranscriber: Boolean = true
+    var enableAITranscriber: Boolean = false
         private set
-    private var configuredAITranscriber: Boolean = true
+    private val transcriptionButtonVisibility = MutableStateFlow(false)
+    val isTranscriptionButtonVisible = transcriptionButtonVisibility.asStateFlow()
     var screenOrientation: Int = 0
         private set
 
@@ -107,9 +110,8 @@ internal class CallKitConfig private constructor(context: Context) {
         enableVirtualBackground = enable
     }
 
-    fun updateAITranscriber(enable: Boolean) {
-        configuredAITranscriber = enable
-        updateCurrentCallAITranscriber(enable)
+    fun setTranscriptionButtonVisible(visible: Boolean) {
+        transcriptionButtonVisibility.value = visible
     }
 
     fun updateCurrentCallAITranscriber(enable: Boolean) {
@@ -119,7 +121,7 @@ internal class CallKitConfig private constructor(context: Context) {
     }
 
     fun resetCurrentCallAITranscriber() {
-        enableAITranscriber = configuredAITranscriber
+        enableAITranscriber = false
         if (!ccPresetEnabled) {
             showOriginalTranscript = false
             transcriptFontSize = TranscriptFontSize.MD
