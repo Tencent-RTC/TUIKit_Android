@@ -20,6 +20,7 @@ import com.tencent.qcloud.tuikit.tuicallkit.common.dp
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.call.CallMediaType
 import io.trtc.tuikit.atomicxcore.api.call.CallStore
+import io.trtc.tuikit.atomicxcore.api.device.AudioRoute
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStatus
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStore
 import kotlinx.coroutines.CoroutineScope
@@ -90,14 +91,13 @@ internal class CallControlPanel @JvmOverloads constructor(
     private val scope: CoroutineScope
         get() = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
-    private val isVideo: Boolean
-        get() = CallStore.shared.observerState.activeCall.value.mediaType == CallMediaType.Video
-
-    private val isMulti: Boolean
+    private val shouldUseTwoRowLayout: Boolean
         get() {
-            val call = CallStore.shared.observerState.activeCall.value
-            val participants = CallStore.shared.observerState.allParticipants.value
-            return call.chatGroupId.isNotEmpty() || call.inviteeIds.size > 1 || participants.size > 2
+            val state = CallStore.shared.observerState
+            val call = state.activeCall.value
+            if (call.callId.isEmpty()) return isTwoRowLayout
+            return call.mediaType == CallMediaType.Video || call.chatGroupId.isNotEmpty() ||
+                call.inviteeIds.size > 1 || state.allParticipants.value.size > 2
         }
 
     private val isMicOn: Boolean
@@ -108,19 +108,8 @@ internal class CallControlPanel @JvmOverloads constructor(
 
     private var isCameraOpening = false
 
-    private val currentRouteId: String
-        get() = DeviceStore.shared().deviceState.currentSpeaker.value.deviceId
-
     private val isSpeakerOn: Boolean
-        get() = currentRouteId == "speaker_1"
-
-    private val isExternalRoute: Boolean
-        get() = currentRouteId.isNotEmpty() && currentRouteId != "speaker_0" && currentRouteId != "speaker_1"
-
-    private val hasExternalRoute: Boolean
-        get() = DeviceStore.shared().deviceState.speakerList.value.any {
-            it.deviceId != "speaker_0" && it.deviceId != "speaker_1"
-        } || isExternalRoute
+        get() = DeviceStore.shared().deviceState.currentAudioRoute.value == AudioRoute.SPEAKERPHONE
 
     init {
         rebuildLayout()
@@ -181,16 +170,16 @@ internal class CallControlPanel @JvmOverloads constructor(
                 }
             }
             launch {
-                DeviceStore.shared().deviceState.currentSpeaker.collect { refreshSpeaker() }
-            }
-            launch {
-                DeviceStore.shared().deviceState.speakerList.collect { refreshSpeaker() }
+                DeviceStore.shared().deviceState.currentAudioRoute.collect { refreshSpeaker() }
             }
             launch {
                 DeviceStore.shared().deviceState.cameraStatus.collect { refreshCamera() }
             }
             launch {
                 CallKitConfig.shared.transcriptionChanged.collect { refreshTranscription() }
+            }
+            launch {
+                CallKitConfig.shared.isTranscriptionButtonVisible.collect { syncTranscriptionControls() }
             }
             launch {
                 CallStore.shared.observerState.allParticipants.collect { rebuildIfNeeded() }
@@ -201,7 +190,7 @@ internal class CallControlPanel @JvmOverloads constructor(
     private fun rebuildIfNeeded() {
         applyButtonVisibility()
         if (!isCollapsed) {
-            val twoRow = isVideo || isMulti
+            val twoRow = shouldUseTwoRowLayout
             if (twoRow != isTwoRowLayout) {
                 rebuildLayout()
             }
@@ -243,11 +232,13 @@ internal class CallControlPanel @JvmOverloads constructor(
     }
 
     private fun buildRegularRows(): View {
-        val twoRow = isVideo || isMulti
+        val twoRow = shouldUseTwoRowLayout
         isTwoRowLayout = twoRow
         addCell(ButtonID.MICROPHONE, R.drawable.tuicallkit_icon_mic)
         addCell(ButtonID.SPEAKER, R.drawable.tuicallkit_icon_spk_on)
-        addCell(ButtonID.TRANSCRIPTION, R.drawable.tuicallkit_icon_cc)
+        if (CallKitConfig.shared.isTranscriptionButtonVisible.value) {
+            addCell(ButtonID.TRANSCRIPTION, R.drawable.tuicallkit_icon_cc)
+        }
         addCell(ButtonID.HANGUP, R.drawable.tuicallkit_icon_reject)
 
         val column = LinearLayout(context)
@@ -284,7 +275,9 @@ internal class CallControlPanel @JvmOverloads constructor(
         addCell(ButtonID.MICROPHONE, R.drawable.tuicallkit_icon_mic, buttonSizeDp = size, showsLabel = false)
         addCell(ButtonID.SPEAKER, R.drawable.tuicallkit_icon_spk_on, buttonSizeDp = size, showsLabel = false)
         addCell(ButtonID.CAMERA, R.drawable.tuicallkit_icon_cam, buttonSizeDp = size, showsLabel = false)
-        addCell(ButtonID.TRANSCRIPTION, R.drawable.tuicallkit_icon_cc, buttonSizeDp = size, showsLabel = false)
+        if (CallKitConfig.shared.isTranscriptionButtonVisible.value) {
+            addCell(ButtonID.TRANSCRIPTION, R.drawable.tuicallkit_icon_cc, buttonSizeDp = size, showsLabel = false)
+        }
         addCell(ButtonID.HANGUP, R.drawable.tuicallkit_icon_reject, buttonSizeDp = size, showsLabel = false)
 
         val expandButton = ImageView(context).apply {
@@ -354,7 +347,6 @@ internal class CallControlPanel @JvmOverloads constructor(
     }
 
     private fun applyButtonVisibility() {
-        cells[ButtonID.TRANSCRIPTION]?.root?.isVisible = true
         val showsCameraDependentActions = isCameraOn
         cells[ButtonID.BLUR]?.root?.isVisible = showsCameraDependentActions
         cells[ButtonID.FLIP]?.root?.isVisible = showsCameraDependentActions
@@ -369,36 +361,18 @@ internal class CallControlPanel @JvmOverloads constructor(
     }
 
     private fun handleSpeakerTap() {
-        if (hasExternalRoute) {
-            onSpeakerBubbleToggle?.invoke()
-            return
-        }
-        val targetId = if (isSpeakerOn) "speaker_0" else "speaker_1"
-        val device = DeviceStore.shared().deviceState.speakerList.value.firstOrNull { it.deviceId == targetId } ?: return
-        DeviceStore.shared().setCurrentSpeaker(device)
+        DeviceStore.shared().setAudioRoute(if (isSpeakerOn) AudioRoute.EARPIECE else AudioRoute.SPEAKERPHONE)
     }
 
     private fun refreshSpeaker() {
         val cell = cells[ButtonID.SPEAKER] ?: return
-        val iconRes = when {
-            hasExternalRoute -> R.drawable.tuicallkit_icon_spk_route
-            isSpeakerOn -> R.drawable.tuicallkit_icon_spk_on
-            else -> R.drawable.tuicallkit_icon_spk_off
-        }
-        cell.setOn(hasExternalRoute || isSpeakerOn)
-        cell.button.setImageResource(iconRes)
-        cell.label.text = when {
-            isSpeakerOn -> context.getString(R.string.tuicallkit_call_speaker_on)
-            isExternalRoute -> {
-                val routeName = DeviceStore.shared().deviceState.currentSpeaker.value.deviceName
-                if (routeName.contains("bluetooth", ignoreCase = true)) {
-                    context.getString(R.string.tuicallkit_call_bluetooth_on)
-                } else {
-                    routeName
-                }
-            }
-            else -> context.getString(R.string.tuicallkit_call_earpiece_on)
-        }
+        val on = isSpeakerOn
+        cell.setOn(on)
+        cell.button.setImageResource(if (on) R.drawable.tuicallkit_icon_spk_on else R.drawable.tuicallkit_icon_spk_off)
+        val label = context.getString(if (on) R.string.tuicallkit_call_speaker_on else R.string.tuicallkit_call_earpiece_on)
+        cell.label.text = label
+        cell.button.contentDescription = label
+        cell.label.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
     private fun refreshCamera() {
@@ -408,6 +382,14 @@ internal class CallControlPanel @JvmOverloads constructor(
         cell.setOn(on)
         cell.button.setImageResource(if (on) R.drawable.tuicallkit_icon_cam else R.drawable.tuicallkit_icon_camoff)
         cell.label.text = context.getString(if (on) R.string.tuicallkit_call_camera_on else R.string.tuicallkit_call_camera_off)
+    }
+
+    private fun syncTranscriptionControls() {
+        if (cells.containsKey(ButtonID.TRANSCRIPTION) != CallKitConfig.shared.isTranscriptionButtonVisible.value) {
+            rebuildLayout()
+        } else {
+            refreshTranscription()
+        }
     }
 
     private fun refreshTranscription() {

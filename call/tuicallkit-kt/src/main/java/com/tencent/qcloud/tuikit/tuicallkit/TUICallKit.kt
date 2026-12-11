@@ -84,7 +84,7 @@ open class TUICallKit {
     }
 
     open fun enableAITranscriber(enable: Boolean) {
-        config.updateAITranscriber(enable)
+        config.setTranscriptionButtonVisible(enable)
     }
 
     open fun enableIncomingBanner(enable: Boolean) {
