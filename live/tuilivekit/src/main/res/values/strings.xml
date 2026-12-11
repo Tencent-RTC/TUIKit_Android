@@ -6,6 +6,7 @@
     <string name="common_send_message_disabled">You have been muted in the current room</string>
     <string name="common_send_message_enable">You have been unmuted in the current room</string>
     <string name="common_unmute_audio">Unmute</string>
+    <string name="live_barrage_admin">Admin</string>
     <string name="live_barrage_anchor">Host</string>
     <string name="livekit_barrage_emoji_title">Emoji</string>
     <string name="livekit_barrage_emoji_page_down">Next page</string>
@@ -205,6 +206,7 @@
     <string name="livekit_coguest_apply_seat_full">All co-guest seats are occupied</string>
     <string name="livekit_coguest_apply_room_not_exist">The live room does not exist or has been dismissed</string>
     <string name="livekit_coguest_apply_not_room_member">You are not a member of this live room</string>
+    <string name="livekit_coguest_apply_host_linking">The host is in a link. Co-guest is not supported.</string>
     <string name="livekit_coguest_apply_seat_locked">This seat is locked. Try another seat</string>
     <string name="livekit_coguest_apply_already_requesting">You are already in the co-guest request queue</string>
     <string name="livekit_coguest_apply_already_on_seat">You are already on a seat</string>
@@ -312,10 +314,13 @@
     <string name="livekit_pusher_coguest_unmute_user">Unmute</string>
     <string name="livekit_pusher_coguest_disconnect_user">Disconnect</string>
     <string name="livekit_pusher_gift_sent">Sent %1$s</string>
+    <string name="livekit_pusher_gift_sent_to">Sent %2$s to %1$s</string>
     <string name="livekit_pusher_gift_fallback">G</string>
     <string name="livekit_pusher_gift_multiplier" translatable="false">×</string>
     <string name="livekit_pusher_gift_count_format" translatable="false">×%1$s</string>
     <string name="livekit_common_gift_sent">sent</string>
+    <string name="livekit_common_gift_sent_to">sent to</string>
+    <string name="livekit_common_gift_to_user">To %1$s</string>
     <string name="livekit_common_viewer">Viewer</string>
     <string name="livekit_pusher_audience_follow">Follow</string>
     <string name="livekit_pusher_audience_following">Following</string>
@@ -347,8 +352,10 @@
     <string name="livekit_player_more_auto">Auto</string>
     <string name="livekit_player_more_floating">Mini player</string>
     <string name="livekit_player_more_quality">Video quality</string>
+    <string name="livekit_player_more_resolution">Resolution</string>
     <string name="livekit_player_more_quality_fhd">Full HD</string>
     <string name="livekit_player_more_quality_hd">HD</string>
+    <string name="livekit_player_more_quality_sd">SD</string>
     <string name="livekit_player_coguest_microphone_locked">The host has muted your microphone</string>
     <string name="livekit_pusher_coguest_microphone_manual_open">The viewer must unmute their microphone</string>
     <string name="livekit_pusher_coguest_microphone_closed">Muted %1$s’s microphone</string>
@@ -397,7 +404,7 @@
     <string name="livekit_pusher_coguest_error_layout_network">Network connection error. Check your connection and try again.</string>
     <string name="livekit_pusher_coguest_error_layout_timeout">The request timed out. Please try again later.</string>
     <string name="livekit_pusher_coguest_error_layout_room_missing">The live room does not exist or has ended.</string>
-    <string name="livekit_pusher_coguest_error_layout_permission_denied">You do not have permission to change the live layout.</string>
+    <string name="livekit_pusher_coguest_error_layout_permission_denied">The co-guest layout cannot be changed while hosts are connected.</string>
     <string name="livekit_pusher_ending">Ending live stream…</string>
     <string name="livekit_pusher_error_mute_switch_failed">Failed to switch microphone state. Please try again.</string>
 
@@ -406,7 +413,6 @@
     <string name="livekit_pusher_error_seat_mode">Failed to set the seat mode. Please try again later.</string>
     <string name="livekit_pusher_coguest_error_operation_failed">The co-guest operation failed. Please try again.</string>
     <string name="livekit_coguest_service_description">Running</string>
-    <string name="livekit_beauty_advanced_unavailable">Advanced beauty is unavailable. Using basic beauty.</string>
     <string name="livekit_pusher_system_announcement">This platform promotes safe, healthy live streaming. Hosts are expected to maintain appropriate content and interactions. Inducing minors to send gifts or tips, fraud, gambling, illegal asset transfers, vulgar or pornographic content, smoking, excessive drinking, acts that cause physical harm, and other inappropriate conduct are strictly prohibited on and off the platform. Please respect the rights of others, protect personal privacy, and help maintain a respectful, safe, and orderly live streaming community.</string>
     <string name="livekit_player_system_announcement">Welcome to the live stream! Please interact respectfully and spend responsibly. Minors should not host live streams or spend money on gifts. Illegal or prohibited content, vulgar or pornographic content, smoking, excessive drinking, and acts that cause physical harm are strictly prohibited. Send gifts within your means, carefully consider any encouragement to spend, and do not trust exaggerated promises. Avoid private transactions, sharing personal information, or transferring money to strangers. Stay alert to online scams and help keep the live streaming community safe and orderly.</string>
     <string name="livekit_pusher_living_toolbar_pk">PK</string>
@@ -439,6 +445,8 @@
     <string name="livekit_cohost_connected_with">Connected with %1$s</string>
     <string name="livekit_cohost_connected_count">%1$d hosts connected</string>
     <string name="livekit_cohost_end">End connection</string>
+    <string name="livekit_cohost_end_before_coguest">Please end the host connection first</string>
+    <string name="livekit_coguest_end_before_cohost">Please end co-guest first</string>
     <string name="livekit_cohost_invite_more">Find more hosts</string>
     <string name="livekit_cohost_duration">Connected %1$s</string>
     <string name="livekit_cohost_interaction_title">Host interaction</string>
@@ -454,4 +462,13 @@
     <string name="livekit_cohost_processing">Processing</string>
     <string name="livekit_cohost_back">Back</string>
     <string name="livekit_stay_tuned">Stay tuned</string>
+    <string name="livekit_permission_settings_title">Enable Microphone Access</string>
+    <string name="livekit_permission_settings_message">Microphone access is required for voice interaction in the room. Please go to system settings and allow this app to use the microphone.</string>
+    <string name="livekit_permission_settings_action">Open Settings</string>
+    <string name="livekit_player_coguest_control_mute">Mute</string>
+    <string name="livekit_player_coguest_control_unmute">Unmute</string>
+    <string name="livekit_player_coguest_control_close_video">Turn Video Off</string>
+    <string name="livekit_player_coguest_control_open_video">Turn Video On</string>
+    <string name="livekit_player_coguest_control_video_details">Video Adjustments</string>
+    <string name="livekit_player_coguest_control_end_connection">End Co-hosting</string>
 </resources>

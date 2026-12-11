@@ -19,32 +19,71 @@
         android:layout_height="0dp"
         android:layout_weight="1" />
 
-    <ImageView
-        android:id="@+id/livekit_coguest_ctrl_mic"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:background="@drawable/livekit_coguest_control_btn_bg"
-        android:clickable="true"
-        android:focusable="true"
-        android:padding="13dp"
-        android:scaleType="centerInside"
-        android:src="@drawable/livekit_ic_player_connected_mic_on" />
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <ImageView
+            android:id="@+id/livekit_coguest_ctrl_mic"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/livekit_coguest_control_btn_bg"
+            android:clickable="true"
+            android:focusable="true"
+            android:padding="13dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/livekit_ic_player_connected_mic_on" />
+
+        <TextView
+            android:id="@+id/livekit_coguest_ctrl_mic_label"
+            android:layout_width="72dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="@string/livekit_player_coguest_control_mute"
+            android:textColor="#BFFFFFFF"
+            android:textSize="11sp" />
+    </LinearLayout>
 
     <View
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:layout_weight="1" />
 
-    <ImageView
-        android:id="@+id/livekit_coguest_ctrl_camera"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:background="@drawable/livekit_coguest_control_btn_bg"
-        android:clickable="true"
-        android:focusable="true"
-        android:padding="13dp"
-        android:scaleType="centerInside"
-        android:src="@drawable/livekit_ic_player_connected_camera_on" />
+    <LinearLayout
+        android:id="@+id/livekit_coguest_ctrl_camera_group"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <ImageView
+            android:id="@+id/livekit_coguest_ctrl_camera"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/livekit_coguest_control_btn_bg"
+            android:clickable="true"
+            android:focusable="true"
+            android:padding="13dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/livekit_ic_player_connected_camera_on" />
+
+        <TextView
+            android:id="@+id/livekit_coguest_ctrl_camera_label"
+            android:layout_width="72dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="@string/livekit_player_coguest_control_close_video"
+            android:textColor="#BFFFFFFF"
+            android:textSize="11sp" />
+    </LinearLayout>
 
     <View
         android:id="@+id/livekit_coguest_ctrl_settings_gap"
@@ -52,32 +91,69 @@
         android:layout_height="0dp"
         android:layout_weight="1" />
 
-    <ImageView
-        android:id="@+id/livekit_coguest_ctrl_settings"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:background="@drawable/livekit_coguest_control_btn_bg"
-        android:clickable="true"
-        android:focusable="true"
-        android:padding="13dp"
-        android:scaleType="centerInside"
-        android:src="@drawable/livekit_ic_player_connected_adjust" />
+    <LinearLayout
+        android:id="@+id/livekit_coguest_ctrl_settings_group"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <ImageView
+            android:id="@+id/livekit_coguest_ctrl_settings"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/livekit_coguest_control_btn_bg"
+            android:clickable="true"
+            android:focusable="true"
+            android:padding="13dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/livekit_ic_player_connected_adjust" />
+
+        <TextView
+            android:layout_width="72dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="@string/livekit_player_coguest_control_video_details"
+            android:textColor="#BFFFFFFF"
+            android:textSize="11sp" />
+    </LinearLayout>
 
     <View
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:layout_weight="1" />
 
-    <ImageView
-        android:id="@+id/livekit_coguest_ctrl_hangup"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:background="@drawable/livekit_coguest_control_btn_danger_bg"
-        android:clickable="true"
-        android:focusable="true"
-        android:padding="13dp"
-        android:scaleType="centerInside"
-        android:src="@drawable/livekit_ic_player_connected_disconnect" />
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <ImageView
+            android:id="@+id/livekit_coguest_ctrl_hangup"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/livekit_coguest_control_btn_danger_bg"
+            android:clickable="true"
+            android:focusable="true"
+            android:padding="13dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/livekit_ic_player_connected_disconnect" />
+
+        <TextView
+            android:layout_width="72dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="@string/livekit_player_coguest_control_end_connection"
+            android:textColor="#EBFF747A"
+            android:textSize="11sp" />
+    </LinearLayout>
 
     <View
         android:layout_width="0dp"

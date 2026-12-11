@@ -45,6 +45,10 @@ class CoGuestingPanel(
     private val settingsButton: ImageView
     private val settingsGap: android.view.View
     private val hangupButton: ImageView
+    private val cameraGroup: android.view.View
+    private val settingsGroup: android.view.View
+    private val micLabel: android.widget.TextView
+    private val cameraLabel: android.widget.TextView
 
     private var settingsDialog: SettingsPanel? = null
     private val logger = LiveKitLog.getComponentLogger("CoGuestingPanel")
@@ -85,6 +89,10 @@ class CoGuestingPanel(
         settingsButton = container.findViewById(R.id.livekit_coguest_ctrl_settings)
         settingsGap = container.findViewById(R.id.livekit_coguest_ctrl_settings_gap)
         hangupButton = container.findViewById(R.id.livekit_coguest_ctrl_hangup)
+        cameraGroup = container.findViewById(R.id.livekit_coguest_ctrl_camera_group)
+        settingsGroup = container.findViewById(R.id.livekit_coguest_ctrl_settings_group)
+        micLabel = container.findViewById(R.id.livekit_coguest_ctrl_mic_label)
+        cameraLabel = container.findViewById(R.id.livekit_coguest_ctrl_camera_label)
 
         container.findViewById<ImageView>(R.id.livekit_coguest_ctrl_hide).visibility = android.view.View.GONE
 
@@ -124,8 +132,8 @@ class CoGuestingPanel(
             launch {
                 openCameraAfterAccept.collectLatest { showVideo ->
                     val visibility = if (showVideo) android.view.View.VISIBLE else android.view.View.GONE
-                    cameraButton.visibility = visibility
-                    settingsButton.visibility = visibility
+                    cameraGroup.visibility = visibility
+                    settingsGroup.visibility = visibility
                     settingsGap.visibility = visibility
                 }
             }
@@ -149,6 +157,10 @@ class CoGuestingPanel(
             if (enabled) R.drawable.livekit_coguest_control_btn_bg
             else R.drawable.livekit_coguest_control_btn_active_bg
         )
+        micLabel.setText(
+            if (enabled) R.string.livekit_player_coguest_control_mute
+            else R.string.livekit_player_coguest_control_unmute
+        )
     }
 
     private fun updateCameraState(status: DeviceStatus) {
@@ -160,6 +172,10 @@ class CoGuestingPanel(
         cameraButton.setBackgroundResource(
             if (enabled) R.drawable.livekit_coguest_control_btn_bg
             else R.drawable.livekit_coguest_control_btn_active_bg
+        )
+        cameraLabel.setText(
+            if (enabled) R.string.livekit_player_coguest_control_close_video
+            else R.string.livekit_player_coguest_control_open_video
         )
     }
 

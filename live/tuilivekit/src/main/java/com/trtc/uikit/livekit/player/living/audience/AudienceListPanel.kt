@@ -140,13 +140,7 @@ class AudienceListPanel(
 
         override fun getItemCount(): Int = data.size
 
-        private fun formatCoins(coins: Long): String {
-            if (coins >= 10000) {
-                val value = coins / 10000.0
-                return if (value % 1.0 == 0.0) "${value.toLong()}w" else String.format("%.1fw", value)
-            }
-            return coins.toString()
-        }
+        private fun formatCoins(coins: Long): String = coins.toString()
 
         class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
             val tvMarker: AppCompatTextView = itemView.findViewById(R.id.tv_marker)

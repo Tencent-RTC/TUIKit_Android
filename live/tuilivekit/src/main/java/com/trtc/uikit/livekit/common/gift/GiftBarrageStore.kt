@@ -20,7 +20,14 @@ import java.util.UUID
 /** Settles received gift combos into local barrages for both live entries. */
 @MainThread
 internal class GiftBarrageStore {
-    private data class ComboKey(val senderID: String, val giftID: String)
+    private data class ComboKey(val senderID: String, val receiverID: String, val giftID: String)
+
+    var hostUserID: String? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            updateCollection()
+        }
 
     private data class PendingBarrage(
         val barrage: LiveGiftBarrage,
@@ -83,26 +90,42 @@ internal class GiftBarrageStore {
         val currentCollection = collectionID
         val currentScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = currentScope
+        val hostUserID = this.hostUserID
+        fun enqueue(liveID: String, gift: Gift, count: Int, sender: LiveUserInfo, receiver: LiveUserInfo?) {
+            // Snapshot SDK values before dispatch; this listener keeps its original generation.
+            val barrage = LiveGiftBarrage(
+                giftID = gift.giftID,
+                giftName = gift.name,
+                giftIconURL = gift.iconURL,
+                count = count,
+                senderID = sender.userID,
+                senderName = sender.userName,
+                senderLevel = sender.level,
+                receiverID = receiver?.userID.orEmpty(),
+                receiverName = receiver?.let { it.userName.ifEmpty { it.userID } }.orEmpty(),
+            )
+            currentScope.launch {
+                if (collectionID == currentCollection) receive(liveID, barrage)
+            }
+        }
+
         val listener = object : GiftListener() {
-            override fun onReceiveGift(
+            override fun onReceiveGift(liveID: String, gift: Gift, count: Int, sender: LiveUserInfo) {
+                if (hostUserID == null) enqueue(liveID, gift, count, sender, null)
+            }
+
+            override fun onReceiveGiftWithReceiver(
                 liveID: String,
                 gift: Gift,
                 count: Int,
                 sender: LiveUserInfo,
+                receiver: LiveUserInfo?,
             ) {
-                // Snapshot SDK values before dispatch; this listener keeps its original generation.
-                val barrage = LiveGiftBarrage(
-                    giftID = gift.giftID,
-                    giftName = gift.name,
-                    giftIconURL = gift.iconURL,
-                    count = count,
-                    senderID = sender.userID,
-                    senderName = sender.userName,
-                    senderLevel = sender.level,
-                )
-                currentScope.launch {
-                    if (collectionID == currentCollection) receive(liveID, barrage)
+                if (hostUserID == null) return
+                val receiverIfNotHost = receiver?.takeIf {
+                    hostUserID.isNotEmpty() && it.userID.isNotEmpty() && it.userID != hostUserID
                 }
+                enqueue(liveID, gift, count, sender, receiverIfNotHost)
             }
         }
         this.listener = listener
@@ -112,7 +135,7 @@ internal class GiftBarrageStore {
     private fun receive(eventLiveID: String, barrage: LiveGiftBarrage) {
         if (eventLiveID != liveID || barrage.count <= 0) return
         val currentScope = scope ?: return
-        val key = ComboKey(barrage.senderID, barrage.giftID)
+        val key = ComboKey(barrage.senderID, barrage.receiverID, barrage.giftID)
         val previous = pendingBarrages[key]
         previous?.timer?.cancel()
         val first = previous?.barrage ?: barrage.copy(count = 0)
@@ -142,4 +165,6 @@ internal data class LiveGiftBarrage(
     val senderID: String,
     val senderName: String,
     val senderLevel: Int,
+    val receiverID: String = "",
+    val receiverName: String = "",
 )

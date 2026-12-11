@@ -17,8 +17,11 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.common.theme.LiveTheme
+import com.trtc.uikit.livekit.common.theme.LiveToast
+import com.trtc.uikit.livekit.common.theme.ScreenUtil
 import com.trtc.uikit.livekit.voicelounge.MATCH
 import com.trtc.uikit.livekit.voicelounge.VoiceLoungeBag
+import com.trtc.uikit.livekit.voicelounge.VoiceLoungeFont
 import com.trtc.uikit.livekit.voicelounge.WRAP
 import com.trtc.uikit.livekit.voicelounge.addTo
 import com.trtc.uikit.livekit.voicelounge.dp
@@ -26,14 +29,15 @@ import com.trtc.uikit.livekit.voicelounge.frameParams
 import com.trtc.uikit.livekit.voicelounge.linearParams
 import com.trtc.uikit.livekit.voicelounge.living.VoiceLoungeLivingActions
 import com.trtc.uikit.livekit.voicelounge.living.VoiceLoungeRole
-import com.trtc.uikit.livekit.voicelounge.living.aitranscriber.VoiceLoungeAITranscriberStore
-import com.trtc.uikit.livekit.voicelounge.living.aitranscriber.VoiceLoungeAITranscriberView
+import com.trtc.uikit.livekit.voicelounge.living.coguest.VoiceLoungeCoGuestStore.GuestStatus
 import com.trtc.uikit.livekit.voicelounge.roundedDrawable
 import com.trtc.uikit.livekit.voicelounge.settings.VoiceLoungeSeatLayout
 import com.trtc.uikit.livekit.voicelounge.settings.topic.VoiceLoungeTopicPanel
+import com.trtc.uikit.livekit.voicelounge.vlString
 import com.trtc.uikit.livekit.voicelounge.voiceLoungeText
 import com.trtc.uikit.livekit.voicelounge.whiteAlpha
 import com.trtc.uikit.livekit.voicelounge.withAlpha
+import io.trtc.tuikit.atomicxcore.api.login.LoginStore
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -43,27 +47,34 @@ import kotlin.random.Random
 internal class VoiceLoungeSeatAreaView(
     context: Context,
     private val store: VoiceLoungeSeatStore,
-    private val transcriberStore: VoiceLoungeAITranscriberStore,
     private val livingActions: VoiceLoungeLivingActions,
 ) : FrameLayout(context) {
     var onSendGift: ((userID: String, name: String) -> Unit)? = null
 
-    private val tapHandler = VoiceLoungeSeatTapHandler(context, store)
     private val topicPanel by lazy {
         VoiceLoungeTopicPanel(context).apply { onConfirm = { livingActions.changeTopic(it) } }
     }
+    private val seatInvitePanel by lazy { VoiceLoungeSeatInvitePanel(context, store.liveID, store.coGuest) }
+    private val seatUserPanel by lazy {
+        VoiceLoungeSeatUserPanel(context, store).apply {
+            onConfirm = { title, message, confirmTitle, action ->
+                livingActions.confirm(title, message, confirmTitle, action)
+            }
+        }
+    }
     private val bag = VoiceLoungeBag()
     private var layout: VoiceLoungeSeatLayout? = null
-    private var lastTranscriberVisible = false
     private var seats: List<VoiceLoungeSeat> = emptyList()
     private val seatItems = HashMap<Int, VoiceLoungeSeatView>()
 
-    private val welcomeBar = FrameLayout(context)
-    private val welcomeLabel = voiceLoungeText(context, LiveTheme.TextRole.CAPTION, LiveTheme.TextTone.SECONDARY)
-    private val transcriberView = VoiceLoungeAITranscriberView(context, transcriberStore)
+    private val topicBar = FrameLayout(context)
+    private val topicLabel = voiceLoungeText(
+        context, LiveTheme.TextRole.CAPTION, LiveTheme.TextTone.SECONDARY,
+        sizeOffset = VoiceLoungeFont.LIVING_OFFSET + 2f,
+    )
     private val ecgLineView = EcgLineView(context).apply { visibility = View.GONE }
     private val hostHalo = HaloEmitterView(context).apply { visibility = View.GONE }
-    private val cohostHalo = HaloEmitterView(context).apply { visibility = View.GONE }
+    private val featuredHostHalo = HaloEmitterView(context).apply { visibility = View.GONE }
     private var columnView: View? = null
     private var columnMaxHeight = Int.MAX_VALUE
     private var columnFullHeight = 0
@@ -91,24 +102,18 @@ internal class VoiceLoungeSeatAreaView(
     init {
         clipChildren = false
         clipToPadding = false
-        welcomeBar.background = roundedDrawable(whiteAlpha(0.07f), dp(14).toFloat())
-        welcomeBar.minimumHeight = dp(30)
-        welcomeLabel.maxLines = 2
-        welcomeLabel.ellipsize = TextUtils.TruncateAt.END
-        welcomeBar.addView(
-            welcomeLabel,
+        topicBar.background = roundedDrawable(whiteAlpha(0.07f), dp(14).toFloat())
+        topicBar.minimumHeight = dp(30)
+        topicLabel.maxLines = 2
+        topicLabel.ellipsize = TextUtils.TruncateAt.END
+        topicBar.addView(
+            topicLabel,
             frameParams(
                 MATCH, WRAP, Gravity.CENTER_VERTICAL,
                 start = dp(12), top = dp(7), end = dp(12), bottom = dp(7),
             ),
         )
-        if (store.role == VoiceLoungeRole.HOST) welcomeBar.setOnClickListener { tapWelcome() }
-        tapHandler.onSendGift = { userID, name -> onSendGift?.invoke(userID, name) }
-        tapHandler.onConfirm = { title, message, confirmTitle, action ->
-            livingActions.confirm(title, message, confirmTitle, action)
-        }
-        transcriberView.onTap = { livingActions.showTranscriberPanel() }
-        lastTranscriberVisible = transcriberStore.isVisible
+        if (store.role == VoiceLoungeRole.HOST) topicBar.setOnClickListener { tapTopic() }
         render()
     }
 
@@ -116,20 +121,8 @@ internal class VoiceLoungeSeatAreaView(
         super.onAttachedToWindow()
         if (bag.isEmpty) {
             store.changes.subscribe { render() }.addTo(bag)
-            transcriberStore.changes.subscribe { onTranscriberChanged() }.addTo(bag)
         }
         render()
-    }
-
-    private fun onTranscriberChanged() {
-        val nowVisible = transcriberStore.isVisible
-        if (nowVisible != lastTranscriberVisible) {
-            lastTranscriberVisible = nowVisible
-            if (layout == VoiceLoungeSeatLayout.ONE_V8) {
-                rebuild(VoiceLoungeSeatLayout.ONE_V8)
-                requestLayout()
-            }
-        }
     }
 
     override fun onDetachedFromWindow() {
@@ -139,30 +132,70 @@ internal class VoiceLoungeSeatAreaView(
     }
 
     fun dismissPanels() {
-        tapHandler.dismissAll()
-        if (topicPanel.isShowing) topicPanel.dismiss()
+        listOf(topicPanel, seatInvitePanel, seatUserPanel).forEach { if (it.isShowing) it.dismiss() }
     }
 
-    private fun tapWelcome() {
+    private fun tapTopic() {
         if (store.role != VoiceLoungeRole.HOST) return
         topicPanel.show(store.settings.topic, store.skin)
     }
 
-    private fun renderWelcome() {
-        val topic = store.settings.topic
-        welcomeLabel.text = if (topic.isEmpty()) {
-            context.getString(R.string.livekit_voicelounge_room_welcome)
-        } else {
-            context.getString(R.string.livekit_voicelounge_room_welcome_topic_format, topic)
+    private fun tapSeat(index: Int) {
+        val seat = store.seats.firstOrNull { it.index == index } ?: return
+        when (store.role) {
+            VoiceLoungeRole.HOST -> tapSeatAsHost(seat)
+            VoiceLoungeRole.AUDIENCE -> tapSeatAsAudience(seat)
         }
     }
+
+    private fun tapSeatAsHost(seat: VoiceLoungeSeat) {
+        if (seat.role == VoiceLoungeSeat.Role.HOST) return
+        when (seat.state) {
+            VoiceLoungeSeat.State.EMPTY, VoiceLoungeSeat.State.LOCKED -> seatInvitePanel.show(seat.index,
+                isLocked = seat.state == VoiceLoungeSeat.State.LOCKED, skin = store.skin)
+
+            VoiceLoungeSeat.State.OCCUPIED -> if (seat.userID != selfUserID) seatUserPanel.show(seat)
+        }
+    }
+
+    private fun tapSeatAsAudience(seat: VoiceLoungeSeat) {
+        val coGuest = store.coGuest
+        when (seat.state) {
+            VoiceLoungeSeat.State.OCCUPIED -> when {
+                seat.userID == selfUserID && coGuest.guestStatus == GuestStatus.ON_SEAT -> store.promptLeave()
+                seat.userID.isNotEmpty() -> onSendGift?.invoke(seat.userID, seat.name)
+            }
+
+            VoiceLoungeSeat.State.LOCKED -> LiveToast.show(
+                context, vlString(R.string.livekit_player_coguest_error_seat_locked)
+            )
+
+            VoiceLoungeSeat.State.EMPTY -> {
+                if (seat.role == VoiceLoungeSeat.Role.HOST || coGuest.promptPendingInvitation()) return
+                when (coGuest.guestStatus) {
+                    GuestStatus.IDLE -> coGuest.apply(seat.index)
+                    GuestStatus.APPLYING -> if (seat.index == coGuest.appliedSeatIndex) {
+                        store.promptCancelApplication()
+                    } else {
+                        coGuest.switchApplication(seat.index)
+                    }
+
+                    GuestStatus.ON_SEAT -> LiveToast.show(
+                        context, vlString(R.string.livekit_player_coguest_error_already_on_seat)
+                    )
+                }
+            }
+        }
+    }
+
+    private val selfUserID: String get() = LoginStore.shared.loginState.loginUserInfo.value?.userID.orEmpty()
 
     private fun render() {
         val layout = store.layout
         val needsRebuild = this.layout != layout || seatItems.isEmpty()
         this.layout = layout
         seats = store.seats
-        renderWelcome()
+        topicLabel.text = store.settings.topic
         if (needsRebuild) rebuild(layout) else updateSeatContents()
         ecgLineView.setActive(layout == VoiceLoungeSeatLayout.DUO)
         updateHaloActivities()
@@ -179,18 +212,18 @@ internal class VoiceLoungeSeatAreaView(
 
     private fun updateHaloActivities() {
         hostHalo.setActivity(if (hasHalo(0)) haloActivity(0) else HaloEmitterView.Activity.NONE)
-        cohostHalo.setActivity(if (hasHalo(1)) haloActivity(1) else HaloEmitterView.Activity.NONE)
+        featuredHostHalo.setActivity(if (hasHalo(1)) haloActivity(1) else HaloEmitterView.Activity.NONE)
     }
 
     private fun rebuild(layout: VoiceLoungeSeatLayout) {
         seatItems.clear()
         removeAllViews()
-        listOf<View>(welcomeBar, transcriberView, ecgLineView, hostHalo, cohostHalo).forEach {
+        listOf<View>(topicBar, ecgLineView, hostHalo, featuredHostHalo).forEach {
             (it.parent as? ViewGroup)?.removeView(it)
         }
         ecgLineView.visibility = View.GONE
         hostHalo.visibility = View.GONE
-        cohostHalo.visibility = View.GONE
+        featuredHostHalo.visibility = View.GONE
         columnView = null
         oneV8xAreaHeight = 0
 
@@ -201,16 +234,14 @@ internal class VoiceLoungeSeatAreaView(
                 avatarSize = seatAvatarSize(seat.role, layout),
                 emptyTitle = emptyTitle(seat.role),
                 nameGap = if (isColumn) 0f else VoiceLoungeSeatView.DEFAULT_NAME_GAP,
-                isCompact = isColumn,
                 showsWave = !hasHalo(seat.index),
             )
-            item.onTap = { tapHandler.handleTap(it) }
+            item.onTap = { tapSeat(it) }
             seatItems[seat.index] = item
         }
-        transcriberView.fitsContent = layout == VoiceLoungeSeatLayout.ONE_V8X
         when (layout) {
-            VoiceLoungeSeatLayout.ONE_V8 -> layoutFocusGrid(cohost = false)
-            VoiceLoungeSeatLayout.TWO_V8 -> layoutFocusGrid(cohost = true)
+            VoiceLoungeSeatLayout.ONE_V8 -> layoutFocusGrid(featuredHost = false)
+            VoiceLoungeSeatLayout.TWO_V8 -> layoutFocusGrid(featuredHost = true)
             VoiceLoungeSeatLayout.ONE_V8X -> layoutOneV8x()
             VoiceLoungeSeatLayout.DUO -> layoutDuo()
         }
@@ -220,16 +251,16 @@ internal class VoiceLoungeSeatAreaView(
     private fun updateSeatContents() = seats.forEach { seatItems[it.index]?.configure(it) }
 
     private fun seatAvatarSize(role: VoiceLoungeSeat.Role, layout: VoiceLoungeSeatLayout): Float = when {
-        layout == VoiceLoungeSeatLayout.DUO && role != VoiceLoungeSeat.Role.COHOST -> DUO_AVATAR
+        layout == VoiceLoungeSeatLayout.DUO && role != VoiceLoungeSeat.Role.FEATURED_HOST -> DUO_AVATAR
         layout == VoiceLoungeSeatLayout.ONE_V8X && role == VoiceLoungeSeat.Role.GUEST -> COLUMN_AVATAR
-        role == VoiceLoungeSeat.Role.HOST || role == VoiceLoungeSeat.Role.COHOST -> VoiceLoungeSeatStyle.FOCUS_AVATAR
+        role == VoiceLoungeSeat.Role.HOST || role == VoiceLoungeSeat.Role.FEATURED_HOST -> VoiceLoungeSeatStyle.FOCUS_AVATAR
         else -> VoiceLoungeSeatStyle.GUEST_AVATAR
     }
 
     private fun emptyTitle(role: VoiceLoungeSeat.Role): String = context.getString(
         when (role) {
             VoiceLoungeSeat.Role.HOST -> R.string.livekit_voicelounge_seat_host
-            VoiceLoungeSeat.Role.COHOST -> R.string.livekit_voicelounge_layout_cohost
+            VoiceLoungeSeat.Role.FEATURED_HOST -> R.string.livekit_voicelounge_layout_featured_host
             VoiceLoungeSeat.Role.GUEST -> if (store.role == VoiceLoungeRole.HOST) R.string.livekit_voicelounge_seat_invite
             else R.string.livekit_voicelounge_seat_join
         },
@@ -240,7 +271,7 @@ internal class VoiceLoungeSeatAreaView(
     private fun focusHeight(avatar: Float = VoiceLoungeSeatStyle.FOCUS_AVATAR): Int =
         VoiceLoungeSeatView.height(context, avatar)
 
-    private fun layoutFocusGrid(cohost: Boolean) {
+    private fun layoutFocusGrid(featuredHost: Boolean) {
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
@@ -248,35 +279,23 @@ internal class VoiceLoungeSeatAreaView(
         addView(column, frameParams(MATCH, WRAP))
 
         val topRow = FrameLayout(context).apply { clipChildren = false }
-        column.addView(topRow, linearParams(MATCH, dp(VoiceLoungeAITranscriberView.HEIGHT)))
         val host = seatItems[0] ?: return
         val focusHeight = focusHeight()
-        if (cohost) {
+        column.addView(topRow, linearParams(MATCH, focusHeight))
+        if (featuredHost) {
             val mate = seatItems[1] ?: return
             topRow.addView(host, frameParams(focusWidth, focusHeight, Gravity.CENTER_VERTICAL, start = dp(6)))
             topRow.addView(
                 mate, frameParams(focusWidth, focusHeight, Gravity.CENTER_VERTICAL or Gravity.END, end = dp(6))
             )
-            val inset = dp(6) + focusWidth + dp(8)
-            topRow.addView(transcriberView, frameParams(MATCH, MATCH, start = inset, end = inset))
         } else {
-            val transcriberVisible = transcriberStore.isVisible
-            if (transcriberVisible) {
-                topRow.addView(host, frameParams(focusWidth, focusHeight, Gravity.CENTER_VERTICAL, start = dp(10)))
-                topRow.addView(
-                    transcriberView, frameParams(MATCH, MATCH, start = dp(10) + focusWidth + dp(14), end = dp(6))
-                )
-            } else {
-                topRow.addView(
-                    host, frameParams(focusWidth, focusHeight, Gravity.CENTER),
-                )
-            }
+            topRow.addView(host, frameParams(focusWidth, focusHeight, Gravity.CENTER))
         }
 
-        column.addView(welcomeBar, linearParams(MATCH, WRAP, top = dp(12)))
+        column.addView(topicBar, linearParams(MATCH, WRAP, top = dp(12)))
 
         val rowHeight = VoiceLoungeSeatView.height(context, VoiceLoungeSeatStyle.GUEST_AVATAR)
-        val guestStart = if (cohost) 2 else 1
+        val guestStart = if (featuredHost) 2 else 1
         for (row in 0 until 2) {
             val rowView = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -293,8 +312,7 @@ internal class VoiceLoungeSeatAreaView(
     private fun layoutOneV8x() {
         val focus = seatItems[0] ?: return
         val focusHeight = focusHeight()
-        val transcriberTop = dp(COLUMN_FOCUS_TOP) + focusHeight + dp(14)
-        val areaHeight = transcriberTop + dp(VoiceLoungeAITranscriberView.HEIGHT)
+        val areaHeight = ScreenUtil.dip2px(COLUMN_FOCUS_TOP.toFloat()) + focusHeight
         val columnWidth = dp(COLUMN_WIDTH)
         val cell = VoiceLoungeSeatView.height(context, COLUMN_AVATAR, 0f)
         oneV8xAreaHeight = areaHeight
@@ -328,13 +346,6 @@ internal class VoiceLoungeSeatAreaView(
                 top = dp(COLUMN_FOCUS_TOP),
             ),
         )
-        topRow.addView(
-            transcriberView,
-            frameParams(
-                MATCH, dp(VoiceLoungeAITranscriberView.HEIGHT), Gravity.TOP,
-                start = dp(14), top = transcriberTop, end = dp(14),
-            ),
-        )
     }
 
     private fun layoutDuo() {
@@ -356,12 +367,12 @@ internal class VoiceLoungeSeatAreaView(
         hostHalo.visibility = View.VISIBLE
 
         addView(
-            cohostHalo,
+            featuredHostHalo,
             frameParams(haloExtent, haloExtent, Gravity.TOP or Gravity.CENTER_HORIZONTAL, top = haloTop),
         )
-        cohostHalo.translationX = offset
-        cohostHalo.setAvatarRadius(dp(DUO_AVATAR / 2).toFloat())
-        cohostHalo.visibility = View.VISIBLE
+        featuredHostHalo.translationX = offset
+        featuredHostHalo.setAvatarRadius(dp(DUO_AVATAR / 2).toFloat())
+        featuredHostHalo.visibility = View.VISIBLE
 
         addView(host, frameParams(itemWidth, itemHeight, Gravity.TOP or Gravity.CENTER_HORIZONTAL, top = top))
         host.translationX = -offset
@@ -381,13 +392,6 @@ internal class VoiceLoungeSeatAreaView(
         )
         ecgLineView.visibility = View.VISIBLE
 
-        addView(
-            transcriberView,
-            frameParams(
-                MATCH, dp(VoiceLoungeAITranscriberView.HEIGHT), Gravity.TOP,
-                start = dp(6), top = top + itemHeight + dp(18), end = dp(6),
-            ),
-        )
     }
 
     private companion object {

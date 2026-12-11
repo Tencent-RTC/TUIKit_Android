@@ -39,6 +39,8 @@ import com.trtc.uikit.livekit.voicelounge.voiceLoungeText
 internal class VoiceLoungePrepareView(context: Context) : FrameLayout(context) {
     var onExit: (() -> Unit)? = null
     var onStart: ((VoiceLoungeConfig) -> Unit)? = null
+    var onCaptureVolumeChange: ((Int) -> Unit)? = null
+    var onSkinChanged: ((VoiceLoungeSkin) -> Unit)? = null
 
     private val accessorySlot = FrameLayout(context)
     var accessoryView: View? = null
@@ -79,7 +81,8 @@ internal class VoiceLoungePrepareView(context: Context) : FrameLayout(context) {
     private val coverPickerView by lazy {
         com.trtc.uikit.livekit.pusher.prepare.PusherCoverPickerView(context).also(createdPanels::add)
     }
-    private var captureVolume = 100
+    var captureVolume = 100
+        private set
 
     private var input = VoiceLoungeConfig()
     private var hostName = ""
@@ -110,8 +113,7 @@ internal class VoiceLoungePrepareView(context: Context) : FrameLayout(context) {
     }
 
     fun updateHost(avatarURL: String, name: String) {
-        val previousDefault = VoiceLoungeConfig.defaultRoomName(hostName)
-        if (input.roomName.isEmpty() || input.roomName == previousDefault) input = input.copy(roomName = "")
+        if (hostName == name && hostAvatarURL == avatarURL) return
         hostAvatarURL = avatarURL
         hostName = name
         applyDefaultLayout()
@@ -271,7 +273,7 @@ internal class VoiceLoungePrepareView(context: Context) : FrameLayout(context) {
         }
         startButton.setOnClickListener {
             infoEditorView.endRoomNameEditing()
-            input = input.copy(roomName = infoEditorView.roomName)
+            if (input.roomName.isNotEmpty()) input = input.copy(roomName = infoEditorView.roomName)
             onStart?.invoke(input)
         }
         infoEditorView.onRoomNameChanged = { name -> input = input.copy(roomName = name) }
@@ -305,6 +307,7 @@ internal class VoiceLoungePrepareView(context: Context) : FrameLayout(context) {
         themePanel.onSelectSkin = { skinID ->
             VoiceLoungeSkin.skin(skinID)?.let {
                 input = input.copy(skin = it)
+                onSkinChanged?.invoke(it)
                 render()
             }
         }
@@ -361,7 +364,10 @@ internal class VoiceLoungePrepareView(context: Context) : FrameLayout(context) {
     }
 
     private fun presentAudioPanel() {
-        audioEffectsPanel.onSetCaptureVolume = { volume -> captureVolume = volume }
+        audioEffectsPanel.onSetCaptureVolume = { volume ->
+            captureVolume = volume
+            onCaptureVolumeChange?.invoke(volume)
+        }
         audioEffectsPanel.show(captureVolume, input.skin)
     }
 

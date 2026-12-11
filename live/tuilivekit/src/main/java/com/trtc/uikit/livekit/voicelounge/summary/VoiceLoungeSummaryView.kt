@@ -31,7 +31,7 @@ import com.trtc.uikit.livekit.voicelounge.settings.theme.VoiceLoungeColor
 import com.trtc.uikit.livekit.voicelounge.voiceLoungeText
 import com.trtc.uikit.livekit.voicelounge.whiteAlpha
 import com.trtc.uikit.livekit.voicelounge.withAlpha
-import io.trtc.tuikit.atomicxcore.api.live.LiveSummaryData
+import io.trtc.tuikit.atomicxcore.api.live.LoungeListener.LoungeSummary
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -39,7 +39,7 @@ import java.util.Locale
 internal data class VoiceLoungeSummaryData(
     val startTimeMillis: Long? = null,
     val endTimeMillis: Long = System.currentTimeMillis(),
-    val summary: LiveSummaryData? = null,
+    val summary: LoungeSummary? = null,
 )
 
 internal class VoiceLoungeSummaryView(context: Context) : FrameLayout(context) {
@@ -53,7 +53,8 @@ internal class VoiceLoungeSummaryView(context: Context) : FrameLayout(context) {
     private val durationLabel = TextView(context)
     private val statCards = listOf(
         StatCard(
-            context, R.string.livekit_voicelounge_summary_gift, R.string.livekit_voicelounge_summary_unit_items, GIFT_ACCENT
+            context, R.string.livekit_voicelounge_summary_gift, R.string.livekit_voicelounge_summary_unit_items,
+            GIFT_ACCENT
         ),
         StatCard(
             context, R.string.livekit_summaryview_stat_gift_value, R.string.livekit_summaryview_unit_coins,
@@ -79,6 +80,7 @@ internal class VoiceLoungeSummaryView(context: Context) : FrameLayout(context) {
 
     init {
         setBackgroundColor(rgb(0.06f, 0.07f, 0.10f))
+        visibility = View.GONE
         isClickable = true
         val backgroundView = ImageView(context).apply {
             setImageResource(R.drawable.livekit_summary_bg)
@@ -129,13 +131,13 @@ internal class VoiceLoungeSummaryView(context: Context) : FrameLayout(context) {
         val end = formatter.format(Date(input.endTimeMillis))
         timeRangeLabel.text = "$start ~ $end"
         val summary = input.summary
-        durationLabel.text = summary?.let { formatDuration((it.totalDuration / 1000).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) } ?: UNKNOWN_VALUE
+        durationLabel.text = summary?.let { formatDuration(it.liveDuration) } ?: UNKNOWN_VALUE
         scrollView.scrollTo(0, 0)
 
         val values = summary?.let {
             listOf(
-                it.totalGiftsSent, it.totalGiftCoins, it.totalViewers, it.totalMessageSent,
-                it.totalGiftUniqueSenders, it.totalLikesReceived,
+                it.totalGiftsSent, it.totalGiftCoins, it.totalViewers, it.totalMessageCount,
+                it.totalUniqueGiftSenders, it.totalLikesReceived,
             )
         }
         statCards.forEachIndexed { index, card -> card.bind(values?.get(index)) }

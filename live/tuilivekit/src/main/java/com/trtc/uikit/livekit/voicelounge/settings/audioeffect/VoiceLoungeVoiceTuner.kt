@@ -1,7 +1,10 @@
 package com.trtc.uikit.livekit.voicelounge.settings.audioeffect
 
+import android.content.Context
+import android.util.Log
 import com.tencent.trtc.TRTCCloud
 import com.trtc.uikit.livekit.common.ContextProvider
+import io.trtc.tuikit.atomicxcore.api.device.AudioEffectStore
 import org.json.JSONObject
 
 internal object VoiceLoungeVoiceTuner {
@@ -15,6 +18,19 @@ internal object VoiceLoungeVoiceTuner {
 
     private var lastPitch: Double? = null
     private var lastFormant: Double? = null
+
+    fun setVoiceEarMonitorEnable(context: Context, enable: Boolean) {
+        if (enable) {
+            val payload = JSONObject().put("api", "enableEarMonitoringEffect")
+                .put("params", JSONObject().put("includeEffects", true)).toString()
+            val result = runCatching {
+                TRTCCloud.sharedInstance(context.applicationContext).callExperimentalAPI(payload)
+            }
+            Log.i("VoiceLoungeVoiceTuner", "enableEarMonitoringEffect include=true ret=${result.getOrNull()}")
+            result.exceptionOrNull()?.let { Log.e("VoiceLoungeVoiceTuner", "enableEarMonitoringEffect failed", it) }
+        }
+        AudioEffectStore.shared().setVoiceEarMonitorEnable(enable)
+    }
 
     fun applyCustom(x: Float, y: Float) {
         isCustom = true

@@ -40,6 +40,7 @@ class RequestingPanel(
         private val APPLY_ERROR_MESSAGES = mapOf(
             100004 to R.string.livekit_coguest_apply_room_not_exist,
             100005 to R.string.livekit_coguest_apply_not_room_member,
+            100006 to R.string.livekit_coguest_apply_host_linking,
             100200 to R.string.livekit_coguest_apply_seat_locked,
             100202 to R.string.livekit_coguest_apply_already_requesting,
             100203 to R.string.livekit_coguest_apply_already_on_seat,

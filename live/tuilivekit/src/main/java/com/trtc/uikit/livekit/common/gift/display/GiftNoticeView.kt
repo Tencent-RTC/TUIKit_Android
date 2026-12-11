@@ -22,7 +22,7 @@ import com.trtc.uikit.livekit.common.theme.imageloader.ImageLoader
 
 /**
  * Renders normal gifts in at most two independent channels. The merge key is
- * always senderID + giftID.
+ * senderID + giftID + receiverID.
  */
 internal class GiftNoticeView @JvmOverloads constructor(
     context: Context,
@@ -43,7 +43,7 @@ internal class GiftNoticeView @JvmOverloads constructor(
         var isLeaving = false
     }
 
-    private class PendingEntry(val key: Pair<String, String>, var gift: GiftDisplayItem, var count: Int)
+    private class PendingEntry(val key: Triple<String, String, String>, var gift: GiftDisplayItem, var count: Int)
 
     private val density = resources.displayMetrics.density
     private val channelContainer = LinearLayout(context)
@@ -299,7 +299,12 @@ private class GiftNoticeItemView @JvmOverloads constructor(
     fun updateGift(gift: GiftDisplayItem, count: Int) {
         val senderName = gift.senderName.ifEmpty { gift.senderID }
         senderView.text = senderName
-        detailView.text = context.getString(R.string.livekit_pusher_gift_sent, gift.name)
+        detailView.text = if (gift.receiverID.isEmpty()) {
+            context.getString(R.string.livekit_pusher_gift_sent, gift.name)
+        } else {
+            val receiverName = gift.receiverName.ifEmpty { gift.receiverID }
+            context.getString(R.string.livekit_pusher_gift_sent_to, receiverName, gift.name)
+        }
         ImageLoader.loadAvatar(avatarView, gift.senderAvatarURL, R.drawable.livekit_livelist_default_avatar)
         updateCount(count, false)
         loadGiftIcon(gift.iconURL)

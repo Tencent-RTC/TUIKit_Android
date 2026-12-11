@@ -95,10 +95,6 @@ internal data class VoiceLoungeBackground(
                 R.drawable.livekit_voicebg_space_preview, null,
             ),
             VoiceLoungeBackground(
-                "travel", R.string.livekit_voicelounge_bg_travel, R.drawable.livekit_voicebg_travel,
-                R.drawable.livekit_voicebg_travel_preview, null,
-            ),
-            VoiceLoungeBackground(
                 "party", R.string.livekit_voicelounge_bg_party, R.drawable.livekit_voicebg_party,
                 R.drawable.livekit_voicebg_party_preview, R.raw.livekit_voicebg_party,
             ),
@@ -113,6 +109,8 @@ internal data class VoiceLoungeBackground(
 }
 
 internal object VoiceLoungeColor {
+    val hifiBadge = Color.rgb(240, 198, 86)
+    val hifiBadgeText = Color.rgb(72, 52, 8)
     val overlayHair = whiteAlpha(0.06f)
     val overlaySoft = whiteAlpha(0.08f)
     val overlayBase = whiteAlpha(0.10f)

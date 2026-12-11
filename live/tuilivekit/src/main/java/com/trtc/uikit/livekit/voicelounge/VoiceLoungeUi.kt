@@ -161,9 +161,15 @@ internal fun TextView.applyFont(sizeSp: Float, semibold: Boolean = false) {
 }
 
 internal object VoiceLoungeFont {
+    /** Size offset applied to every text on the living page. */
+    const val LIVING_OFFSET = -1f
+
+    /** Size offset applied to panel content one step above the living page base size. */
+    const val PANEL_LARGER_OFFSET = 1f
+
     fun size(base: Float): Float {
         val scaled = if (base < 13f) base + 2f else base + 1f
-        return scaled - if (base >= 15f) 4f else 3f
+        return scaled - if (base >= 15f) 2f else 1f
     }
 }
 
@@ -174,13 +180,14 @@ internal fun voiceLoungeText(
     gravity: Int = Gravity.START or Gravity.CENTER_VERTICAL,
     emphasized: Boolean = false,
     text: String? = null,
+    sizeOffset: Float = 0f,
 ): LiveText = LiveText(context).apply {
     this.role = role
     this.tone = tone
     isEmphasized = emphasized
     includeFontPadding = false
     this.gravity = gravity
-    setTextSize(TypedValue.COMPLEX_UNIT_SP, VoiceLoungeFont.size(role.sizeSp))
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, VoiceLoungeFont.size(role.sizeSp) + sizeOffset)
     if (text != null) this.text = text
 }
 
@@ -190,12 +197,14 @@ internal fun liveText(
     tone: LiveTheme.TextTone = LiveTheme.TextTone.PRIMARY,
     gravity: Int = Gravity.START or Gravity.CENTER_VERTICAL,
     emphasized: Boolean = false,
+    sizeOffset: Float = 0f,
 ): LiveText = LiveText(context).apply {
     this.role = role
     this.tone = tone
     isEmphasized = emphasized
     includeFontPadding = false
     this.gravity = gravity
+    if (sizeOffset != 0f) setTextSize(TypedValue.COMPLEX_UNIT_SP, role.sizeSp + sizeOffset)
 }
 
 internal fun TextView.singleLineEnd() {
@@ -284,12 +293,23 @@ internal fun android.widget.ImageView.tint(@ColorInt color: Int?) {
     imageTintList = color?.let { android.content.res.ColorStateList.valueOf(it) }
 }
 
+internal fun Context.voiceLoungeActivity(): android.app.Activity? {
+    var current = this
+    while (true) {
+        if (current is android.app.Activity) return current
+        if (current !is android.content.ContextWrapper) return null
+        val base = current.baseContext
+        if (base === current) return null
+        current = base
+    }
+}
+
 internal fun android.widget.ImageView.loadUrl(
     url: String,
     @androidx.annotation.DrawableRes placeholder: Int = 0,
     onFailed: (() -> Unit)? = null,
 ) {
-    val activity = context as? android.app.Activity
+    val activity = context.voiceLoungeActivity()
     if (activity != null && (activity.isFinishing || activity.isDestroyed)) return
     val request = com.bumptech.glide.Glide.with(this).load(url.trim().ifEmpty { null })
     val options = if (placeholder != 0) request.placeholder(placeholder).error(placeholder) else request

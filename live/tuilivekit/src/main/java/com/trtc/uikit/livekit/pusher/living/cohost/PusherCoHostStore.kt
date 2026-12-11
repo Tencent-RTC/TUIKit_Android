@@ -50,6 +50,8 @@ internal class PusherCoHostStore(private val liveID: String) {
     val state = mutableState.asStateFlow()
     private val mutableErrors = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val errors = mutableErrors.asSharedFlow()
+    private val mutableApplicantReceived = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+    val applicantReceived = mutableApplicantReceived.asSharedFlow()
     private var scope: CoroutineScope? = null
     private var sdk: CoHostStore? = null
     private var activation: UUID? = null
@@ -70,6 +72,7 @@ internal class PusherCoHostStore(private val liveID: String) {
             expiredLiveID = null
             updateApplicant(user(inviter))
             applyState()
+            mutableApplicantReceived.tryEmit(Unit)
         }
 
         override fun onCoHostRequestCancelled(inviter: SeatUserInfo, invitee: SeatUserInfo?) = onMain(token) {
@@ -119,10 +122,8 @@ internal class PusherCoHostStore(private val liveID: String) {
         listener = createListener(activation!!)
         store.addCoHostListener(listener!!)
         V2TIMManager.getFriendshipManager().addFriendListener(friendshipListener)
-        listOf(
-            store.coHostState.connected, store.coHostState.invitees, store.coHostState.applicant,
-            store.coHostState.candidates, store.coHostState.coHostStatus
-        ).forEach { flow ->
+        listOf(store.coHostState.connected, store.coHostState.invitees, store.coHostState.applicant,
+            store.coHostState.candidates, store.coHostState.coHostStatus).forEach { flow ->
             scope?.launch { flow.collect { applyState() } }
         }
         applyState()
@@ -265,10 +266,8 @@ internal class PusherCoHostStore(private val liveID: String) {
             candidateRequest = null
             cursor = store.coHostState.candidatesCursor.value
             update {
-                it.copy(
-                    isLoading = false, hasMore = cursor.isNotEmpty() && cursor != page,
-                    loadError = if (success) null else message
-                )
+                it.copy(isLoading = false, hasMore = cursor.isNotEmpty() && cursor != page,
+                    loadError = if (success) null else message)
             }
             if (success) {
                 applyState()
@@ -280,10 +279,8 @@ internal class PusherCoHostStore(private val liveID: String) {
     private fun user(info: SeatUserInfo): User {
         val previous = state.value.candidates.firstOrNull { it.liveID == info.liveID }
         val id = info.userID.ifEmpty { previous?.userID.orEmpty() }
-        return User(
-            info.liveID, id, info.userName.ifEmpty { previous?.userName ?: id },
-            info.avatarURL.ifEmpty { previous?.avatarURL.orEmpty() }, follows[id] ?: FollowStatus.UNKNOWN
-        )
+        return User(info.liveID, id, info.userName.ifEmpty { previous?.userName ?: id },
+            info.avatarURL.ifEmpty { previous?.avatarURL.orEmpty() }, follows[id] ?: FollowStatus.UNKNOWN)
     }
 
     private fun users(values: List<SeatUserInfo>) =
@@ -294,17 +291,13 @@ internal class PusherCoHostStore(private val liveID: String) {
         val connected = users(sdkState.connected.value)
         connected.forEach { unconfirmedCancellations.remove(it.liveID) }
         val invitees = (users(
-            sdkState.invitees.value
-        ) + unconfirmedCancellations.values.sortedBy { it.liveID }).distinctBy { it.liveID }
+            sdkState.invitees.value) + unconfirmedCancellations.values.sortedBy { it.liveID }).distinctBy { it.liveID }
         val candidates = (users(
-            sdkState.connected.value + sdkState.candidates.value + sdkState.invitees.value
-        ) + invitees).distinctBy { it.liveID }
+            sdkState.connected.value + sdkState.candidates.value + sdkState.invitees.value) + invitees).distinctBy { it.liveID }
         val connectedNow = sdkState.coHostStatus.value == CoHostStatus.CONNECTED
         update {
-            it.copy(
-                connected = connected, invitees = invitees, candidates = candidates, isConnected = connectedNow,
-                connectionStartedAt = if (connectedNow) it.connectionStartedAt ?: System.currentTimeMillis() else null
-            )
+            it.copy(connected = connected, invitees = invitees, candidates = candidates, isConnected = connectedNow,
+                connectionStartedAt = if (connectedNow) it.connectionStartedAt ?: System.currentTimeMillis() else null)
         }
         val applicant = sdkState.applicant.value
         if (applicant != null && applicant.liveID != liveID && applicant.liveID.isNotEmpty()) {
@@ -339,9 +332,7 @@ internal class PusherCoHostStore(private val liveID: String) {
     private fun scheduleTimeout(id: UUID) {
         timeout?.cancel()
         timeout = scope?.launch {
-            delay(
-                ((state.value.applicantDeadline ?: 0) - System.currentTimeMillis()).coerceAtLeast(0)
-            )
+            delay(((state.value.applicantDeadline ?: 0) - System.currentTimeMillis()).coerceAtLeast(0))
             expire(id)
         }
     }
@@ -376,8 +367,8 @@ internal class PusherCoHostStore(private val liveID: String) {
         val batch = ids.take(100)
         val request = UUID.randomUUID()
         batch.forEach { followRequests[it] = request }
-        V2TIMManager.getFriendshipManager()
-            .checkFollowType(batch, object : V2TIMValueCallback<List<V2TIMFollowTypeCheckResult>> {
+        V2TIMManager.getFriendshipManager().checkFollowType(batch,
+            object : V2TIMValueCallback<List<V2TIMFollowTypeCheckResult>> {
                 override fun onSuccess(results: List<V2TIMFollowTypeCheckResult>?) = onMain {
                     if (activation != token) return@onMain
                     results.orEmpty().forEach {
@@ -404,12 +395,10 @@ internal class PusherCoHostStore(private val liveID: String) {
     private fun callback(token: UUID, completion: (Boolean, String) -> Unit) = object : CompletionHandler {
         override fun onSuccess() = onMain { if (activation == token) completion(true, "") }
         override fun onFailure(code: Int, desc: String) = onMain {
-            if (activation == token) completion(
-                false, desc.ifBlank {
-                    com.trtc.uikit.livekit.common.ContextProvider.applicationContext?.getString(
-                        R.string.livekit_cohost_operation_failed
-                    ).orEmpty()
-                })
+            if (activation == token) completion(false, desc.ifBlank {
+                com.trtc.uikit.livekit.common.ContextProvider.applicationContext?.getString(
+                    R.string.livekit_cohost_operation_failed).orEmpty()
+            })
         }
     }
 

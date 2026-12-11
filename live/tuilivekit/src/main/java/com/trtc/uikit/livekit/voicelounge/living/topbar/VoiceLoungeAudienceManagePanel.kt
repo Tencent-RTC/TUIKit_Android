@@ -1,18 +1,16 @@
 package com.trtc.uikit.livekit.voicelounge.living.topbar
 
 import android.content.Context
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.DrawableRes
 import com.tencent.imsdk.v2.V2TIMFollowOperationResult
 import com.tencent.imsdk.v2.V2TIMFollowTypeCheckResult
 import com.tencent.imsdk.v2.V2TIMManager
@@ -23,6 +21,7 @@ import com.trtc.uikit.livekit.common.theme.BottomSheetView
 import com.trtc.uikit.livekit.common.theme.LiveTheme
 import com.trtc.uikit.livekit.common.theme.LiveToast
 import com.trtc.uikit.livekit.voicelounge.MATCH
+import com.trtc.uikit.livekit.voicelounge.voiceLoungeActivity
 import com.trtc.uikit.livekit.voicelounge.VoiceLoungeMain
 import com.trtc.uikit.livekit.voicelounge.WRAP
 import com.trtc.uikit.livekit.voicelounge.dp
@@ -32,6 +31,7 @@ import com.trtc.uikit.livekit.voicelounge.ovalDrawable
 import com.trtc.uikit.livekit.voicelounge.rgb
 import com.trtc.uikit.livekit.voicelounge.settings.theme.VoiceLoungeColor
 import com.trtc.uikit.livekit.voicelounge.singleLineEnd
+import com.trtc.uikit.livekit.voicelounge.tint
 import com.trtc.uikit.livekit.voicelounge.vlString
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.live.LiveAudienceStore
@@ -56,9 +56,9 @@ internal class VoiceLoungeAudienceManagePanel(
 
     private val nameLabel = TextView(context)
     private val row = LinearLayout(context)
-    private val followButton = IconButton(context, PanelGlyph.FOLLOW_ADD)
-    private val muteButton = IconButton(context, PanelGlyph.COMMENT_OFF)
-    private val kickButton = IconButton(context, PanelGlyph.PERSON_BLOCK, destructive = true)
+    private val followButton = IconButton(context, R.drawable.livekit_voicelounge_audience_follow)
+    private val muteButton = IconButton(context, R.drawable.livekit_voicelounge_audience_mute_comment)
+    private val kickButton = IconButton(context, R.drawable.livekit_voicelounge_audience_kick, destructive = true)
 
     override val sheetHeight: Int
         get() = context.dp(TOP_INSET + NAME_HEIGHT + GAP + BUTTON_HEIGHT + BOTTOM_PADDING) + navigationBarHeight()
@@ -91,13 +91,19 @@ internal class VoiceLoungeAudienceManagePanel(
     private fun setupViews() {
         contentView.addView(
             nameLabel,
-            frameParams(MATCH, context.dp(NAME_HEIGHT), Gravity.TOP, start = context.dp(24), end = context.dp(24), top = context.dp(TOP_INSET)),
+            frameParams(
+                MATCH, context.dp(NAME_HEIGHT), Gravity.TOP, start = context.dp(24), end = context.dp(24),
+                top = context.dp(TOP_INSET)
+            ),
         )
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER
         contentView.addView(
             row,
-            frameParams(WRAP, context.dp(BUTTON_HEIGHT), Gravity.TOP or Gravity.CENTER_HORIZONTAL, top = context.dp(TOP_INSET + NAME_HEIGHT + GAP)),
+            frameParams(
+                WRAP, context.dp(BUTTON_HEIGHT), Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+                top = context.dp(TOP_INSET + NAME_HEIGHT + GAP)
+            ),
         )
         val spacing = context.dp(BUTTON_SPACING)
         row.addView(followButton, linearParams(context.dp(BUTTON_WIDTH), MATCH))
@@ -117,7 +123,7 @@ internal class VoiceLoungeAudienceManagePanel(
         followButton.setOnClickListener { toggleFollow() }
         muteButton.setOnClickListener { toggleMute() }
         kickButton.setOnClickListener {
-            store.kickUserOutOfRoom(user.userID, noop())
+            store.kickUserOutOfRoom(user.userID, null)
             dismiss()
         }
     }
@@ -163,10 +169,10 @@ internal class VoiceLoungeAudienceManagePanel(
     }
 
     private fun renderFollow() {
-        followButton.title = context.getString(
-            if (isFollowing) R.string.common_unfollow_anchor else R.string.common_follow_anchor,
-        )
-        followButton.glyph = if (isFollowing) PanelGlyph.FOLLOWED_CHECK else PanelGlyph.FOLLOW_ADD
+        val textId = if (isFollowing) R.string.common_unfollow_anchor else R.string.common_follow_anchor
+        val drawableId = if (isFollowing) R.drawable.livekit_voicelounge_audience_followed else R.drawable.livekit_voicelounge_audience_follow
+        followButton.title = context.getString(textId)
+        followButton.setIcon(drawableId)
     }
 
     private fun toggleFollow() {
@@ -184,7 +190,9 @@ internal class VoiceLoungeAudienceManagePanel(
             }
         }
         val manager = V2TIMManager.getFriendshipManager()
-        if (target) manager.followUser(listOf(user.userID), callback) else manager.unfollowUser(listOf(user.userID), callback)
+        if (target) manager.followUser(listOf(user.userID), callback) else manager.unfollowUser(
+            listOf(user.userID), callback
+        )
     }
 
     private fun checkFollowType() {
@@ -207,13 +215,8 @@ internal class VoiceLoungeAudienceManagePanel(
         )
     }
 
-    private fun noop(): CompletionHandler = object : CompletionHandler {
-        override fun onSuccess() = Unit
-        override fun onFailure(code: Int, desc: String) = Unit
-    }
-
     private fun navigationBarHeight(): Int {
-        val insets = (context as? android.app.Activity)?.window?.decorView?.rootWindowInsets ?: return 0
+        val insets = context.voiceLoungeActivity()?.window?.decorView?.rootWindowInsets ?: return 0
         return androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(insets)
             .getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom
     }
@@ -230,11 +233,9 @@ internal class VoiceLoungeAudienceManagePanel(
         const val BOTTOM_PADDING = 20
     }
 
-    private enum class PanelGlyph { FOLLOW_ADD, FOLLOWED_CHECK, COMMENT_OFF, PERSON_BLOCK }
-
     private class IconButton(
         context: Context,
-        glyph: PanelGlyph,
+        @DrawableRes icon: Int,
         destructive: Boolean = false,
     ) : LinearLayout(context) {
         var title: CharSequence?
@@ -244,13 +245,7 @@ internal class VoiceLoungeAudienceManagePanel(
             }
 
         private val titleLabel = TextView(context)
-        private val iconView = GlyphView(context, glyph)
-
-        var glyph: PanelGlyph
-            get() = iconView.glyph
-            set(value) {
-                iconView.glyph = value
-            }
+        private val iconView = ImageView(context).apply { setImageResource(icon) }
 
         init {
             orientation = VERTICAL
@@ -259,7 +254,7 @@ internal class VoiceLoungeAudienceManagePanel(
             val circle = FrameLayout(context).apply {
                 background = ovalDrawable(VoiceLoungeColor.overlaySoft)
             }
-            iconView.strokeColor = tint
+            iconView.tint(tint)
             circle.addView(iconView, frameParams(context.dp(GLYPH_SIZE), context.dp(GLYPH_SIZE), Gravity.CENTER))
             addView(circle, linearParams(context.dp(CIRCLE_SIZE), context.dp(CIRCLE_SIZE)))
             titleLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -277,81 +272,11 @@ internal class VoiceLoungeAudienceManagePanel(
             }
         }
 
+        fun setIcon(@DrawableRes icon: Int) = iconView.setImageResource(icon)
+
         private companion object {
             val DESTRUCTIVE_TINT = rgb(1.0f, 0.36f, 0.42f)
             val NORMAL_TINT = LiveTheme.Color.text(LiveTheme.TextTone.PRIMARY)
-        }
-    }
-
-    private class GlyphView(context: Context, glyph: PanelGlyph) : View(context) {
-        var glyph: PanelGlyph = glyph
-            set(value) {
-                field = value
-                invalidate()
-            }
-
-        var strokeColor: Int = Color.WHITE
-            set(value) {
-                field = value
-                paint.color = value
-                invalidate()
-            }
-
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-            color = Color.WHITE
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val scale = minOf(width, height) / 24f
-            canvas.save()
-            canvas.scale(scale, scale)
-            paint.strokeWidth = 1.6f
-            canvas.drawPath(path(glyph), paint)
-            canvas.restore()
-        }
-
-        private fun path(glyph: PanelGlyph): Path = Path().apply {
-            when (glyph) {
-                PanelGlyph.FOLLOW_ADD -> {
-                    addOval(RectF(6.1f, 4.6f, 12.9f, 11.4f), Path.Direction.CW)
-                    moveTo(3.5f, 19.5f)
-                    quadTo(9.25f, 12f, 15f, 19.5f)
-                    moveTo(19f, 5.5f)
-                    lineTo(19f, 11.5f)
-                    moveTo(16f, 8.5f)
-                    lineTo(22f, 8.5f)
-                }
-
-                PanelGlyph.FOLLOWED_CHECK -> {
-                    addOval(RectF(6.1f, 4.6f, 12.9f, 11.4f), Path.Direction.CW)
-                    moveTo(3.5f, 19.5f)
-                    quadTo(9.25f, 12f, 15f, 19.5f)
-                    moveTo(15.5f, 8.5f)
-                    lineTo(18f, 11f)
-                    lineTo(22.5f, 6.5f)
-                }
-
-                PanelGlyph.COMMENT_OFF -> {
-                    addRoundRect(RectF(3.5f, 4.5f, 18.5f, 14.5f), 3f, 3f, Path.Direction.CW)
-                    moveTo(8f, 14.5f)
-                    lineTo(8f, 18f)
-                    lineTo(11.5f, 14.5f)
-                    moveTo(4f, 4f)
-                    lineTo(19f, 19f)
-                }
-
-                PanelGlyph.PERSON_BLOCK -> {
-                    addOval(RectF(5.5f, 4.6f, 11.9f, 11.0f), Path.Direction.CW)
-                    moveTo(3f, 19.5f)
-                    quadTo(7.75f, 12.5f, 12.5f, 19.5f)
-                    addOval(RectF(13f, 12.5f, 21.4f, 20.9f), Path.Direction.CW)
-                    moveTo(14.4f, 13.9f)
-                    lineTo(20f, 19.5f)
-                }
-            }
         }
     }
 }

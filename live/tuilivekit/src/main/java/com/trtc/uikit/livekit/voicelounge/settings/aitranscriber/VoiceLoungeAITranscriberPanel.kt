@@ -1,16 +1,14 @@
 package com.trtc.uikit.livekit.voicelounge.settings.aitranscriber
 
 import android.content.Context
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.trtc.uikit.livekit.R
@@ -28,6 +26,7 @@ import com.trtc.uikit.livekit.voicelounge.setPressAlpha
 import com.trtc.uikit.livekit.voicelounge.settings.VoiceLoungeTranscriberScale
 import com.trtc.uikit.livekit.voicelounge.settings.theme.VoiceLoungeColor
 import com.trtc.uikit.livekit.voicelounge.settings.theme.VoiceLoungeSkin
+import com.trtc.uikit.livekit.voicelounge.tint
 import com.trtc.uikit.livekit.voicelounge.vlString
 import com.trtc.uikit.livekit.voicelounge.voiceLoungeText
 import com.trtc.uikit.livekit.voicelounge.whiteAlpha
@@ -326,11 +325,9 @@ internal class VoiceLoungeAITranscriberPanel(context: Context) : BottomSheetView
         private val titleLabel =
             voiceLoungeText(context, LiveTheme.TextRole.ITEM_TITLE, LiveTheme.TextTone.PRIMARY, emphasized = true)
         private val valueLabel = voiceLoungeText(context, LiveTheme.TextRole.ITEM_TITLE, LiveTheme.TextTone.SECONDARY)
-        private val chevron = TextView(context).apply {
-            text = "›"
-            setTextColor(whiteAlpha(0.6f))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            includeFontPadding = false
+        private val chevron = ImageView(context).apply {
+            setImageResource(R.drawable.livekit_voiceprepare_arrow)
+            tint(whiteAlpha(0.6f))
         }
 
         init {
@@ -341,7 +338,7 @@ internal class VoiceLoungeAITranscriberPanel(context: Context) : BottomSheetView
                     start = context.dp(16), top = context.dp(16), bottom = context.dp(16),
                 ),
             )
-            addView(chevron, frameParams(WRAP, WRAP, Gravity.END or Gravity.CENTER_VERTICAL, end = context.dp(16)))
+            addView(chevron, frameParams(context.dp(16), context.dp(16), Gravity.END or Gravity.CENTER_VERTICAL, end = context.dp(12)))
             addView(
                 valueLabel,
                 frameParams(
@@ -372,7 +369,7 @@ internal class VoiceLoungeAITranscriberPanel(context: Context) : BottomSheetView
     private class DefaultCheckRow(context: Context) : LinearLayout(context) {
         var onToggle: ((Boolean) -> Unit)? = null
 
-        private val box = CheckBoxView(context)
+        private val box = ImageView(context)
         private val label = voiceLoungeText(context, LiveTheme.TextRole.CAPTION, LiveTheme.TextTone.SECONDARY).apply {
             text = vlString(R.string.livekit_voicelounge_caption_default_hint)
         }
@@ -406,47 +403,12 @@ internal class VoiceLoungeAITranscriberPanel(context: Context) : BottomSheetView
         }
 
         private fun render() {
-            box.checked = checked
-            box.fillColor = if (checked) skinColor else Color.TRANSPARENT
-            box.borderColor = if (checked) skinColor else whiteAlpha(0.35f)
-            box.invalidate()
-        }
-
-        private class CheckBoxView(context: Context) : View(context) {
-            var checked = false
-            var fillColor = Color.TRANSPARENT
-            var borderColor = Color.WHITE
-
-            private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-            private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-            private val check = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                color = Color.WHITE
-                strokeCap = Paint.Cap.ROUND
-                strokeJoin = Paint.Join.ROUND
-            }
-            private val path = Path()
-
-            override fun onDraw(canvas: Canvas) {
-                super.onDraw(canvas)
-                val d = resources.displayMetrics.density
-                val radius = width / 2f
-                fill.color = fillColor
-                canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, fill)
-                border.color = borderColor
-                border.strokeWidth = 1f * d
-                val inset = 0.5f * d
-                canvas.drawRoundRect(
-                    inset, inset, width - inset, height - inset, radius, radius, border,
-                )
-                if (!checked) return
-                check.strokeWidth = 1.5f * d
-                path.reset()
-                path.moveTo(4 * d, 8 * d)
-                path.lineTo(7 * d, 11 * d)
-                path.lineTo(12 * d, 5 * d)
-                canvas.drawPath(path, check)
-            }
+            box.background = ovalDrawable(
+                if (checked) skinColor else Color.TRANSPARENT,
+                context.dp(1),
+                if (checked) skinColor else whiteAlpha(0.35f),
+            )
+            box.setImageResource(if (checked) R.drawable.livekit_voicelounge_check else 0)
         }
     }
 }
@@ -509,17 +471,13 @@ internal class VoiceLoungeTranscriberLanguagePanel(context: Context) : BottomShe
         val title = voiceLoungeText(context, LiveTheme.TextRole.ITEM_TITLE, LiveTheme.TextTone.PRIMARY).apply {
             text = VoiceLoungeTranscriberPanelText.languageDisplayName(language)
         }
-        val tick = TextView(context).apply {
-            text = "✓"
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            includeFontPadding = false
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        val tick = ImageView(context).apply {
+            setImageResource(R.drawable.livekit_voicelounge_check)
             visibility = View.INVISIBLE
             tag = language
         }
         row.addView(title, frameParams(WRAP, WRAP, Gravity.START or Gravity.CENTER_VERTICAL))
-        row.addView(tick, frameParams(context.dp(14), context.dp(14), Gravity.END or Gravity.CENTER_VERTICAL))
+        row.addView(tick, frameParams(context.dp(20), context.dp(20), Gravity.END or Gravity.CENTER_VERTICAL))
         row.setPressAlpha()
         row.setOnClickListener {
             if (selected == language) {
@@ -539,9 +497,9 @@ internal class VoiceLoungeTranscriberLanguagePanel(context: Context) : BottomShe
         for (i in 0 until listContainer.childCount) {
             val row = listContainer.getChildAt(i) as? FrameLayout ?: continue
             val language = row.tag as? TranslationLanguage ?: continue
-            val tick = row.getChildAt(1) as? TextView ?: continue
+            val tick = row.getChildAt(1) as? ImageView ?: continue
             tick.visibility = if (language == selected) View.VISIBLE else View.INVISIBLE
-            tick.setTextColor(skin.mid)
+            tick.tint(skin.mid)
         }
     }
 }

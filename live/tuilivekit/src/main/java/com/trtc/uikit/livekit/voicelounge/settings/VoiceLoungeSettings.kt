@@ -4,13 +4,15 @@ import android.content.Context
 import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.common.LiveKitResources
 import com.trtc.uikit.livekit.voicelounge.VoiceLoungeSignal
+import com.trtc.uikit.livekit.voicelounge.living.VoiceLoungeRole
 import com.trtc.uikit.livekit.voicelounge.settings.theme.VoiceLoungeBackground
 import com.trtc.uikit.livekit.voicelounge.settings.theme.VoiceLoungeSkin
 import com.trtc.uikit.livekit.voicelounge.vlString
 import io.trtc.tuikit.atomicxcore.api.ai.TranslationLanguage
+import io.trtc.tuikit.atomicxcore.api.live.LiveUserInfo
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
 
-internal class VoiceLoungeSettings {
+internal class VoiceLoungeSettings(private val role: VoiceLoungeRole) {
     val changes = VoiceLoungeSignal()
 
     var config = VoiceLoungeConfig()
@@ -20,12 +22,12 @@ internal class VoiceLoungeSettings {
             changes.send()
         }
 
-    var hostName = ""
-        private set
-    var hostAvatarURL = ""
-        private set
-    var hostUserID = ""
-        private set
+    private var remoteHost = LiveUserInfo()
+    private val localProfile get() = LoginStore.shared.loginState.loginUserInfo.value
+    val hostName: String get() = if (role == VoiceLoungeRole.HOST) localProfile?.nickname.orEmpty() else remoteHost.userName
+    val hostAvatarURL: String
+        get() = if (role == VoiceLoungeRole.HOST) localProfile?.avatarURL.orEmpty() else remoteHost.avatarURL
+    val hostUserID: String get() = if (role == VoiceLoungeRole.HOST) localProfile?.userID.orEmpty() else remoteHost.userID
 
     val seatLayout: VoiceLoungeSeatLayout get() = config.seatLayout
     val topic: String get() = config.topic
@@ -38,15 +40,15 @@ internal class VoiceLoungeSettings {
     val coverURL: String get() = config.coverURL
 
     val displayRoomName: String
-        get() = config.roomName.ifEmpty { VoiceLoungeConfig.defaultRoomName(hostName) }
+        get() = config.roomName.ifEmpty { VoiceLoungeConfig.defaultRoomName(hostName.ifEmpty { hostUserID }) }
 
-    fun updateHost(name: String, avatarURL: String, userID: String) {
-        if (name == hostName && avatarURL == hostAvatarURL && userID == hostUserID) return
-        hostName = name
-        hostAvatarURL = avatarURL
-        hostUserID = userID
+    fun updateHost(owner: LiveUserInfo) {
+        if (role != VoiceLoungeRole.AUDIENCE || owner == remoteHost) return
+        remoteHost = owner
         changes.send()
     }
+
+    fun notifyLocalProfileChanged() = changes.send()
 }
 
 internal data class VoiceLoungeConfig(
@@ -85,6 +87,7 @@ internal data class VoiceLoungeConfig(
         private const val META_SKIN = "vl_skin"
         private const val META_TOPIC = "vl_topic"
 
+        const val hostNameMetaKey = "vl_host_name"
         val metaKeys = listOf(META_LAYOUT, META_BACKGROUND, META_SKIN, META_TOPIC)
 
         fun hasMeta(metaData: Map<String, String>): Boolean = metaKeys.any { metaData[it] != null }

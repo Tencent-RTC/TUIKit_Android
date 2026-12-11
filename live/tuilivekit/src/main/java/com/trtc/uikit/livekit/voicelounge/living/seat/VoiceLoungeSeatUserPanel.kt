@@ -1,12 +1,8 @@
 package com.trtc.uikit.livekit.voicelounge.living.seat
 
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -15,12 +11,15 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.DrawableRes
+import androidx.core.content.ContextCompat
 import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.common.theme.BottomSheetView
 import com.trtc.uikit.livekit.common.theme.LiveSwitch
 import com.trtc.uikit.livekit.common.theme.LiveTheme
 import com.trtc.uikit.livekit.common.theme.LiveToast
 import com.trtc.uikit.livekit.voicelounge.MATCH
+import com.trtc.uikit.livekit.voicelounge.voiceLoungeActivity
 import com.trtc.uikit.livekit.voicelounge.VoiceLoungeBag
 import com.trtc.uikit.livekit.voicelounge.VoiceLoungeMain
 import com.trtc.uikit.livekit.voicelounge.WRAP
@@ -44,6 +43,7 @@ import com.trtc.uikit.livekit.voicelounge.voiceLoungeText
 import com.trtc.uikit.livekit.voicelounge.whiteAlpha
 import com.trtc.uikit.livekit.voicelounge.withAlpha
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
+import io.trtc.tuikit.atomicxcore.api.device.DeviceStatus
 import io.trtc.tuikit.atomicxcore.api.live.DeviceControlPolicy
 import io.trtc.tuikit.atomicxcore.api.live.LiveAudienceStore
 import io.trtc.tuikit.atomicxcore.api.live.LiveSeatStore
@@ -53,13 +53,10 @@ internal class VoiceLoungeSeatUserPanel(
     context: Context,
     private val store: VoiceLoungeSeatStore,
 ) : BottomSheetView(context) {
-    var onConfirm: ((title: String, message: String, confirmTitle: String, action: () -> Unit) -> Unit)? = null
-
-    private enum class Mode { ON_MIC, PENDING }
+    var onConfirm: ((title: String, message: String, confirmTitle: String, action: () -> Unit) -> () -> Unit)? = null
 
     private val liveID: String get() = store.liveID
     private val coGuest: VoiceLoungeCoGuestStore get() = store.coGuest
-    private val muteCache: VoiceLoungeMuteCache get() = store.muteCache
 
     private val profileCard = LinearLayout(context)
     private val avatarView = ImageView(context)
@@ -71,33 +68,36 @@ internal class VoiceLoungeSeatUserPanel(
 
     private val cardStack = LinearLayout(context)
     private val togglesCard = LinearLayout(context)
-    private val muteRow = ToggleRow(context, PanelGlyph.MIC, vlString(R.string.livekit_voicelounge_comic_disable_mic))
-    private val adminRow = ToggleRow(context, PanelGlyph.CROWN, vlString(R.string.livekit_voicelounge_admin_set))
-    private val cohostRow = ToggleRow(context, PanelGlyph.STAR, vlString(R.string.livekit_voicelounge_cohost_set))
-    private val inviteCard = FrameLayout(context)
-    private val inviteRow = ActionRow(context, PanelGlyph.INVITE)
+    private val muteRow = ToggleRow(
+        context, R.drawable.livekit_voicelounge_seat_mic, vlString(R.string.livekit_voicelounge_seat_mute_mic),
+    )
+    private val adminRow = ToggleRow(
+        context, R.drawable.livekit_voicelounge_seat_admin, vlString(R.string.livekit_voicelounge_admin_set),
+    )
+    private val featuredHostRow = ToggleRow(
+        context, R.drawable.livekit_voicelounge_seat_featured_host,
+        vlString(R.string.livekit_voicelounge_featured_host_set),
+    )
     private val leaveCard = FrameLayout(context)
-    private val leaveRow = ActionRow(context, PanelGlyph.LEAVE, PanelStyle.DESTRUCTIVE_TINT)
+    private val leaveRow = ActionRow(context, R.drawable.livekit_voicelounge_seat_kick, PanelStyle.DESTRUCTIVE_TINT)
 
-    private var mode = Mode.ON_MIC
     private var currentUserID = ""
     private var currentSeat: VoiceLoungeSeat? = null
     private var isMuteRequestInFlight = false
     private var pendingAdmin: Boolean? = null
-    private var pendingCohost: Boolean? = null
     private val bag = VoiceLoungeBag()
+    private val replaceConfirmBag = VoiceLoungeBag()
 
     override val sheetHeight: Int
         get() {
             var content = 0
             if (togglesCard.visibility == View.VISIBLE) content += PanelStyle.CARD_SPACING + PanelStyle.ROW_HEIGHT * toggleRowCount
-            if (inviteCard.visibility == View.VISIBLE) content += PanelStyle.CARD_SPACING + PanelStyle.ROW_HEIGHT
-            if (leaveCard.visibility == View.VISIBLE) content += PanelStyle.CARD_SPACING + PanelStyle.ROW_HEIGHT
+            content += PanelStyle.CARD_SPACING + PanelStyle.ROW_HEIGHT
             val total = PanelStyle.PROFILE_TOP + PanelStyle.PROFILE_HEIGHT + content + PanelStyle.BOTTOM_PADDING
             return context.dp(total) + navigationBarHeight()
         }
 
-    private val toggleRowCount: Int get() = if (cohostRow.visibility == View.VISIBLE) 3 else 2
+    private val toggleRowCount: Int get() = if (featuredHostRow.visibility == View.VISIBLE) 3 else 2
 
     init {
         setupViews()
@@ -106,16 +106,10 @@ internal class VoiceLoungeSeatUserPanel(
     }
 
     fun show(seat: VoiceLoungeSeat) {
-        if (seat.userID.isEmpty()) return
-        mode = when (seat.state) {
-            VoiceLoungeSeat.State.OCCUPIED -> Mode.ON_MIC
-            VoiceLoungeSeat.State.FADED -> Mode.PENDING
-            else -> return
-        }
+        if (seat.userID.isEmpty() || seat.state != VoiceLoungeSeat.State.OCCUPIED) return
         currentUserID = seat.userID
         isMuteRequestInFlight = false
         pendingAdmin = null
-        pendingCohost = null
         if (!render()) return
         avatarView.loadUrl(seat.avatarURL, R.drawable.livekit_livelist_default_avatar)
         show()
@@ -124,7 +118,6 @@ internal class VoiceLoungeSeatUserPanel(
     override fun sheetWillPresent() {
         bag.clear()
         store.changes.subscribe { render() }.addTo(bag)
-        coGuest.changes.subscribe { render() }.addTo(bag)
     }
 
     override fun sheetDidDismiss() {
@@ -172,14 +165,12 @@ internal class VoiceLoungeSeatUserPanel(
         val rowHeight = context.dp(PanelStyle.ROW_HEIGHT)
         togglesCard.addView(muteRow, linearParams(MATCH, rowHeight))
         togglesCard.addView(adminRow, linearParams(MATCH, rowHeight))
-        togglesCard.addView(cohostRow, linearParams(MATCH, rowHeight))
+        togglesCard.addView(featuredHostRow, linearParams(MATCH, rowHeight))
         adminRow.showsTopDivider = true
-        cohostRow.showsTopDivider = true
-        inviteCard.addView(inviteRow, frameParams(MATCH, MATCH))
+        featuredHostRow.showsTopDivider = true
         leaveCard.addView(leaveRow, frameParams(MATCH, MATCH))
         val spacing = context.dp(PanelStyle.CARD_SPACING)
         cardStack.addView(togglesCard, linearParams(MATCH, WRAP, top = spacing))
-        cardStack.addView(inviteCard, linearParams(MATCH, rowHeight, top = spacing))
         cardStack.addView(leaveCard, linearParams(MATCH, rowHeight, top = spacing))
     }
 
@@ -187,7 +178,7 @@ internal class VoiceLoungeSeatUserPanel(
         sheetTitle = vlString(R.string.livekit_voicelounge_seat_sheet_title)
         val radius = context.dp(PanelStyle.CARD_RADIUS).toFloat()
         profileCard.background = roundedDrawable(VoiceLoungeColor.overlayHair, radius)
-        listOf<View>(togglesCard, inviteCard, leaveCard).forEach { card ->
+        listOf<View>(togglesCard, leaveCard).forEach { card ->
             card.background = roundedDrawable(VoiceLoungeColor.overlayHair, radius)
             card.clipToOutline = true
         }
@@ -204,15 +195,18 @@ internal class VoiceLoungeSeatUserPanel(
     private fun setupBindings() {
         muteRow.onToggle = { handleMuteToggle(it) }
         adminRow.onToggle = { handleAdmin(it) }
-        cohostRow.onToggle = { handleCohost(it) }
-        inviteRow.setOnClickListener { handleInvite() }
+        featuredHostRow.onToggle = { handleFeaturedHost(it) }
+        featuredHostRow.onLockedTap = {
+            LiveToast.show(voiceLoungeAppContext, vlString(R.string.livekit_voicelounge_featured_host_locked))
+        }
         leaveRow.setOnClickListener { handleKick() }
     }
 
     private fun render(): Boolean {
         val userID = currentUserID
-        val expected = if (mode == Mode.ON_MIC) VoiceLoungeSeat.State.OCCUPIED else VoiceLoungeSeat.State.FADED
-        val seat = store.seats.firstOrNull { it.userID == userID && it.state == expected }
+        val seat = store.seats.firstOrNull {
+            it.userID == userID && it.state == VoiceLoungeSeat.State.OCCUPIED
+        }
         if (userID.isEmpty() || seat == null) {
             if (isShowing) dismiss()
             return false
@@ -220,38 +214,27 @@ internal class VoiceLoungeSeatUserPanel(
         currentSeat = seat
         nameLabel.text = seat.name
         adminBadge.apply(store.skin.mid)
-        when (mode) {
-            Mode.ON_MIC -> {
-                subtitleLabel.text = seatMeta(seat.index, R.string.livekit_voicelounge_seat_status_on_mic)
-                adminBadge.visibility = if (seat.isAdmin) View.VISIBLE else View.GONE
-                mutedBadge.visibility = if (seat.isMuted) View.VISIBLE else View.GONE
-                if (!isMuteRequestInFlight) muteRow.setOn(seat.isMuted)
-                val isCohost = seat.role == VoiceLoungeSeat.Role.COHOST
-                if (pendingAdmin == seat.isAdmin) pendingAdmin = null
-                if (pendingCohost == isCohost) pendingCohost = null
-                adminRow.setOn(pendingAdmin ?: seat.isAdmin)
-                cohostRow.setOn(pendingCohost ?: isCohost)
-                togglesCard.visibility = View.VISIBLE
-                cohostRow.visibility = if (store.layout == VoiceLoungeSeatLayout.TWO_V8) View.VISIBLE else View.GONE
-                inviteCard.visibility = View.GONE
-                leaveCard.visibility = View.VISIBLE
-                leaveRow.title = vlString(R.string.livekit_voicelounge_comic_kick)
-            }
-
-            Mode.PENDING -> {
-                val applying = isApplicant(seat.userID)
-                subtitleLabel.text = seatMeta(seat.index, R.string.livekit_voicelounge_seat_status_pending)
-                adminBadge.visibility = View.GONE
-                mutedBadge.visibility = View.GONE
-                inviteRow.title = vlString(
-                    if (applying) R.string.livekit_voicelounge_comic_connect else R.string.livekit_voicelounge_comic_cancel_invite
-                )
-                togglesCard.visibility = View.GONE
-                inviteCard.visibility = View.VISIBLE
-                leaveCard.visibility = if (applying) View.VISIBLE else View.GONE
-                leaveRow.title = vlString(R.string.livekit_voicelounge_comic_reject_apply)
-            }
+        subtitleLabel.text = seatMeta(seat.index, R.string.livekit_voicelounge_seat_status_on_mic)
+        adminBadge.visibility = if (seat.isAdmin) View.VISIBLE else View.GONE
+        mutedBadge.visibility = if (seat.isMuted) View.VISIBLE else View.GONE
+        if (seat.isMuted) {
+            muteRow.title = vlString(R.string.livekit_voicelounge_seat_unmute_mic)
+            muteRow.setIcon(R.drawable.livekit_voicelounge_seat_muted)
+        } else {
+            muteRow.title = vlString(R.string.livekit_voicelounge_seat_mute_mic)
+            muteRow.setIcon(R.drawable.livekit_voicelounge_seat_mic)
         }
+        if (!isMuteRequestInFlight) muteRow.setOn(seat.isMuted)
+        val isFeaturedHost = seat.role == VoiceLoungeSeat.Role.FEATURED_HOST
+        if (pendingAdmin == seat.isAdmin) pendingAdmin = null
+        adminRow.setOn(pendingAdmin ?: seat.isAdmin)
+        featuredHostRow.setOn(isFeaturedHost)
+        featuredHostRow.isLocked = store.seats.firstOrNull {
+            it.index == PanelStyle.FEATURED_HOST_INDEX
+        }?.state == VoiceLoungeSeat.State.LOCKED
+        togglesCard.visibility = View.VISIBLE
+        featuredHostRow.visibility = if (store.layout == VoiceLoungeSeatLayout.TWO_V8) View.VISIBLE else View.GONE
+        leaveRow.title = vlString(R.string.livekit_voicelounge_comic_kick)
         (adminBadge.layoutParams as LinearLayout.LayoutParams).marginStart =
             if (mutedBadge.visibility == View.VISIBLE) context.dp(6) else 0
         badgeRow.visibility =
@@ -265,34 +248,28 @@ internal class VoiceLoungeSeatUserPanel(
 
     private fun handleMuteToggle(isOn: Boolean) {
         val userID = currentUserID
-        if (userID.isEmpty()) return
-        val user = LiveSeatStore.create(
-            liveID
-        ).liveSeatState.seatList.value.firstOrNull { it.userInfo.userID == userID }?.userInfo ?: return
-        isMuteRequestInFlight = true
-        if (isOn) {
-            performSeatAction(revertTo = false, onSuccess = { muteCache.set(true, userID) }) { seatStore, c ->
-                seatStore.closeRemoteMicrophone(userID, c)
+        val seatList = LiveSeatStore.create(liveID).liveSeatState.seatList.value
+        val user = seatList.firstOrNull { it.userInfo.userID == userID }?.userInfo
+        if (userID.isEmpty() || isMuteRequestInFlight || user == null) {
+            muteRow.setOn(!isOn)
+            return
+        }
+        if (!user.allowOpenMicrophone) {
+            performSeatAction(onSuccess = { coGuest.requestOpenMicrophone(userID) }) { seatStore, c ->
+                seatStore.openRemoteMicrophone(userID, DeviceControlPolicy.UNLOCK_ONLY, c)
             }
             return
         }
-        val finish = {
-            muteCache.set(false, userID)
-            coGuest.requestOpenMicrophone(userID)
+        if (user.microphoneStatus != DeviceStatus.ON) {
+            muteRow.setOn(!isOn)
+            LiveToast.show(voiceLoungeAppContext, vlString(R.string.livekit_voicelounge_seat_mic_manual_open))
+            return
         }
-        if (user.allowOpenMicrophone) {
-            isMuteRequestInFlight = false
-            finish()
-        } else {
-            performSeatAction(revertTo = true, onSuccess = finish) { seatStore, c ->
-                seatStore.openRemoteMicrophone(userID, DeviceControlPolicy.UNLOCK_ONLY, c)
-            }
-        }
+        performSeatAction { seatStore, c -> seatStore.closeRemoteMicrophone(userID, c) }
     }
 
     private fun handleAdmin(isOn: Boolean) {
         val seat = currentSeat ?: return
-        if (mode != Mode.ON_MIC) return
         val userID = seat.userID
         val audienceStore = LiveAudienceStore.create(liveID)
         pendingAdmin = isOn
@@ -306,81 +283,66 @@ internal class VoiceLoungeSeatUserPanel(
         )
     }
 
-    private fun handleCohost(isOn: Boolean) {
+    private fun handleFeaturedHost(isOn: Boolean) {
         val seat = currentSeat ?: return
-        if (mode != Mode.ON_MIC || store.layout != VoiceLoungeSeatLayout.TWO_V8) return
+        if (store.layout != VoiceLoungeSeatLayout.TWO_V8) return
         val userID = seat.userID
         val seatList = LiveSeatStore.create(liveID).liveSeatState.seatList.value
+        dismiss()
         if (!isOn) {
             val freeIndex =
                 seatList.filter { it.index >= PanelStyle.FIRST_GUEST_INDEX && it.userInfo.userID.isEmpty() && !it.isLocked }
                     .minOfOrNull { it.index }
             if (freeIndex == null) {
-                cohostRow.setOn(true)
-                LiveToast.show(voiceLoungeAppContext, vlString(R.string.livekit_voicelounge_cohost_no_free_seat))
+                LiveSeatStore.create(liveID).kickUserOutOfSeat(userID, completion())
                 return
             }
             moveUser(userID, freeIndex, MoveSeatPolicy.ABORT_WHEN_OCCUPIED)
             return
         }
-        val cohostIndex = PanelStyle.COHOST_INDEX
-        val occupantID = seatList.firstOrNull { it.index == cohostIndex }?.userInfo?.userID.orEmpty()
+        val featuredHostIndex = PanelStyle.FEATURED_HOST_INDEX
+        val occupantID = seatList.firstOrNull { it.index == featuredHostIndex }?.userInfo?.userID.orEmpty()
         if (occupantID.isEmpty() || occupantID == userID) {
-            moveUser(userID, cohostIndex, MoveSeatPolicy.ABORT_WHEN_OCCUPIED)
+            moveUser(userID, featuredHostIndex, MoveSeatPolicy.ABORT_WHEN_OCCUPIED)
             return
         }
-        val occupantName = store.seats.firstOrNull { it.index == cohostIndex }?.name ?: occupantID
-        dismiss()
+        val occupantName = store.seats.firstOrNull { it.index == featuredHostIndex }?.name ?: occupantID
         VoiceLoungeMain.postDelayed(ACTION_DELAY_MS) {
-            onConfirm?.invoke(
-                vlString(R.string.livekit_voicelounge_cohost_replace_title),
-                vlString(R.string.livekit_voicelounge_cohost_replace_message, occupantName),
-                vlString(R.string.livekit_voicelounge_cohost_replace_confirm),
-            ) { moveUser(userID, cohostIndex, MoveSeatPolicy.SWAP_POSITION) }
+            replaceConfirmBag.clear()
+            val dismissConfirm = onConfirm?.invoke(
+                vlString(R.string.livekit_voicelounge_featured_host_replace_title),
+                vlString(R.string.livekit_voicelounge_featured_host_replace_message, occupantName),
+                vlString(R.string.livekit_voicelounge_featured_host_replace_confirm),
+            ) {
+                replaceConfirmBag.clear()
+                moveUser(userID, featuredHostIndex, MoveSeatPolicy.SWAP_POSITION)
+            } ?: return@postDelayed
+            store.changes.subscribe {
+                if (store.seats.firstOrNull { it.index == featuredHostIndex }?.userID == occupantID) return@subscribe
+                replaceConfirmBag.clear()
+                dismissConfirm()
+            }.addTo(replaceConfirmBag)
         }
     }
 
     private fun moveUser(userID: String, index: Int, policy: MoveSeatPolicy) {
-        pendingCohost = index == PanelStyle.COHOST_INDEX
-        val completion = completion { success ->
-            if (currentUserID != userID) return@completion
-            if (!success) pendingCohost = null
-            render()
-        }
-        LiveSeatStore.create(liveID).moveUserToSeat(userID, index, policy, completion)
-    }
-
-    private fun isApplicant(userID: String): Boolean = coGuest.applicants.any { it.userID == userID }
-
-    private fun handleInvite() {
-        val seat = currentSeat ?: return
-        if (mode != Mode.PENDING) return
-        if (isApplicant(seat.userID)) coGuest.accept(seat.userID) else coGuest.cancelInvitation(seat.userID)
-        dismiss()
+        LiveSeatStore.create(liveID).moveUserToSeat(userID, index, policy, completion())
     }
 
     private fun handleKick() {
         val userID = currentUserID
         if (userID.isEmpty()) return
-        if (mode == Mode.PENDING) {
-            if (!isApplicant(userID)) return
-            coGuest.reject(userID)
-            dismiss()
-            return
-        }
         dismiss()
         val seatStore = LiveSeatStore.create(liveID)
         VoiceLoungeMain.postDelayed(ACTION_DELAY_MS) { seatStore.kickUserOutOfSeat(userID, completion()) }
     }
 
-    private fun performSeatAction(
-        revertTo: Boolean?,
-        onSuccess: (() -> Unit)? = null,
-        action: (LiveSeatStore, CompletionHandler) -> Unit,
-    ) {
+    private fun performSeatAction(onSuccess: () -> Unit = {}, action: (LiveSeatStore, CompletionHandler) -> Unit) {
+        isMuteRequestInFlight = true
         val completion = completion { success ->
             isMuteRequestInFlight = false
-            if (success) onSuccess?.invoke() else revertTo?.let { muteRow.setOn(it) }
+            if (success) onSuccess()
+            render()
         }
         action(LiveSeatStore.create(liveID), completion)
     }
@@ -399,7 +361,7 @@ internal class VoiceLoungeSeatUserPanel(
     }
 
     private fun navigationBarHeight(): Int {
-        val insets = (context as? android.app.Activity)?.window?.decorView?.rootWindowInsets ?: return 0
+        val insets = context.voiceLoungeActivity()?.window?.decorView?.rootWindowInsets ?: return 0
         return androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(insets)
             .getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom
     }
@@ -418,104 +380,19 @@ private object PanelStyle {
     const val AVATAR_SIZE = 48
     const val ROW_HEIGHT = 56
     const val ROW_INSET = 16
-    const val GLYPH_SIZE = 22
+    const val ICON_SIZE = 22
     const val BOTTOM_PADDING = 24
-    const val COHOST_INDEX = 1
+    const val FEATURED_HOST_INDEX = 1
     const val FIRST_GUEST_INDEX = 2
+    const val LOCKED_ALPHA = 0.4f
     val DESTRUCTIVE_TINT = rgb(1.0f, 0.36f, 0.42f)
     val TOGGLE_ON_TINT = rgb(0.46f, 0.78f, 1f)
     val ROW_TINT = whiteAlpha(0.85f)
 }
 
-private enum class PanelGlyph { MIC, CROWN, LEAVE, STAR, INVITE }
-
-private class GlyphView(context: Context, private val glyph: PanelGlyph) : View(context) {
-    var strokeColor: Int = Color.WHITE
-        set(value) {
-            field = value
-            paint.color = value
-            invalidate()
-        }
-
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-        color = Color.WHITE
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val scale = minOf(width, height) / 24f
-        paint.strokeWidth = 1.6f * scale
-        canvas.save()
-        canvas.scale(scale, scale)
-        paint.strokeWidth = 1.6f
-        canvas.drawPath(path(glyph), paint)
-        canvas.restore()
-    }
-
-    private fun path(glyph: PanelGlyph): Path = Path().apply {
-        when (glyph) {
-            PanelGlyph.MIC -> {
-                addRoundRect(RectF(9f, 3.5f, 15f, 14.5f), 3f, 3f, Path.Direction.CW)
-                arcTo(RectF(6.8f, 6.8f, 17.2f, 17.2f), 0f, 180f, true)
-                moveTo(12f, 17.2f)
-                lineTo(12f, 20.5f)
-                moveTo(9f, 20.5f)
-                lineTo(15f, 20.5f)
-            }
-
-            PanelGlyph.CROWN -> {
-                moveTo(4.5f, 17.5f)
-                lineTo(19.5f, 17.5f)
-                moveTo(4.5f, 17.5f)
-                lineTo(3.5f, 7f)
-                lineTo(8f, 11f)
-                lineTo(12f, 5.5f)
-                lineTo(16f, 11f)
-                lineTo(20.5f, 7f)
-                lineTo(19.5f, 17.5f)
-            }
-
-            PanelGlyph.LEAVE -> {
-                moveTo(12f, 4f)
-                lineTo(12f, 15f)
-                moveTo(7.5f, 10.5f)
-                lineTo(12f, 15f)
-                lineTo(16.5f, 10.5f)
-                moveTo(5f, 19.5f)
-                lineTo(19f, 19.5f)
-            }
-
-            PanelGlyph.STAR -> {
-                val cx = 12f
-                val cy = 12.6f
-                for (point in 0 until 10) {
-                    val radius = if (point % 2 == 0) 8.6f else 3.9f
-                    val angle = -Math.PI / 2 + point * Math.PI / 5
-                    val x = (cx + radius * Math.cos(angle)).toFloat()
-                    val y = (cy + radius * Math.sin(angle)).toFloat()
-                    if (point == 0) moveTo(x, y) else lineTo(x, y)
-                }
-                close()
-            }
-
-            PanelGlyph.INVITE -> {
-                addOval(RectF(6.5f, 4.5f, 13.5f, 11.5f), Path.Direction.CW)
-                moveTo(3.5f, 19.5f)
-                quadTo(10f, 11f, 16.5f, 19.5f)
-                moveTo(19.5f, 8f)
-                lineTo(19.5f, 14f)
-                moveTo(16.5f, 11f)
-                lineTo(22.5f, 11f)
-            }
-        }
-    }
-}
-
 private class BadgeLabel(context: Context) : TextView(context) {
     init {
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 8f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         includeFontPadding = false
         maxLines = 1
@@ -530,7 +407,8 @@ private class BadgeLabel(context: Context) : TextView(context) {
     }
 }
 
-private class ActionRow(context: Context, glyph: PanelGlyph, tint: Int = PanelStyle.ROW_TINT) : FrameLayout(context) {
+private class ActionRow(context: Context, @DrawableRes iconRes: Int, tint: Int = PanelStyle.ROW_TINT) :
+    FrameLayout(context) {
     var title: CharSequence?
         get() = titleLabel.text
         set(value) {
@@ -540,10 +418,10 @@ private class ActionRow(context: Context, glyph: PanelGlyph, tint: Int = PanelSt
     private val titleLabel = TextView(context)
 
     init {
-        val iconView = GlyphView(context, glyph).apply { strokeColor = tint }
-        val glyphSize = context.dp(PanelStyle.GLYPH_SIZE)
+        val iconView = ImageView(context).apply { setImageDrawable(tintedIcon(context, iconRes, tint)) }
+        val iconSize = context.dp(PanelStyle.ICON_SIZE)
         val inset = context.dp(PanelStyle.ROW_INSET)
-        addView(iconView, frameParams(glyphSize, glyphSize, Gravity.CENTER_VERTICAL or Gravity.START, start = inset))
+        addView(iconView, frameParams(iconSize, iconSize, Gravity.CENTER_VERTICAL or Gravity.START, start = inset))
         titleLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         val isDestructive = tint == PanelStyle.DESTRUCTIVE_TINT
         titleLabel.typeface = Typeface.create(if (isDestructive) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
@@ -553,7 +431,7 @@ private class ActionRow(context: Context, glyph: PanelGlyph, tint: Int = PanelSt
         addView(
             titleLabel,
             frameParams(
-                WRAP, WRAP, Gravity.CENTER_VERTICAL or Gravity.START, start = inset + glyphSize + context.dp(14),
+                WRAP, WRAP, Gravity.CENTER_VERTICAL or Gravity.START, start = inset + iconSize + context.dp(14),
                 end = inset
             ),
         )
@@ -567,23 +445,39 @@ private class ActionRow(context: Context, glyph: PanelGlyph, tint: Int = PanelSt
     }
 }
 
-private class ToggleRow(context: Context, glyph: PanelGlyph, title: String) : FrameLayout(context) {
+private class ToggleRow(context: Context, @DrawableRes iconRes: Int, title: String) : FrameLayout(context) {
     var onToggle: ((Boolean) -> Unit)? = null
+    var onLockedTap: (() -> Unit)? = null
+    var isLocked: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            toggleSwitch.isEnabled = !value
+            val alpha = if (value) PanelStyle.LOCKED_ALPHA else 1f
+            listOf(iconView, titleLabel, toggleSwitch).forEach { it.alpha = alpha }
+        }
     var showsTopDivider: Boolean = false
         set(value) {
             field = value
             divider.visibility = if (value) View.VISIBLE else View.GONE
         }
+    var title: CharSequence?
+        get() = titleLabel.text
+        set(value) {
+            titleLabel.text = value
+        }
 
     private val toggleSwitch = LiveSwitch(context)
     private val divider = View(context)
+    private val titleLabel = TextView(context)
+    private val iconView = ImageView(context)
 
     init {
         val inset = context.dp(PanelStyle.ROW_INSET)
-        val glyphSize = context.dp(PanelStyle.GLYPH_SIZE)
-        val iconView = GlyphView(context, glyph).apply { strokeColor = PanelStyle.ROW_TINT }
-        addView(iconView, frameParams(glyphSize, glyphSize, Gravity.CENTER_VERTICAL or Gravity.START, start = inset))
-        val titleLabel = TextView(context).apply {
+        val iconSize = context.dp(PanelStyle.ICON_SIZE)
+        setIcon(iconRes)
+        addView(iconView, frameParams(iconSize, iconSize, Gravity.CENTER_VERTICAL or Gravity.START, start = inset))
+        titleLabel.apply {
             text = title
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTextColor(PanelStyle.ROW_TINT)
@@ -596,14 +490,22 @@ private class ToggleRow(context: Context, glyph: PanelGlyph, title: String) : Fr
             titleLabel,
             frameParams(
                 WRAP, WRAP, Gravity.CENTER_VERTICAL or Gravity.START,
-                start = inset + glyphSize + context.dp(14), end = inset + context.dp(51 + 10),
+                start = inset + iconSize + context.dp(14), end = inset + context.dp(51 + 10),
             ),
         )
         divider.setBackgroundColor(whiteAlpha(0.08f))
         divider.visibility = View.GONE
         addView(divider, frameParams(MATCH, maxOf(1, context.dp(0.5f)), Gravity.TOP, start = inset, end = inset))
         toggleSwitch.onCheckedChange = { onToggle?.invoke(it) }
+        setOnClickListener { if (isLocked) onLockedTap?.invoke() }
     }
 
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = isLocked || super.onInterceptTouchEvent(ev)
+
     fun setOn(isOn: Boolean) = toggleSwitch.setChecked(isOn, animate = false)
+
+    fun setIcon(@DrawableRes resId: Int) = iconView.setImageDrawable(tintedIcon(context, resId, PanelStyle.ROW_TINT))
 }
+
+private fun tintedIcon(context: Context, @DrawableRes resId: Int, tint: Int): Drawable? =
+    ContextCompat.getDrawable(context, resId)?.mutate()?.apply { setTint(tint) }

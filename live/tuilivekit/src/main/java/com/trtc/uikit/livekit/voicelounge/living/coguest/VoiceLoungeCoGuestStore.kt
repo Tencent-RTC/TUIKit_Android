@@ -1,6 +1,5 @@
 package com.trtc.uikit.livekit.voicelounge.living.coguest
 
-import android.os.SystemClock
 import androidx.annotation.StringRes
 import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.common.log.LiveKitLog
@@ -29,6 +28,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -44,12 +45,9 @@ internal class VoiceLoungeCoGuestStore {
 
     var onToast: ((String) -> Unit)? = null
     var onMicOpenRequested: (() -> Unit)? = null
-    var onMicrophoneDenied: (() -> Unit)? = null
 
     val invitationEvents = VoiceLoungeEvents<InvitationEvent>()
     val changes = VoiceLoungeSignal()
-
-    val fadedSeatReleases = VoiceLoungeSignal()
 
     var guestStatus = GuestStatus.IDLE
         private set(value) {
@@ -57,38 +55,28 @@ internal class VoiceLoungeCoGuestStore {
             field = value
             changes.send()
         }
-    var applicants: List<LiveUserInfo> = emptyList()
-        private set
     var pendingUserIDs: Set<String> = emptySet()
         private set
-    var invitees: List<LiveUserInfo> = emptyList()
-        private set
-    var inviteeIDs: Set<String> = emptySet()
-        private set
 
-    var applicantSeatIndex: Map<String, Int> = emptyMap()
-        private set
-
-    var inviteeSeatIndex: Map<String, Int> = emptyMap()
-        private set
-    var connectedUsers: List<SeatUserInfo> = emptyList()
-        private set
+    private val invitedSeats = mutableMapOf<String, Int>()
+    private val attemptedAutoCancellations = mutableSetOf<String>()
+    private val cancelledInviteesAwaitingState = mutableSetOf<String>()
 
     private var store: CoGuestStore? = null
+    private var seatStore: LiveSeatStore? = null
     private var barrageStore: BarrageStore? = null
     private var scope: CoroutineScope? = null
     private var liveID = ""
     private var role = VoiceLoungeRole.AUDIENCE
-    private var pendingInviterID: String? = null
     private var pendingInviter: LiveUserInfo? = null
-    private var pendingInviteDeadline: Long = 0L
-    private var pendingApplySeatIndex: Int = -1
+    var appliedSeatIndex = AUTO_SEAT_INDEX
+        private set
     private val logger = LiveKitLog.getVoiceRoomLogger("VoiceLoungeCoGuestStore")
 
     private val selfUserID: String get() = LoginStore.shared.loginState.loginUserInfo.value?.userID.orEmpty()
 
     val hasPendingInvitation: Boolean
-        get() = role == VoiceLoungeRole.AUDIENCE && guestStatus != GuestStatus.ON_SEAT && pendingInviterID != null && SystemClock.elapsedRealtime() < pendingInviteDeadline
+        get() = role == VoiceLoungeRole.AUDIENCE && guestStatus != GuestStatus.ON_SEAT && pendingInviter != null
 
     fun promptPendingInvitation(): Boolean {
         if (!hasPendingInvitation) return false
@@ -97,17 +85,27 @@ internal class VoiceLoungeCoGuestStore {
         return true
     }
 
+    fun isSeatInviting(seatIndex: Int): Boolean =
+        store?.coGuestState?.invitees?.value.orEmpty().any { invitedSeats[it.userID] == seatIndex }
+
     private val guestListener = object : GuestListener() {
         override fun onGuestApplicationResponded(isAccept: Boolean, hostUser: LiveUserInfo) {
             VoiceLoungeMain.post {
                 if (isAccept) {
-                    guestStatus = GuestStatus.ON_SEAT
-                    takeSeatAfterAccept()
                     openMicrophone()
                 } else {
                     guestStatus = GuestStatus.IDLE
-                    toast(R.string.livekit_player_coguest_error_rejected)
-                    fadedSeatReleases.send()
+                    val seatIndex = appliedSeatIndex
+                    val isSeatTaken = seatIndex >= 0 && LiveSeatStore.create(liveID).liveSeatState.seatList.value.any {
+                        it.index == seatIndex && it.userInfo.userID.isNotEmpty() && it.userInfo.userID != selfUserID
+                    }
+                    toast(
+                        if (isSeatTaken) {
+                            R.string.livekit_voicelounge_comic_seat_taken_reapply
+                        } else {
+                            R.string.livekit_player_coguest_error_rejected
+                        },
+                    )
                 }
             }
         }
@@ -129,15 +127,14 @@ internal class VoiceLoungeCoGuestStore {
             VoiceLoungeMain.post {
                 DeviceStore.shared().closeLocalMicrophone()
                 guestStatus = GuestStatus.IDLE
+                toast(R.string.livekit_voicelounge_comic_kicked_off)
             }
         }
 
         override fun onHostInvitationReceived(hostUser: LiveUserInfo) {
             VoiceLoungeMain.post {
                 if (guestStatus == GuestStatus.ON_SEAT) return@post
-                pendingInviterID = hostUser.userID
                 pendingInviter = hostUser
-                pendingInviteDeadline = SystemClock.elapsedRealtime() + INVITE_TIMEOUT_SECONDS * 1_000L
                 invitationEvents.send(InvitationEvent.Received(hostUser))
             }
         }
@@ -154,7 +151,9 @@ internal class VoiceLoungeCoGuestStore {
         override fun onHostInvitationResponded(isAccept: Boolean, guestUser: LiveUserInfo) {
             VoiceLoungeMain.post {
                 if (!isAccept) {
-                    onToast?.invoke(vlString(R.string.livekit_voicelounge_comic_invite_rejected, displayName(guestUser)))
+                    onToast?.invoke(
+                        vlString(R.string.livekit_voicelounge_comic_invite_rejected, displayName(guestUser))
+                    )
                 }
             }
         }
@@ -179,14 +178,29 @@ internal class VoiceLoungeCoGuestStore {
         val activeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = activeScope
         val state = store.coGuestState
-        activeScope.launch {
-            combine(state.connected, state.invitees, state.applicants) { connected, invitees, applicants ->
-                Triple(connected, invitees, applicants)
-            }.collect { (connected, invitees, applicants) -> apply(connected, invitees, applicants) }
-        }
         when (role) {
-            VoiceLoungeRole.AUDIENCE -> store.addGuestListener(guestListener)
-            VoiceLoungeRole.HOST -> store.addHostListener(hostListener)
+            VoiceLoungeRole.AUDIENCE -> {
+                store.addGuestListener(guestListener)
+                activeScope.launch { state.connected.collect(::applyConnected) }
+            }
+
+            VoiceLoungeRole.HOST -> {
+                store.addHostListener(hostListener)
+                val seatStore = LiveSeatStore.create(liveID)
+                this.seatStore = seatStore
+                val occupiedSeats = seatStore.liveSeatState.seatList.map { seats ->
+                    seats.filter { it.userInfo.userID.isNotEmpty() }.associate { it.index to it.userInfo.userID }
+                }.distinctUntilChanged()
+                activeScope.launch {
+                    combine(state.invitees, state.applicants, occupiedSeats) { _, _, _ -> Unit }.collect {
+                        if (cancelledInviteesAwaitingState.isNotEmpty()) {
+                            cancelledInviteesAwaitingState.retainAll(state.invitees.value.map { it.userID }.toSet())
+                        }
+                        cancelInvitationsForOccupiedSeats()
+                        notifyApplicants()
+                    }
+                }
+            }
         }
         activeScope.launch {
             barrageStore.customMessageEvent.collect { event ->
@@ -196,14 +210,13 @@ internal class VoiceLoungeCoGuestStore {
     }
 
     fun deactivate() {
-        val store = store
-        if (role == VoiceLoungeRole.AUDIENCE && store != null) {
+        if (role == VoiceLoungeRole.AUDIENCE) {
             when (guestStatus) {
-                GuestStatus.APPLYING -> store.cancelApplication(null)
-                GuestStatus.ON_SEAT -> store.disconnect(null)
+                GuestStatus.APPLYING -> store?.cancelApplication(null)
+                GuestStatus.ON_SEAT -> store?.disconnect(null)
                 GuestStatus.IDLE -> Unit
             }
-            pendingInviterID?.let { store.rejectInvitation(it, null) }
+            pendingInviter?.let { store?.rejectInvitation(it.userID, null) }
         }
         if (role == VoiceLoungeRole.AUDIENCE && guestStatus == GuestStatus.ON_SEAT) {
             DeviceStore.shared().closeLocalMicrophone()
@@ -212,38 +225,52 @@ internal class VoiceLoungeCoGuestStore {
         store?.removeHostListener(hostListener)
         scope?.cancel()
         scope = null
-        this.store = null
+        store = null
+        seatStore = null
         barrageStore = null
         liveID = ""
-        applicants = emptyList()
         pendingUserIDs = emptySet()
-        invitees = emptyList()
-        inviteeIDs = emptySet()
-        applicantSeatIndex = emptyMap()
-        inviteeSeatIndex = emptyMap()
-        connectedUsers = emptyList()
+        invitedSeats.clear()
+        attemptedAutoCancellations.clear()
+        cancelledInviteesAwaitingState.clear()
+        appliedSeatIndex = AUTO_SEAT_INDEX
         clearPendingInvitation()
-        pendingApplySeatIndex = -1
         guestStatus = GuestStatus.IDLE
         changes.send()
     }
 
     fun apply(seatIndex: Int) {
-        val store = store ?: return
-        if (role != VoiceLoungeRole.AUDIENCE || guestStatus != GuestStatus.IDLE) return
+        if (store == null || role != VoiceLoungeRole.AUDIENCE || guestStatus != GuestStatus.IDLE) return
         if (promptPendingInvitation()) return
-        guestStatus = GuestStatus.APPLYING
-        pendingApplySeatIndex = seatIndex
-        store.applyForSeat(seatIndex, APPLY_TIMEOUT_SECONDS, "{\"mediaType\":\"audio\"}", object : CompletionHandler {
-            override fun onSuccess() {
-                VoiceLoungeMain.post { announceSeatIntent(seatIndex) }
+        scope?.launch {
+            if (LiveDevicePermission.requestMicrophonePermission(voiceLoungeAppContext, showSettingTips = true)) {
+                applyForSeat(seatIndex)
             }
+        }
+    }
+
+    private fun applyForSeat(seatIndex: Int) {
+        if (store == null || role != VoiceLoungeRole.AUDIENCE || guestStatus != GuestStatus.IDLE) return
+        guestStatus = GuestStatus.APPLYING
+        requestSeat(seatIndex)
+    }
+
+    private fun requestSeat(seatIndex: Int) {
+        val store = store ?: return
+        appliedSeatIndex = seatIndex
+        store.applyForSeat(seatIndex, APPLY_TIMEOUT_SECONDS, "{\"mediaType\":\"audio\"}", object : CompletionHandler {
+            override fun onSuccess() = Unit
 
             override fun onFailure(code: Int, desc: String) {
                 VoiceLoungeMain.post {
                     logger.error("applyForSeat failed: code=$code, message=$desc")
-                    onToast?.invoke(VoiceLoungeErrorText.coGuestApply(code))
-                    if (guestStatus == GuestStatus.APPLYING) guestStatus = GuestStatus.IDLE
+                    if (guestStatus != GuestStatus.APPLYING) return@post
+                    if (seatIndex >= 0 && (code == ERROR_SEAT_OCCUPIED || code == ERROR_SEAT_LOCKED)) {
+                        requestSeat(AUTO_SEAT_INDEX)
+                    } else {
+                        guestStatus = GuestStatus.IDLE
+                        onToast?.invoke(VoiceLoungeErrorText.coGuestApply(code))
+                    }
                 }
             }
         })
@@ -252,22 +279,21 @@ internal class VoiceLoungeCoGuestStore {
     fun switchApplication(seatIndex: Int) {
         val store = store ?: return
         if (role != VoiceLoungeRole.AUDIENCE || guestStatus != GuestStatus.APPLYING) return
-        val restart = {
-            VoiceLoungeMain.post {
-                if (guestStatus == GuestStatus.APPLYING) {
-                    guestStatus = GuestStatus.IDLE
-                    apply(seatIndex)
+        store.cancelApplication(object : CompletionHandler {
+            override fun onSuccess() {
+                VoiceLoungeMain.post {
+                    if (guestStatus != GuestStatus.APPLYING) return@post
+                    requestSeat(seatIndex)
                 }
             }
-        }
-        store.cancelApplication(object : CompletionHandler {
-            override fun onSuccess() = restart()
-            override fun onFailure(code: Int, desc: String) = restart()
-        })
-    }
 
-    private fun announceSeatIntent(seatIndex: Int) {
-        barrageStore?.sendCustomMessage(SEAT_INTENT_BUSINESS_ID, "{\"seat\":${maxOf(-1, seatIndex)}}", null)
+            override fun onFailure(code: Int, desc: String) {
+                VoiceLoungeMain.post {
+                    logger.error("switchApplication cancel failed: code=$code, message=$desc")
+                    if (guestStatus == GuestStatus.APPLYING) toast(R.string.livekit_voicelounge_comic_switch_failed)
+                }
+            }
+        })
     }
 
     fun cancelApplication() {
@@ -275,26 +301,28 @@ internal class VoiceLoungeCoGuestStore {
         if (role != VoiceLoungeRole.AUDIENCE || guestStatus != GuestStatus.APPLYING) return
         store.cancelApplication(null)
         guestStatus = GuestStatus.IDLE
-        pendingApplySeatIndex = -1
-        fadedSeatReleases.send()
     }
 
     fun leaveSeat() {
         val store = store ?: return
         if (role != VoiceLoungeRole.AUDIENCE || guestStatus != GuestStatus.ON_SEAT) return
         store.disconnect(object : CompletionHandler {
-            override fun onSuccess() = Unit
+            override fun onSuccess() {
+                VoiceLoungeMain.post {
+                    guestStatus = GuestStatus.IDLE
+                    DeviceStore.shared().closeLocalMicrophone()
+                }
+            }
+
             override fun onFailure(code: Int, desc: String) {
                 VoiceLoungeMain.post { onToast?.invoke(VoiceLoungeErrorText.coGuest(code)) }
             }
         })
-        DeviceStore.shared().closeLocalMicrophone()
-        guestStatus = GuestStatus.IDLE
     }
 
     fun acceptInvitation() {
         val store = store ?: return
-        val inviterID = pendingInviterID ?: return
+        val inviterID = pendingInviter?.userID ?: return
         if (role != VoiceLoungeRole.AUDIENCE) return
         clearPendingInvitation()
         if (guestStatus == GuestStatus.APPLYING) {
@@ -303,10 +331,7 @@ internal class VoiceLoungeCoGuestStore {
         }
         store.acceptInvitation(inviterID, object : CompletionHandler {
             override fun onSuccess() {
-                VoiceLoungeMain.post {
-                    guestStatus = GuestStatus.ON_SEAT
-                    openMicrophone()
-                }
+                VoiceLoungeMain.post { openMicrophone() }
             }
 
             override fun onFailure(code: Int, desc: String) {
@@ -317,93 +342,118 @@ internal class VoiceLoungeCoGuestStore {
 
     fun rejectInvitation() {
         val store = store ?: return
-        val inviterID = pendingInviterID ?: return
+        val inviterID = pendingInviter?.userID ?: return
         if (role != VoiceLoungeRole.AUDIENCE) return
         clearPendingInvitation()
         store.rejectInvitation(inviterID, null)
-        if (guestStatus == GuestStatus.IDLE) fadedSeatReleases.send()
     }
 
     private fun clearPendingInvitation() {
-        pendingInviterID = null
         pendingInviter = null
-        pendingInviteDeadline = 0L
     }
 
     fun invite(userID: String, seatIndex: Int) {
-        if (role != VoiceLoungeRole.HOST || userID.isEmpty() || userID in pendingUserIDs) return
-        inviteeSeatIndex = if (seatIndex >= 0) inviteeSeatIndex + (userID to seatIndex) else inviteeSeatIndex - userID
-        perform(userID) { store, completion ->
+        if (store?.coGuestState?.invitees?.value.orEmpty().any { it.userID == userID }) return
+        perform(userID, didFinish = { code, _ ->
+            if (code != null) removeInvitationTracking(userID)
+        }) { store, completion ->
+            attemptedAutoCancellations.remove(userID)
+            invitedSeats[userID] = seatIndex
             store.inviteToSeat(userID, seatIndex, INVITE_TIMEOUT_SECONDS, "", completion)
         }
     }
 
-    fun forgetUser(userID: String) {
-        if (role != VoiceLoungeRole.HOST || userID.isEmpty()) return
-        applicantSeatIndex = applicantSeatIndex - userID
-        inviteeSeatIndex = inviteeSeatIndex - userID
+    fun cancelInvitation(userID: String) = cancelInvitation(userID, automatic = false)
+
+    private fun cancelInvitation(userID: String, automatic: Boolean) {
+        if (userID in cancelledInviteesAwaitingState) return
+        perform(userID, showError = !automatic, didFinish = { code, desc ->
+            if (code == null) {
+                removeInvitationTracking(userID)
+                if (store?.coGuestState?.invitees?.value.orEmpty().any { it.userID == userID }) {
+                    cancelledInviteesAwaitingState.add(userID)
+                }
+            } else if (automatic) {
+                logger.warn("auto cancel invitation failed: code=$code, message=$desc")
+            }
+        }) { store, completion ->
+            if (automatic) attemptedAutoCancellations.add(userID)
+            store.cancelInvitation(userID, completion)
+        }
     }
 
-    fun cancelInvitation(userID: String) {
-        perform(userID) { store, completion -> store.cancelInvitation(userID, completion) }
+    private fun cancelInvitationsForOccupiedSeats() {
+        val store = store ?: return
+        val seatStore = seatStore ?: return
+        if (invitedSeats.isEmpty()) return
+        val occupied = seatStore.liveSeatState.seatList.value.filter { it.userInfo.userID.isNotEmpty() }
+            .associate { it.index to it.userInfo.userID }
+        for (invitee in store.coGuestState.invitees.value) {
+            val userID = invitee.userID
+            if (userID in pendingUserIDs || userID in attemptedAutoCancellations) continue
+            val index = invitedSeats[userID] ?: continue
+            if (index < 0) continue
+            val occupant = occupied[index] ?: continue
+            if (occupant != userID) cancelInvitation(userID, automatic = true)
+        }
+    }
+
+    private fun removeInvitationTracking(userID: String) {
+        invitedSeats.remove(userID)
+        attemptedAutoCancellations.remove(userID)
     }
 
     fun accept(userID: String) {
-        perform(userID) { store, completion -> store.acceptApplication(userID, completion) }
+        perform(userID) { store, completion ->
+            store.acceptApplication(userID, object : CompletionHandler {
+                override fun onSuccess() = completion.onSuccess()
+
+                override fun onFailure(code: Int, desc: String) {
+                    if (code == ERROR_SEAT_OCCUPIED) store.rejectApplication(userID, null)
+                    completion.onFailure(code, desc)
+                }
+            })
+        }
     }
 
     fun reject(userID: String) {
         perform(userID) { store, completion -> store.rejectApplication(userID, completion) }
     }
 
-    private fun perform(userID: String, action: (CoGuestStore, CompletionHandler) -> Unit) {
+    private fun perform(
+        userID: String,
+        showError: Boolean = true,
+        didFinish: ((Int?, String) -> Unit)? = null,
+        action: (CoGuestStore, CompletionHandler) -> Unit,
+    ) {
         val store = store ?: return
+        val activeScope = scope ?: return
         if (role != VoiceLoungeRole.HOST || userID.isEmpty() || userID in pendingUserIDs) return
         pendingUserIDs = pendingUserIDs + userID
-        notifyApplicants()
-        val liveID = liveID
-        val finish = { code: Int? ->
+        fun finish(code: Int?, desc: String) {
             VoiceLoungeMain.post {
-                if (this.liveID != liveID) return@post
+                if (scope !== activeScope) return@post
                 pendingUserIDs = pendingUserIDs - userID
-                if (code != null) {
-                    onToast?.invoke(VoiceLoungeErrorText.coGuest(code))
-                }
+                didFinish?.invoke(code, desc)
+                if (showError && code != null) onToast?.invoke(VoiceLoungeErrorText.coGuest(code))
+                cancelInvitationsForOccupiedSeats()
                 notifyApplicants()
             }
         }
         action(store, object : CompletionHandler {
-            override fun onSuccess() = finish(null)
-            override fun onFailure(code: Int, desc: String) = finish(code)
+            override fun onSuccess() = finish(null, "")
+            override fun onFailure(code: Int, desc: String) = finish(code, desc)
         })
+        notifyApplicants()
     }
 
-    private fun apply(connected: List<SeatUserInfo>, invitees: List<LiveUserInfo>, applicants: List<LiveUserInfo>) {
+    private fun applyConnected(connected: List<SeatUserInfo>) {
         val selfID = selfUserID
-        when (role) {
-            VoiceLoungeRole.HOST -> {
-                val seen = HashSet<String>()
-                this.applicants =
-                    applicants.filter { it.userID.isNotEmpty() && it.userID != selfID && seen.add(it.userID) }
-                val inviteeSeen = HashSet<String>()
-                this.invitees =
-                    invitees.filter { it.userID.isNotEmpty() && it.userID != selfID && inviteeSeen.add(it.userID) }
-                inviteeIDs = this.invitees.map { it.userID }.toSet()
-                inviteeSeatIndex = inviteeSeatIndex.filterKeys { it in inviteeIDs }
-                pendingUserIDs = pendingUserIDs.intersect(this.applicants.map { it.userID }.toSet() + inviteeIDs)
-                connectedUsers = connected.filter { it.userID.isNotEmpty() && it.userID != selfID }
-                notifyApplicants()
-            }
-
-            VoiceLoungeRole.AUDIENCE -> {
-                if (selfID.isEmpty()) return
-                val onSeat = connected.any { it.userID == selfID }
-                if (onSeat) {
-                    guestStatus = GuestStatus.ON_SEAT
-                } else if (guestStatus == GuestStatus.ON_SEAT) {
-                    guestStatus = GuestStatus.IDLE
-                }
-            }
+        if (selfID.isEmpty()) return
+        if (connected.any { it.userID == selfID }) {
+            guestStatus = GuestStatus.ON_SEAT
+        } else if (guestStatus == GuestStatus.ON_SEAT) {
+            guestStatus = GuestStatus.IDLE
         }
     }
 
@@ -415,28 +465,10 @@ internal class VoiceLoungeCoGuestStore {
     }
 
     private fun handleCustomMessage(barrage: Barrage) {
-        when {
-            role == VoiceLoungeRole.HOST && barrage.businessID == SEAT_INTENT_BUSINESS_ID -> handleSeatIntent(barrage)
-            role == VoiceLoungeRole.AUDIENCE && barrage.businessID == MIC_OPEN_BUSINESS_ID -> handleMicOpenRequest(
-                barrage
-            )
-        }
-    }
-
-    private fun handleMicOpenRequest(barrage: Barrage) {
+        if (role != VoiceLoungeRole.AUDIENCE || barrage.businessID != MIC_OPEN_BUSINESS_ID) return
         if (guestStatus != GuestStatus.ON_SEAT) return
         val json = parse(barrage.data) ?: return
-        if (json.optString("user") != selfUserID) return
-        onMicOpenRequested?.invoke()
-    }
-
-    private fun handleSeatIntent(barrage: Barrage) {
-        val userID = barrage.sender.userID
-        if (userID.isEmpty()) return
-        val json = parse(barrage.data) ?: return
-        val seat = json.opt("seat") as? Int ?: return
-        applicantSeatIndex = if (seat >= 0) applicantSeatIndex + (userID to seat) else applicantSeatIndex - userID
-        notifyApplicants()
+        if (json.optString("user") == selfUserID) onMicOpenRequested?.invoke()
     }
 
     private fun parse(data: String): JSONObject? = runCatching { JSONObject(data) }.getOrNull()
@@ -445,40 +477,21 @@ internal class VoiceLoungeCoGuestStore {
         onToast?.invoke(vlString(id))
     }
 
-    private fun takeSeatAfterAccept() {
-        if (liveID.isEmpty()) return
-        val seatIndex = pendingApplySeatIndex
-        pendingApplySeatIndex = -1
-        if (seatIndex < 0) {
-            logger.warn("takeSeatAfterAccept skipped: pendingApplySeatIndex missing")
-            return
-        }
-        LiveSeatStore.create(liveID).takeSeat(seatIndex, object : CompletionHandler {
-            override fun onSuccess() {
-                logger.info("takeSeatAfterAccept success seatIndex=$seatIndex")
-            }
-
-            override fun onFailure(code: Int, desc: String) {
-                logger.error("takeSeatAfterAccept failed code=$code desc=$desc")
-            }
-        })
-    }
-
-    private fun openMicrophone() {
+    fun openMicrophone() {
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).launch {
-            if (LiveDevicePermission.requestMicrophonePermission(voiceLoungeAppContext)) {
+            if (LiveDevicePermission.requestMicrophonePermission(voiceLoungeAppContext, showSettingTips = true)) {
                 DeviceStore.shared().openLocalMicrophone(null)
-            } else {
-                onMicrophoneDenied?.invoke()
             }
         }
     }
 
     companion object {
-        const val SEAT_INTENT_BUSINESS_ID = "vl_seat_apply"
-        const val MIC_OPEN_BUSINESS_ID = "vl_mic_open"
+        private const val MIC_OPEN_BUSINESS_ID = "vl_mic_open"
         private const val APPLY_TIMEOUT_SECONDS = 60
         private const val INVITE_TIMEOUT_SECONDS = 30
+        private const val AUTO_SEAT_INDEX = -1
+        private const val ERROR_SEAT_OCCUPIED = 100_210
+        private const val ERROR_SEAT_LOCKED = 100_200
 
         private fun displayName(user: LiveUserInfo): String = user.userName.ifEmpty { user.userID }
     }

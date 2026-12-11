@@ -52,6 +52,7 @@ internal class PagerView @JvmOverloads constructor(
 
     private var currentPlayerView: PlayerView? = null
     private var currentPlayerStatusJob: Job? = null
+    private var currentPlayerOrientationJob: Job? = null
     private var swipeBehavior = if (initialAutoEnterRoom) SwipeBehavior.AUTO_ENTER_ROOM else SwipeBehavior.PREVIEW_ONLY
         set(value) {
             if (field == value) return
@@ -60,6 +61,7 @@ internal class PagerView @JvmOverloads constructor(
         }
     private var swipeDisabledByJoin = false
     private var swipeDisabledByCoGuest = false
+    private var swipeDisabledByLandscape = false
 
     init {
         viewPager2 = createViewPager()
@@ -315,7 +317,7 @@ internal class PagerView @JvmOverloads constructor(
     }
 
     private fun updateSwipeEnabled() {
-        viewPager2.isUserInputEnabled = !(swipeDisabledByJoin || swipeDisabledByCoGuest)
+        viewPager2.isUserInputEnabled = !(swipeDisabledByJoin || swipeDisabledByCoGuest || swipeDisabledByLandscape)
     }
 
     private fun applyJoinLiveEntranceEnabled() {
@@ -328,11 +330,19 @@ internal class PagerView @JvmOverloads constructor(
 
     private fun observeCurrentPlayerStatus(playerView: PlayerView) {
         currentPlayerStatusJob?.cancel()
+        currentPlayerOrientationJob?.cancel()
         swipeDisabledByCoGuest = false
+        swipeDisabledByLandscape = false
         updateSwipeEnabled()
         currentPlayerStatusJob = fragmentActivity.lifecycleScope.launch {
             playerView.status.collect { status ->
                 swipeDisabledByCoGuest = status == PlayerStatus.CO_GUEST
+                updateSwipeEnabled()
+            }
+        }
+        currentPlayerOrientationJob = fragmentActivity.lifecycleScope.launch {
+            playerView.isLandscape.collect { isLandscape ->
+                swipeDisabledByLandscape = isLandscape
                 updateSwipeEnabled()
             }
         }
@@ -341,7 +351,10 @@ internal class PagerView @JvmOverloads constructor(
     private fun stopObservingCurrentPlayerStatus() {
         currentPlayerStatusJob?.cancel()
         currentPlayerStatusJob = null
+        currentPlayerOrientationJob?.cancel()
+        currentPlayerOrientationJob = null
         swipeDisabledByCoGuest = false
+        swipeDisabledByLandscape = false
         updateSwipeEnabled()
     }
 

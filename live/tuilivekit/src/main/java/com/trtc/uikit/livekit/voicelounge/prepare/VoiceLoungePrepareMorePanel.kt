@@ -1,10 +1,6 @@
 package com.trtc.uikit.livekit.voicelounge.prepare
 
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -40,15 +36,14 @@ internal class VoiceLoungePrepareMorePanel(context: Context) : BottomSheetView(c
             gravity = Gravity.TOP
         }
         listOf(
+            Triple(R.string.livekit_voicelounge_prepare_more_layout, R.drawable.livekit_living_more) { onLayout?.invoke() },
             Triple(
-                R.string.livekit_voicelounge_prepare_more_layout, R.drawable.livekit_living_more
-            ) { onLayout?.invoke() },
-            Triple(R.string.livekit_voicelounge_prepare_more_caption, 0) { onTranscriber?.invoke() },
-            Triple(R.string.livekit_voicelounge_prepare_more_audio, R.drawable.livekit_living_setting_audio) {
-                onAudio?.invoke()
-            },
+                R.string.livekit_voicelounge_prepare_more_caption, R.drawable.livekit_voicelounge_transcriber
+            ) { onTranscriber?.invoke() },
+            Triple(R.string.livekit_voicelounge_prepare_more_audio, R.drawable.livekit_living_setting_audio) { onAudio?.invoke()},
         ).forEach { (title, icon, action) ->
             val item = toolButton(title, icon)
+            if (title == R.string.livekit_voicelounge_prepare_more_caption) item.visibility = View.GONE
             item.setOnClickListener {
                 dismiss()
                 action()
@@ -72,14 +67,10 @@ internal class VoiceLoungePrepareMorePanel(context: Context) : BottomSheetView(c
             background =
                 ovalDrawable(VoiceLoungeColor.prepareIconBackground, context.dp(1), VoiceLoungeColor.prepareIconBorder)
         }
-        val iconView: View = if (icon != 0) {
-            ImageView(context).apply {
-                setImageResource(icon)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                tint(ICON_STROKE)
-            }
-        } else {
-            TranscriberIconView(context)
+        val iconView = ImageView(context).apply {
+            setImageResource(icon)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            tint(ICON_STROKE)
         }
         val iconSizeDp = when {
             icon == R.drawable.livekit_living_more -> 22f
@@ -96,32 +87,6 @@ internal class VoiceLoungePrepareMorePanel(context: Context) : BottomSheetView(c
         column.addView(label, linearParams(MATCH, WRAP, top = context.dp(8)))
         column.setPressAlpha()
         return column
-    }
-
-    private class TranscriberIconView(context: Context) : View(context) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 1.8f
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-            color = ICON_STROKE
-        }
-        private val path = Path()
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            val scale = minOf(width, height) / 24f
-            path.reset()
-            path.addRoundRect(RectF(3.5f, 5.5f, 20.5f, 18.5f), 3.2f, 3.2f, Path.Direction.CW)
-            path.moveTo(7.5f, 10.2f)
-            path.lineTo(16.5f, 10.2f)
-            path.moveTo(7.5f, 13.8f)
-            path.lineTo(12.5f, 13.8f)
-            canvas.save()
-            canvas.scale(scale, scale)
-            canvas.drawPath(path, paint)
-            canvas.restore()
-        }
     }
 
     private companion object {

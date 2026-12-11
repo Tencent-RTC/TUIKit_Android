@@ -22,6 +22,8 @@ import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.common.LiveKitResources
 import com.trtc.uikit.livekit.common.log.LiveKitLog
 import com.trtc.uikit.livekit.common.theme.BottomSheetView
+import com.trtc.uikit.livekit.common.theme.popover.AtomicPopover
+import com.trtc.uikit.livekit.common.theme.ScreenUtil
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.gift.Gift
 import io.trtc.tuikit.atomicxcore.api.gift.GiftCategory
@@ -100,10 +102,16 @@ internal class GiftSendPanelView @JvmOverloads constructor(
             context: Context,
             liveID: String,
             receiverID: String = "",
+            receiverName: String? = null,
+            hostUserID: String? = null,
+            landscape: Boolean = false,
             onPanelTopChanged: ((Int?) -> Unit)? = null,
+            onDismiss: (() -> Unit)? = null,
         ) {
             dismiss()
-            val presentation = Presentation(context, liveID, receiverID, onPanelTopChanged)
+            val presentation = Presentation(
+                context, liveID, receiverID, receiverName, hostUserID, onPanelTopChanged, landscape, onDismiss
+            )
             current = presentation
             presentation.onFinished = { if (current === presentation) current = null }
             presentation.show()
@@ -124,11 +132,16 @@ internal class GiftSendPanelView @JvmOverloads constructor(
     private class Presentation(
         private val context: Context,
         private val liveID: String,
-        private val receiverID: String,
+        private var receiverID: String,
+        private val receiverName: String?,
+        private val hostUserID: String?,
         private val onPanelTopChanged: ((Int?) -> Unit)? = null,
+        private val landscape: Boolean = false,
+        private val onDismiss: (() -> Unit)? = null,
     ) {
         var onFinished: (() -> Unit)? = null
         private var panel: GiftSendPanelView? = null
+        private var receiverChip: TextView? = null
         private var comboHost: FrameLayout? = null
         private var comboButton: GiftSendComboButton? = null
         private var closed = false
@@ -143,6 +156,9 @@ internal class GiftSendPanelView @JvmOverloads constructor(
         private var reportedPanelTop: Int? = null
         private val decorLocation = IntArray(2)
         private val sheet: BottomSheetView = object : BottomSheetView(context) {
+            override val sheetHeight: Int
+                get() = if (landscape) ViewGroup.LayoutParams.MATCH_PARENT else super.sheetHeight
+
             override fun onCreate(savedInstanceState: Bundle?) {
                 super.onCreate(savedInstanceState)
                 LayoutInflater.from(context).inflate(R.layout.livekit_gift_layout_send_dialog_panel, contentView, true)
@@ -154,6 +170,17 @@ internal class GiftSendPanelView @JvmOverloads constructor(
                     }
                     view.bindCategories(categories)
                 }
+                receiverChip = contentView.findViewById<TextView>(R.id.gift_receiver).also { chip ->
+                    val closeIcon = ContextCompat.getDrawable(context, R.drawable.livekit_pusher_living_close)?.mutate()
+                    val iconSize = ScreenUtil.dip2px(8f)
+                    closeIcon?.setBounds(0, 0, iconSize, iconSize)
+                    chip.setCompoundDrawablesRelative(null, null, closeIcon, null)
+                }
+                receiverChip?.setOnClickListener {
+                    panel?.stopCombo()
+                    setReceiver(null, null)
+                }
+                setReceiver(receiverID, receiverName)
                 setCanceledOnTouchOutside(true)
             }
 
@@ -169,10 +196,35 @@ internal class GiftSendPanelView @JvmOverloads constructor(
             }
         }
 
+        private fun setReceiver(userID: String?, name: String?) {
+            receiverID = userID.orEmpty()
+            receiverChip?.apply {
+                visibility = if (!hostUserID.isNullOrEmpty() && receiverID.isNotEmpty() && receiverID != hostUserID) {
+                    View.VISIBLE
+                } else {
+                    View.GONE
+                }
+                text = context.getString(
+                    R.string.livekit_common_gift_to_user, name?.takeIf { it.isNotEmpty() } ?: receiverID)
+            }
+        }
+
         fun show() {
             if (closed) return
             activate()
             sheet.show()
+            if (landscape) applyLandscapeWindow()
+        }
+
+        /** Landscape mode: right-side, 360dp wide, full-height drawer. */
+        private fun applyLandscapeWindow() {
+            sheet.window?.apply {
+                setGravity(Gravity.END)
+                setLayout(ScreenUtil.dip2px(360f), ViewGroup.LayoutParams.MATCH_PARENT)
+            }
+            // Widen nothing; only release the content container from wrap_content
+            // and the 90% cap so the sheet background fills the whole height.
+            sheet.setPanelHeight(AtomicPopover.PanelHeight.Ratio(1f))
         }
 
         fun dismiss() {
@@ -259,6 +311,9 @@ internal class GiftSendPanelView @JvmOverloads constructor(
             removeFloatingCombo()
             sheet.dismiss()
             onFinished?.invoke()
+            // Also notify the host when the sheet is dismissed by an outside tap,
+            // so it can restore its controls' interaction state.
+            onDismiss?.invoke()
         }
 
         private fun observePanelTop(content: View, decor: View?) {

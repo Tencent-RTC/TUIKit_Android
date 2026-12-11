@@ -141,6 +141,7 @@ internal class VoiceLoungeAlertView(context: Context) : FrameLayout(context) {
     private val cancelButton = makeButton(VoiceLoungeColor.overlayBase)
     private val confirmButton = makeButton(VoiceLoungeColor.rose)
     private var onConfirm: (() -> Unit)? = null
+    private var presentation = 0
 
     init {
         visibility = View.GONE
@@ -178,7 +179,13 @@ internal class VoiceLoungeAlertView(context: Context) : FrameLayout(context) {
         }
     }
 
-    fun show(title: String, message: String, confirmTitle: String, skin: VoiceLoungeSkin, onConfirm: () -> Unit) {
+    fun show(
+        title: String,
+        message: String,
+        confirmTitle: String,
+        skin: VoiceLoungeSkin,
+        onConfirm: () -> Unit,
+    ): () -> Unit {
         titleLabel.text = title
         messageLabel.text = message
         confirmButton.text = confirmTitle
@@ -192,6 +199,8 @@ internal class VoiceLoungeAlertView(context: Context) : FrameLayout(context) {
         animate().cancel()
         animate().alpha(1f).setDuration(200).start()
         cardView.animate().scaleX(1f).scaleY(1f).setDuration(200).start()
+        val shown = ++presentation
+        return { if (shown == presentation) dismiss() }
     }
 
     fun dismiss() {
