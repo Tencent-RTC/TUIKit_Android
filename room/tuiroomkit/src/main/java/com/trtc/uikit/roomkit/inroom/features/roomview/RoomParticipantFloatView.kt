@@ -1,6 +1,7 @@
 package com.trtc.uikit.roomkit.inroom.features.roomview
 
 import android.content.Context
+import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
@@ -10,6 +11,7 @@ import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import androidx.core.content.ContextCompat
 import com.trtc.uikit.roomkit.R
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.util.getDisplayName
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStatus
 import io.trtc.tuikit.atomicxcore.api.device.NetworkQuality
@@ -41,6 +43,7 @@ class RoomParticipantFloatView(context: Context) : FrameLayout(context) {
     init {
         LayoutInflater.from(context).inflate(R.layout.roomkit_room_participant_item, this, true)
         videoContainer = findViewById(R.id.tile_video)
+        videoContainer.setBackgroundColor(Color.TRANSPARENT)
         overlayView = findViewById(R.id.participant_overlay)
         isClickable = true
         clipToOutline = true
@@ -52,7 +55,20 @@ class RoomParticipantFloatView(context: Context) : FrameLayout(context) {
         }
         background = GradientDrawable().apply {
             cornerRadius = RoomParticipantLayout.CORNER_RADIUS_DP * resources.displayMetrics.density
-            setColor(ContextCompat.getColor(context, R.color.roomkit_bg_canvas))
+            setColor(ContextCompat.getColor(context, R.color.roomkit_bg_video))
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
+    }
+
+    private fun applyTheme() {
+        background = GradientDrawable().apply {
+            cornerRadius = RoomParticipantLayout.CORNER_RADIUS_DP * resources.displayMetrics.density
+            setColor(ContextCompat.getColor(context, R.color.roomkit_bg_video))
         }
     }
 

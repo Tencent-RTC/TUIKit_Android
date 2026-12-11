@@ -5,11 +5,13 @@ import android.content.Context
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.widget.FrameLayout
+import androidx.core.content.ContextCompat
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.dialog.RoomDialog
 import com.trtc.uikit.roomkit.base.error.ErrorLocalized
 import com.trtc.uikit.roomkit.base.popup.RoomPopup
 import com.trtc.uikit.roomkit.base.service.RoomForegroundService
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.toast.RoomToast
 import com.trtc.uikit.roomkit.base.util.RoomDataReporter
 import com.trtc.uikit.roomkit.base.util.RoomDevicePermission
@@ -64,6 +66,7 @@ class MeetingView @JvmOverloads constructor(
     private var observingRoomEvents = false
     private val invitationDialogs = mutableMapOf<DeviceType, RoomDialog>()
     private var recordingDialog: RoomDialog? = null
+    private var passwordDialog: MeetingPasswordDialog? = null
     private var transcriptPopup: RoomPopup? = null
     private var transcriptContent: TranscriptListView? = null
 
@@ -77,6 +80,16 @@ class MeetingView @JvmOverloads constructor(
         captionOverlay = findViewById(R.id.caption_overlay)
         toolBar.onShowTranscriptList = { showTranscript() }
         captionOverlay.onShowTranscriptList = { showTranscript() }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
+    }
+
+    private fun applyTheme() {
+        setBackgroundColor(ContextCompat.getColor(context, R.color.roomkit_meeting_bg))
     }
 
     fun init(roomID: String, behavior: RoomBehavior, config: ConnectConfig) {
@@ -100,6 +113,8 @@ class MeetingView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        passwordDialog?.dismiss()
+        passwordDialog = null
         transcriptPopup?.dismiss()
         stopObservingRoomEvents()
         RoomForegroundService.stop(context)
@@ -182,7 +197,8 @@ class MeetingView @JvmOverloads constructor(
     }
 
     private fun showPasswordDialog(wrongPassword: Boolean) {
-        MeetingPasswordDialog(
+        passwordDialog?.dismiss()
+        val dialog = MeetingPasswordDialog(
             context = context,
             wrongPassword = wrongPassword,
             onSubmit = { password ->
@@ -190,7 +206,12 @@ class MeetingView @JvmOverloads constructor(
                 joinRoom(password)
             },
             onCancel = { closeMeetingPage() },
-        ).show()
+        )
+        passwordDialog = dialog
+        dialog.setOnDismissListener {
+            if (passwordDialog === dialog) passwordDialog = null
+        }
+        dialog.show()
     }
 
     private fun closeMeetingPage() {

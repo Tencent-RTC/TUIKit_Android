@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:background="@drawable/roomkit_bg_page"
+    android:background="@drawable/app_bg_page"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical">
@@ -9,7 +9,7 @@
         android:id="@+id/toolbar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/roomkit_bg_surface"
+        android:background="@drawable/app_bg_surface"
         android:orientation="vertical">
 
         <FrameLayout
@@ -27,11 +27,12 @@
                 android:foreground="?attr/selectableItemBackgroundBorderless">
 
                 <ImageView
+                    android:id="@+id/nav_back_icon"
                     android:layout_width="22dp"
                     android:layout_height="22dp"
                     android:layout_gravity="center"
-                    android:contentDescription="@string/roomkit_room_common_back"
-                    android:src="@drawable/roomkit_icon_back" />
+                    android:contentDescription="@string/app_room_common_back"
+                    android:src="@drawable/app_icon_back" />
             </FrameLayout>
 
             <TextView
@@ -41,9 +42,9 @@
                 android:layout_gravity="center"
                 android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
-                android:textColor="@color/roomkit_fg_primary"
-                android:textSize="@dimen/roomkit_fs_xl"
-            android:text="@string/roomkit_pre_room_create_title" />
+                android:textColor="@color/app_fg_primary"
+                android:textSize="@dimen/app_fs_xl"
+            android:text="@string/app_pre_room_create_title" />
         </FrameLayout>
     </LinearLayout>
 
@@ -64,7 +65,8 @@
             android:orientation="vertical">
 
             <LinearLayout
-                android:background="@drawable/roomkit_bg_form_card"
+                android:id="@+id/meeting_name_card"
+                android:background="@drawable/app_bg_form_card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
@@ -80,12 +82,13 @@
                     android:orientation="horizontal">
 
                     <TextView
-                        android:textColor="@color/roomkit_fg_primary"
-                        android:textSize="@dimen/roomkit_fs_lg"
+                        android:id="@+id/meeting_name_label"
+                        android:textColor="@color/app_fg_primary"
+                        android:textSize="@dimen/app_fs_lg"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:includeFontPadding="false"
-                        android:text="@string/roomkit_pre_room_meeting_name" />
+                        android:text="@string/app_pre_room_meeting_name" />
 
                     <TextView
                         android:id="@+id/meeting_name_input"
@@ -96,13 +99,14 @@
                         android:gravity="end"
                         android:includeFontPadding="false"
                         android:singleLine="true"
-                        android:textColor="#636263"
-                        android:textSize="@dimen/roomkit_fs_lg" />
+                        android:textColor="@color/app_fg_secondary"
+                        android:textSize="@dimen/app_fs_lg" />
                 </LinearLayout>
             </LinearLayout>
 
             <LinearLayout
-                android:background="@drawable/roomkit_bg_form_card"
+                android:id="@+id/device_card"
+                android:background="@drawable/app_bg_form_card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
@@ -119,12 +123,13 @@
                     android:orientation="horizontal">
 
                     <TextView
-                        android:textColor="@color/roomkit_fg_primary"
-                        android:textSize="@dimen/roomkit_fs_lg"
+                        android:id="@+id/microphone_label"
+                        android:textColor="@color/app_fg_primary"
+                        android:textSize="@dimen/app_fs_lg"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:includeFontPadding="false"
-                        android:text="@string/roomkit_device_mic_open" />
+                        android:text="@string/app_device_mic_open" />
 
                     <Space
                         android:layout_width="0dp"
@@ -136,7 +141,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:checked="true"
-                        style="@style/RoomKit.Switch" />
+                        style="@style/App.Switch" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -146,12 +151,13 @@
                     android:orientation="horizontal">
 
                     <TextView
-                        android:textColor="@color/roomkit_fg_primary"
-                        android:textSize="@dimen/roomkit_fs_lg"
+                        android:id="@+id/speaker_label"
+                        android:textColor="@color/app_fg_primary"
+                        android:textSize="@dimen/app_fs_lg"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:includeFontPadding="false"
-                        android:text="@string/roomkit_pre_room_enable_speaker" />
+                        android:text="@string/app_pre_room_enable_speaker" />
 
                     <Space
                         android:layout_width="0dp"
@@ -163,7 +169,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:checked="true"
-                        style="@style/RoomKit.Switch" />
+                        style="@style/App.Switch" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -173,12 +179,13 @@
                     android:orientation="horizontal">
 
                     <TextView
-                        android:textColor="@color/roomkit_fg_primary"
-                        android:textSize="@dimen/roomkit_fs_lg"
+                        android:id="@+id/video_label"
+                        android:textColor="@color/app_fg_primary"
+                        android:textSize="@dimen/app_fs_lg"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:includeFontPadding="false"
-                        android:text="@string/roomkit_pre_room_enable_video" />
+                        android:text="@string/app_pre_room_enable_video" />
 
                     <Space
                         android:layout_width="0dp"
@@ -190,7 +197,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:checked="true"
-                        style="@style/RoomKit.Switch" />
+                        style="@style/App.Switch" />
                 </LinearLayout>
 
             </LinearLayout>
@@ -199,7 +206,7 @@
     </ScrollView>
 
     <LinearLayout
-        android:background="@drawable/roomkit_bg_submit_button"
+        android:background="@drawable/app_bg_submit_button"
         android:id="@+id/submit_button"
         android:layout_width="match_parent"
         android:layout_height="48dp"
@@ -213,11 +220,12 @@
         android:gravity="center">
 
         <TextView
-            android:textColor="@color/roomkit_fg_on_accent"
-            android:textSize="@dimen/roomkit_fs_lg"
+            android:id="@+id/submit_label"
+            android:textColor="@color/app_fg_on_accent"
+            android:textSize="@dimen/app_fs_lg"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:includeFontPadding="false"
-            android:text="@string/roomkit_pre_room_create_title" />
+            android:text="@string/app_pre_room_create_title" />
     </LinearLayout>
 </LinearLayout>

@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
@@ -14,11 +15,14 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.content.ContextCompat
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.avatar.RoomAvatar
 import com.trtc.uikit.roomkit.base.error.ErrorLocalized
 import com.trtc.uikit.roomkit.base.popup.RoomPopover
 import com.trtc.uikit.roomkit.base.theme.RoomNavigationBar
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.toast.RoomToast
 import com.trtc.uikit.roomkit.base.util.applyBottomWindowInsets
 import com.trtc.uikit.roomkit.base.util.dp
@@ -69,6 +73,7 @@ class RoomScheduleDetailView @JvmOverloads constructor(
     private var isLoadingRoomInfo = false
     private var popover: RoomPopover? = null
     private var flashedCopyIcon: ImageView? = null
+    private var resetCopyIconTask: Runnable? = null
 
     init {
         LayoutInflater.from(context).inflate(R.layout.roomkit_schedule_detail, this, true)
@@ -110,6 +115,8 @@ class RoomScheduleDetailView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
         RoomStore.shared().addRoomListener(roomListener)
         if (roomInfo == null && roomID.isNotEmpty()) loadRoomInfo()
     }
@@ -129,7 +136,46 @@ class RoomScheduleDetailView @JvmOverloads constructor(
         popover = null
         memberList?.dismiss()
         mainHandler.removeCallbacksAndMessages(null)
+        flashedCopyIcon?.let { updateCopyIcon(it, false) }
+        flashedCopyIcon = null
+        resetCopyIconTask = null
         super.onDetachedFromWindow()
+    }
+
+    private fun applyTheme() {
+        val primary = ContextCompat.getColor(context, R.color.roomkit_fg_primary)
+        val secondary = ContextCompat.getColor(context, R.color.roomkit_fg_secondary)
+        getChildAt(0).setBackgroundColor(ContextCompat.getColor(context, R.color.roomkit_bg_form_canvas))
+        findViewById<View>(R.id.detail_footer).setBackgroundColor(
+            ContextCompat.getColor(context, R.color.roomkit_bg_form_canvas),
+        )
+        listOf(R.id.detail_info_card, R.id.detail_security_card).forEach { id ->
+            findViewById<View>(id).background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_form_card)
+        }
+        listOf(
+            R.id.detail_room_name_label,
+            R.id.detail_host_label,
+            R.id.detail_start_time_label,
+            R.id.detail_duration_label,
+            R.id.detail_timezone_label,
+            R.id.detail_members_label,
+            R.id.detail_room_id_label,
+            R.id.detail_password_label,
+        ).forEach { id -> findViewById<TextView>(id).setTextColor(primary) }
+        listOf(roomNameText, hostNameText, startTimeText, durationText, timezoneText, membersCount, roomIDText, passwordText)
+            .forEach { textView -> textView.setTextColor(secondary) }
+        findViewById<ImageView>(R.id.detail_members_arrow).setImageDrawable(
+            AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_chevron_right_tertiary),
+        )
+        copyInviteButton.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_button_secondary)
+        copyInviteButton.setTextColor(primary)
+        enterRoomButton.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_schedule_primary)
+        enterRoomButton.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_on_accent))
+        updateCopyIcon(copyRoomIDButton, false)
+        updateCopyIcon(copyPasswordButton, false)
+        flashedCopyIcon?.let { updateCopyIcon(it, true) }
+        hostAvatar.invalidate()
+        memberAvatars.forEach(View::invalidate)
     }
 
     private fun bindActions() {
@@ -243,10 +289,12 @@ class RoomScheduleDetailView @JvmOverloads constructor(
             onClose = { close() }
         }
         popup.contentView.addView(menu)
+        RoomTheme.bind(menu, ::applyMenuTheme)
         menu.findViewById<View>(R.id.edit_meeting_button).setOnClickListener {
             popup.close()
             val intent = Intent(context, RoomScheduleActivity::class.java).apply {
-                putExtra(RoomScheduleActivity.EXTRA_EDIT_ROOM_ID, info.roomID)
+                putExtra(RoomScheduleActivity.EXTRA_ROOM_ID, info.roomID)
+                putExtra(RoomScheduleActivity.EXTRA_IS_EDIT_MODE, true)
             }
             context.startActivity(intent)
         }
@@ -256,6 +304,26 @@ class RoomScheduleDetailView @JvmOverloads constructor(
         }
         popover = popup
         popup.show(this)
+    }
+
+    private fun applyMenuTheme() {
+        val menu = popover?.contentView?.getChildAt(0) ?: return
+        listOf(R.id.edit_meeting_button, R.id.cancel_meeting_button).forEach { id ->
+            menu.findViewById<View>(id).background =
+                AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_schedule_menu_item)
+        }
+        menu.findViewById<ImageView>(R.id.edit_meeting_icon).setImageDrawable(
+            AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_edit_meeting),
+        )
+        menu.findViewById<ImageView>(R.id.cancel_meeting_icon).setImageDrawable(
+            AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_calendar_cancel),
+        )
+        menu.findViewById<TextView>(R.id.edit_meeting_text).setTextColor(
+            ContextCompat.getColor(context, R.color.roomkit_fg_primary),
+        )
+        menu.findViewById<TextView>(R.id.cancel_meeting_text).setTextColor(
+            ContextCompat.getColor(context, R.color.roomkit_danger),
+        )
     }
 
     private fun cancelRoom() {
@@ -299,13 +367,28 @@ class RoomScheduleDetailView @JvmOverloads constructor(
             RoomToast.show(context, context.getString(R.string.roomkit_schedule_copy_failed))
             return
         }
-        flashedCopyIcon?.setImageResource(R.drawable.roomkit_icon_copy)
+        resetCopyIconTask?.let(mainHandler::removeCallbacks)
+        flashedCopyIcon?.let { updateCopyIcon(it, false) }
         flashedCopyIcon = icon
-        icon.setImageResource(R.drawable.roomkit_icon_check_success)
-        icon.postDelayed({
-            icon.setImageResource(R.drawable.roomkit_icon_copy)
+        updateCopyIcon(icon, true)
+        val task = Runnable {
+            updateCopyIcon(icon, false)
             if (flashedCopyIcon === icon) flashedCopyIcon = null
-        }, 1_800)
+            resetCopyIconTask = null
+        }
+        resetCopyIconTask = task
+        mainHandler.postDelayed(task, 1_800)
+    }
+
+    private fun updateCopyIcon(icon: ImageView, isSuccess: Boolean) {
+        icon.setImageDrawable(AppCompatResources.getDrawable(
+            context,
+            if (isSuccess) R.drawable.roomkit_icon_check_success else R.drawable.roomkit_icon_copy,
+        ))
+        icon.imageTintList = ColorStateList.valueOf(ContextCompat.getColor(
+            context,
+            if (isSuccess) R.color.roomkit_copy_success_fg else R.color.roomkit_fg_tertiary,
+        ))
     }
 
     private fun copyInvitation() {

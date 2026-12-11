@@ -7,9 +7,9 @@
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M3.0,12.0 a9.0,9.0 0 1,0 18.0,0 a9.0,9.0 0 1,0 -18.0,0"
-        android:strokeColor="#FF1C1B1C"
+        android:strokeColor="@color/roomkit_fg_primary"
         android:strokeWidth="2" />
     <path
-        android:fillColor="#FF1C1B1C"
+        android:fillColor="@color/roomkit_fg_primary"
         android:pathData="M8.5,12.0 a3.5,3.5 0 1,0 7.0,0 a3.5,3.5 0 1,0 -7.0,0" />
 </vector>

@@ -3,6 +3,8 @@ package com.trtc.uikit.roomkit.inroom.features.transcription.transcriptlist
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.drawable.LayerDrawable
 import android.text.Editable
 import android.text.SpannableString
 import android.text.Spanned
@@ -18,7 +20,9 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
@@ -27,7 +31,10 @@ import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.avatar.RoomAvatar
 import com.trtc.uikit.roomkit.base.popup.RoomPopup
 import com.trtc.uikit.roomkit.base.theme.RoomLoadingDotsView
+import com.trtc.uikit.roomkit.base.theme.RoomShadowDrawable
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.toast.RoomToast
+import com.trtc.uikit.roomkit.base.util.dpF
 import com.trtc.uikit.roomkit.base.util.translatedText
 import io.trtc.tuikit.atomicxcore.api.ai.AITranscriberStore
 import io.trtc.tuikit.atomicxcore.api.ai.TranscriberMessage
@@ -42,13 +49,17 @@ class TranscriptListView @JvmOverloads constructor(
     defStyleAttr: Int = 0,
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
+    private val transcriptContent: View
+    private val titleText: TextView
     private val searchInput: EditText
     private val recyclerView: RecyclerView
     private lateinit var adapter: TranscriptAdapter
     private val emptyView: View
+    private val emptyIcon: ImageView
     private val emptyText: TextView
-    private val jumpButton: View
+    private val jumpButton: ImageView
     private val copyButton: ImageView
+    private val settingsButton: ImageView
     private val settingsPopup = RoomPopup(context)
     private var settingsContent: TranscriptSettingsView? = null
     private var subscribeJob: Job? = null
@@ -59,12 +70,17 @@ class TranscriptListView @JvmOverloads constructor(
 
     init {
         LayoutInflater.from(context).inflate(R.layout.roomkit_transcript_list, this, true)
+        transcriptContent = getChildAt(0)
+        titleText = (transcriptContent as ViewGroup).getChildAt(0) as TextView
         searchInput = findViewById(R.id.transcript_search)
         recyclerView = findViewById(R.id.transcript_recycler)
         emptyView = findViewById(R.id.transcript_empty)
+        emptyIcon = (emptyView as ViewGroup).getChildAt(0) as ImageView
         emptyText = findViewById(R.id.transcript_empty_text)
         jumpButton = findViewById(R.id.transcript_jump)
+        applyJumpTheme()
         copyButton = findViewById(R.id.transcript_copy)
+        settingsButton = findViewById(R.id.transcript_settings)
         recyclerView.layoutManager = LinearLayoutManager(context)
         recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
@@ -80,7 +96,7 @@ class TranscriptListView @JvmOverloads constructor(
             }
         })
         copyButton.setOnClickListener { copyTranscript() }
-        findViewById<View>(R.id.transcript_settings).setOnClickListener { showSettings() }
+        settingsButton.setOnClickListener { showSettings() }
         jumpButton.setOnClickListener { scrollToLatest() }
     }
 
@@ -93,13 +109,52 @@ class TranscriptListView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
         subscribe()
     }
 
     override fun onDetachedFromWindow() {
+        settingsPopup.dismiss()
         subscribeJob?.cancel()
         subscribeJob = null
         super.onDetachedFromWindow()
+    }
+
+    private fun applyTheme() {
+        val primary = ContextCompat.getColor(context, R.color.roomkit_fg_primary)
+        val secondary = ContextCompat.getColor(context, R.color.roomkit_fg_secondary)
+        val tertiary = ContextCompat.getColor(context, R.color.roomkit_fg_tertiary)
+        transcriptContent.setBackgroundColor(ContextCompat.getColor(context, R.color.roomkit_bg_surface))
+        titleText.setTextColor(primary)
+        searchInput.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_input_search_bg)
+        searchInput.setTextColor(primary)
+        searchInput.setHintTextColor(tertiary)
+        searchInput.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.roomkit_icon_search, 0, 0, 0)
+        copyButton.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_copy))
+        ImageViewCompat.setImageTintList(copyButton, ColorStateList.valueOf(secondary))
+        settingsButton.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_settings))
+        ImageViewCompat.setImageTintList(settingsButton, ColorStateList.valueOf(secondary))
+        emptyIcon.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_caption))
+        ImageViewCompat.setImageTintList(emptyIcon, ColorStateList.valueOf(tertiary))
+        emptyText.setTextColor(tertiary)
+        jumpButton.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_collapse))
+        applyJumpTheme()
+        if (::adapter.isInitialized) adapter.applyTheme(recyclerView)
+    }
+
+    private fun applyJumpTheme() {
+        val jumpShadow = RoomShadowDrawable(
+            color = ContextCompat.getColor(context, R.color.roomkit_transcript_jump_shadow),
+            cornerRadius = context.dpF(14f),
+            blurRadius = context.dpF(4f),
+            offsetX = 0f,
+            offsetY = context.dpF(2f),
+            clipToBounds = false,
+        )
+        val jumpBackground = requireNotNull(ContextCompat.getDrawable(context, R.drawable.roomkit_bg_transcript_jump))
+        jumpButton.background = LayerDrawable(arrayOf(jumpShadow, jumpBackground))
+        jumpButton.setLayerType(LAYER_TYPE_SOFTWARE, null)
     }
 
     private fun subscribe() {
@@ -203,6 +258,13 @@ class TranscriptListView @JvmOverloads constructor(
             submitList(messages.toList(), onCommitted)
         }
 
+        internal fun applyTheme(recyclerView: RecyclerView) {
+            for (index in 0 until recyclerView.childCount) {
+                val holder = recyclerView.getChildViewHolder(recyclerView.getChildAt(index))
+                (holder as? TranscriptHolder)?.applyTheme()
+            }
+        }
+
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TranscriptHolder {
             val view = LayoutInflater.from(parent.context).inflate(R.layout.roomkit_transcript_item, parent, false)
             return TranscriptHolder(view)
@@ -224,24 +286,39 @@ class TranscriptListView @JvmOverloads constructor(
             private val translation: TextView = itemView.findViewById(R.id.transcript_translation)
             private val translationLoading: RoomLoadingDotsView =
                 itemView.findViewById(R.id.transcript_translation_transcribing)
+            private val bubble: View = translationContainer.parent as View
+            private var sourceText = ""
+            private var translatedText = ""
+            private var highlightWords = ""
 
             fun bind(message: TranscriberMessage, searchWords: String, roomID: String) {
-                val context = itemView.context
+                sourceText = message.sourceText
+                highlightWords = searchWords
                 val speakerName = message.speakerUserName.ifBlank { message.speakerUserId }
                 avatar.text = speakerName
                 name.text = speakerName
                 time.text = transcriptTime(message.timestamp)
                 val isTranscribing = !message.isCompleted
-                source.text = highlighted(message.sourceText, searchWords)
                 sourceLoading.visibility = if (isTranscribing) VISIBLE else GONE
-                val translatedText = translatedText(message, roomID)
+                translatedText = translatedText(message, roomID)
                 val showTranslation = translatedText.isNotBlank()
                 translationContainer.visibility = if (showTranslation) VISIBLE else GONE
-                translation.text = highlighted(translatedText, searchWords)
                 translationLoading.visibility = if (showTranslation && isTranscribing) VISIBLE else GONE
-                val loadingColor = ContextCompat.getColor(context, R.color.roomkit_fg_tertiary)
-                sourceLoading.setDotColor(loadingColor)
-                translationLoading.setDotColor(loadingColor)
+                applyTheme()
+            }
+
+            internal fun applyTheme() {
+                val tertiary = ContextCompat.getColor(itemView.context, R.color.roomkit_fg_tertiary)
+                avatar.invalidate()
+                name.setTextColor(ContextCompat.getColor(itemView.context, R.color.roomkit_fg_primary))
+                time.setTextColor(tertiary)
+                source.setTextColor(ContextCompat.getColor(itemView.context, R.color.roomkit_fg_primary))
+                translation.setTextColor(ContextCompat.getColor(itemView.context, R.color.roomkit_fg_secondary))
+                bubble.background = AppCompatResources.getDrawable(itemView.context, R.drawable.roomkit_bg_transcript_bubble)
+                source.text = highlighted(sourceText, highlightWords)
+                translation.text = highlighted(translatedText, highlightWords)
+                sourceLoading.setDotColor(tertiary)
+                translationLoading.setDotColor(tertiary)
             }
 
             private fun highlighted(text: String, searchWords: String): CharSequence {

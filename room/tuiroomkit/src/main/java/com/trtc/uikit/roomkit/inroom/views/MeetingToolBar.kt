@@ -11,9 +11,12 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Space
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.AppCompatTextView
+import androidx.core.content.ContextCompat
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.popup.RoomPopup
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.util.applyBottomWindowInsets
 import com.trtc.uikit.roomkit.base.util.dp
 import com.trtc.uikit.roomkit.inroom.features.chat.chatbutton.RoomChatButton
@@ -75,6 +78,19 @@ class MeetingToolBar @JvmOverloads constructor(
         captionButton.onShowTranscriptList = { onShowTranscriptList?.invoke() }
         setupMoreButton()
         applyBottomWindowInsets()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
+    }
+
+    private fun applyTheme() {
+        setBackgroundColor(ContextCompat.getColor(context, R.color.roomkit_meeting_bg))
+        moreButton.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_toolbar_button)
+        moreButton.findViewById<android.widget.ImageView>(R.id.icon)
+            ?.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_more))
     }
 
     fun init(roomID: String) {

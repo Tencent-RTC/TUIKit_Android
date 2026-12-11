@@ -10,7 +10,7 @@
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="999dp" />
-            <solid android:color="#E5E5EA" />
+            <solid android:color="@color/roomkit_toggle_off" />
             <size android:width="40dp" android:height="22dp" />
         </shape>
     </item>

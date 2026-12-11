@@ -7,6 +7,7 @@ import androidx.core.content.ContextCompat
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.error.ErrorLocalized
 import com.trtc.uikit.roomkit.base.popup.RoomPopup
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.toast.RoomToast
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.device.DeviceType
@@ -21,12 +22,35 @@ class RoomParticipantMorePopup(context: Context, roomID: String) {
     private val content = LayoutInflater.from(context).inflate(R.layout.roomkit_participant_more_popup, null)
     private val chatMuteRow: TextView = content.findViewById(R.id.more_chat_mute)
     private val shareRow: TextView = content.findViewById(R.id.more_share)
+    private var chatMuted = false
+    private var shareDisabled = false
+
+    init {
+        RoomTheme.bind(content, ::applyTheme)
+    }
 
     fun show(room: RoomInfo) {
-        bindChatMute(room.isAllMessageDisabled)
-        bindShare(room.isAllScreenShareDisabled)
+        chatMuted = room.isAllMessageDisabled
+        shareDisabled = room.isAllScreenShareDisabled
+        bindChatMute(chatMuted)
+        bindShare(shareDisabled)
         popup.setContentView(content, RoomPopup.ContentHeight.AUTO)
         popup.show()
+    }
+
+    private fun applyTheme() {
+        chatMuteRow.setTextColor(
+            ContextCompat.getColor(
+                content.context,
+                if (chatMuted) R.color.roomkit_accent else R.color.roomkit_fg_primary,
+            ),
+        )
+        shareRow.setTextColor(
+            ContextCompat.getColor(
+                content.context,
+                if (shareDisabled) R.color.roomkit_accent else R.color.roomkit_fg_primary,
+            ),
+        )
     }
 
     private fun bindChatMute(chatMuted: Boolean) {

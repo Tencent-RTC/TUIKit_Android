@@ -27,6 +27,7 @@
                 android:paddingBottom="16dp">
 
                 <LinearLayout
+                    android:id="@+id/detail_info_card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="12dp"
@@ -45,6 +46,7 @@
                         <TextView
                             android:layout_width="88dp"
                             android:layout_height="wrap_content"
+                            android:id="@+id/detail_room_name_label"
                             android:text="@string/roomkit_pre_room_meeting_name"
                             android:textColor="@color/roomkit_fg_primary"
                             android:textSize="@dimen/roomkit_fs_lg" />
@@ -69,6 +71,7 @@
                         <TextView
                             android:layout_width="88dp"
                             android:layout_height="wrap_content"
+                            android:id="@+id/detail_host_label"
                             android:text="@string/roomkit_common_host"
                             android:textColor="@color/roomkit_fg_primary"
                             android:textSize="@dimen/roomkit_fs_lg" />
@@ -102,6 +105,7 @@
                         <TextView
                             android:layout_width="88dp"
                             android:layout_height="wrap_content"
+                            android:id="@+id/detail_start_time_label"
                             android:text="@string/roomkit_schedule_start_time"
                             android:textColor="@color/roomkit_fg_primary"
                             android:textSize="@dimen/roomkit_fs_lg" />
@@ -124,6 +128,7 @@
                         <TextView
                             android:layout_width="88dp"
                             android:layout_height="wrap_content"
+                            android:id="@+id/detail_duration_label"
                             android:text="@string/roomkit_schedule_duration"
                             android:textColor="@color/roomkit_fg_primary"
                             android:textSize="@dimen/roomkit_fs_lg" />
@@ -146,6 +151,7 @@
                         <TextView
                             android:layout_width="88dp"
                             android:layout_height="wrap_content"
+                            android:id="@+id/detail_timezone_label"
                             android:text="@string/roomkit_schedule_timezone"
                             android:textColor="@color/roomkit_fg_primary"
                             android:textSize="@dimen/roomkit_fs_lg" />
@@ -171,6 +177,7 @@
                         <TextView
                             android:layout_width="88dp"
                             android:layout_height="wrap_content"
+                            android:id="@+id/detail_members_label"
                             android:text="@string/roomkit_common_participants"
                             android:textColor="@color/roomkit_fg_primary"
                             android:textSize="@dimen/roomkit_fs_lg" />
@@ -207,12 +214,14 @@
                             android:layout_width="16dp"
                             android:layout_height="16dp"
                             android:layout_marginStart="4dp"
+                            android:id="@+id/detail_members_arrow"
                             android:contentDescription="@string/roomkit_common_participants"
                             android:src="@drawable/roomkit_icon_chevron_right_tertiary" />
                     </LinearLayout>
                 </LinearLayout>
 
                 <LinearLayout
+                    android:id="@+id/detail_security_card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="@drawable/roomkit_bg_form_card"
@@ -230,6 +239,7 @@
                         <TextView
                             android:layout_width="88dp"
                             android:layout_height="wrap_content"
+                            android:id="@+id/detail_room_id_label"
                             android:text="@string/roomkit_invitation_room_id"
                             android:textColor="@color/roomkit_fg_primary"
                             android:textSize="@dimen/roomkit_fs_lg" />
@@ -248,6 +258,7 @@
                             android:layout_height="24dp"
                             android:layout_marginStart="4dp"
                             android:padding="4dp"
+                            android:tint="@color/roomkit_fg_tertiary"
                             android:src="@drawable/roomkit_icon_copy" />
                     </LinearLayout>
 
@@ -261,6 +272,7 @@
                         <TextView
                             android:layout_width="88dp"
                             android:layout_height="wrap_content"
+                            android:id="@+id/detail_password_label"
                             android:text="@string/roomkit_schedule_password"
                             android:textColor="@color/roomkit_fg_primary"
                             android:textSize="@dimen/roomkit_fs_lg" />
@@ -279,6 +291,7 @@
                             android:layout_height="24dp"
                             android:layout_marginStart="4dp"
                             android:padding="4dp"
+                            android:tint="@color/roomkit_fg_tertiary"
                             android:src="@drawable/roomkit_icon_copy" />
                     </LinearLayout>
                 </LinearLayout>

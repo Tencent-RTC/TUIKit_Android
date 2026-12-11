@@ -9,10 +9,13 @@ class RoomScheduleActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         val view = RoomScheduleView(this)
         setContentView(view)
-        view.init(intent.getStringExtra(EXTRA_EDIT_ROOM_ID).orEmpty())
+        view.isShowDetailPage = intent.getBooleanExtra(EXTRA_SHOW_DETAIL_PAGE, true)
+        view.init(intent.getStringExtra(EXTRA_ROOM_ID).orEmpty(), intent.getBooleanExtra(EXTRA_IS_EDIT_MODE, false))
     }
 
     companion object {
-        const val EXTRA_EDIT_ROOM_ID = "edit_room_id"
+        const val EXTRA_ROOM_ID = "room_id"
+        const val EXTRA_IS_EDIT_MODE = "is_edit_mode"
+        const val EXTRA_SHOW_DETAIL_PAGE = "show_detail_page"
     }
 }

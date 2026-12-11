@@ -68,7 +68,9 @@
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_weight="1"
+        android:clipChildren="false"
+        android:clipToPadding="false">
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/transcript_recycler"
@@ -118,7 +120,6 @@
             android:layout_marginBottom="20dp"
             android:background="@drawable/roomkit_bg_transcript_jump"
             android:contentDescription="@string/roomkit_transcription_jump_latest"
-            android:elevation="4dp"
             android:padding="6dp"
             android:src="@drawable/roomkit_icon_collapse"
             android:visibility="gone" />

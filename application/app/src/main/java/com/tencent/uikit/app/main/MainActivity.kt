@@ -1,6 +1,7 @@
 package com.tencent.uikit.app.main
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.View
 import androidx.activity.addCallback
@@ -28,6 +29,7 @@ import org.json.JSONObject
 class MainActivity : BaseActivity() {
     private lateinit var tabBar: HomeTabBar
     private var selectedTab = 1
+    private var roomNightMode = androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
     val callEntryState by lazy { CallEntryState(this) }
     var isCallActive = false
         private set
@@ -51,7 +53,9 @@ class MainActivity : BaseActivity() {
     private var redirecting = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        delegate.localNightMode = androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+        selectedTab = savedInstanceState?.getInt("selectedTab", 1) ?: 1
+        roomNightMode = savedInstanceState?.getInt("roomNightMode", roomNightMode) ?: roomNightMode
+        applyTabNightMode()
         super.onCreate(savedInstanceState)
         if (isFinishing) return
         val callKit = TUICallKit.createInstance(this)
@@ -66,7 +70,6 @@ class MainActivity : BaseActivity() {
             android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING or android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
         )
         setContentView(R.layout.app_activity_trtc_main)
-        selectedTab = savedInstanceState?.getInt("selectedTab", 1) ?: 1
         tabBar = findViewById(R.id.home_tab_bar)
         ViewCompat.setOnApplyWindowInsetsListener(tabBar) { view, insets ->
             view.setPadding(0, 0, 0, insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom)
@@ -111,6 +114,10 @@ class MainActivity : BaseActivity() {
         }
     }
 
+    private fun applyTabNightMode() {
+        delegate.localNightMode = resolveTabNightMode(selectedTab, roomNightMode)
+    }
+
     private fun enableCallMultiDeviceAbility(callKit: TUICallKit) {
         val request = JSONObject()
             .put("api", "enableMultiDeviceAbility")
@@ -122,7 +129,9 @@ class MainActivity : BaseActivity() {
         if (supportFragmentManager.isStateSaved || liveJoinPending || tab !in 0..4) return
         currentFocus?.clearFocus()
         WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
+        if (selectedTab == 0 && tab != 0) roomNightMode = delegate.localNightMode
         selectedTab = tab
+        applyTabNightMode()
         tabBar.updateSelection(tab)
         supportFragmentManager.beginTransaction().apply {
             supportFragmentManager.fragments.filterIsInstance<HomeBranchFragment>().forEach {
@@ -136,13 +145,14 @@ class MainActivity : BaseActivity() {
             show(branch)
             setMaxLifecycle(branch, Lifecycle.State.RESUMED)
         }.commitNow()
-        setHomeImmersive(
-            (supportFragmentManager.findFragmentByTag(
-                "branch-$tab"
-            ) as? HomeBranchFragment)?.childFragmentManager?.findFragmentById(
-                R.id.home_branch_content
-            )?.arguments?.getBoolean("fullScreen") == true
-        )
+        setHomeImmersive(isCurrentPageFullScreen())
+    }
+
+    private fun isCurrentPageFullScreen(): Boolean {
+        val branch = supportFragmentManager.findFragmentByTag("branch-$selectedTab") as? HomeBranchFragment
+        return branch?.childFragmentManager?.findFragmentById(
+            R.id.home_branch_content
+        )?.arguments?.getBoolean("fullScreen") == true
     }
 
     private fun navigateToLogin() {
@@ -182,17 +192,39 @@ class MainActivity : BaseActivity() {
         )?.view?.background as? android.graphics.drawable.ColorDrawable)?.color
         val color = if (selectedTab == 1) androidx.core.content.ContextCompat.getColor(this, R.color.home_dark)
         else background ?: androidx.core.content.ContextCompat.getColor(
-            this, if (selectedTab == 0) com.trtc.uikit.roomkit.R.color.roomkit_bg_canvas else R.color.home_light
+            this, if (selectedTab == 0) R.color.app_bg_canvas else R.color.home_light
         )
         tabBar.setBackgroundColor(color)
         window.navigationBarColor = color
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = selectedTab != 1
+        val isNight = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val lightSystemBars = selectedTab != 1 && !isNight
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = lightSystemBars
         tabBar.visibility = if (immersive) View.GONE else View.VISIBLE
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = selectedTab != 1
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = lightSystemBars
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (selectedTab != 0) return
+        roomNightMode = delegate.localNightMode
+        tabBar.updateSelection(selectedTab)
+        setHomeImmersive(isCurrentPageFullScreen())
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        roomNightMode = resolveRoomNightModeForSave(selectedTab, roomNightMode, delegate.localNightMode)
         outState.putInt("selectedTab", selectedTab)
+        outState.putInt("roomNightMode", roomNightMode)
         super.onSaveInstanceState(outState)
     }
+}
+
+internal fun resolveRoomNightModeForSave(selectedTab: Int, savedMode: Int, currentMode: Int): Int =
+    if (selectedTab == 0) currentMode else savedMode
+
+internal fun resolveTabNightMode(selectedTab: Int, roomNightMode: Int): Int = if (selectedTab == 0) {
+    roomNightMode
+} else {
+    androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
 }

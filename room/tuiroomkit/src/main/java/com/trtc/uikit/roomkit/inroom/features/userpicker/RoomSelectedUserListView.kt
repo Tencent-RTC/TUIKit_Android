@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.ContextCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -17,6 +18,7 @@ import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.avatar.RoomAvatar
 import com.trtc.uikit.roomkit.base.popup.RoomPopup
 import com.trtc.uikit.roomkit.base.theme.RoomNavigationBar
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.util.getDisplayName
 import io.trtc.tuikit.atomicxcore.api.room.RoomUser
 
@@ -53,6 +55,7 @@ class RoomSelectedUserListView(
         popup.panelBorderWidth = 0
         popup.panelBackgroundColor = ContextCompat.getColor(context, R.color.roomkit_bg_form_canvas)
         popup.setContentView(this, RoomPopup.ContentHeight.FILL)
+        RoomTheme.bind(this, ::applyTheme)
         updateMembers()
     }
 
@@ -62,6 +65,20 @@ class RoomSelectedUserListView(
 
     fun dismiss() {
         popup.dismiss()
+    }
+
+    private fun applyTheme() {
+        getChildAt(0).setBackgroundColor(ContextCompat.getColor(context, R.color.roomkit_bg_form_canvas))
+        popup.panelBackgroundColor = ContextCompat.getColor(context, R.color.roomkit_bg_form_canvas)
+        searchInput.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_selected_user_list_search)
+        searchInput.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
+        searchInput.setHintTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_tertiary))
+        searchInput.setCompoundDrawablesRelativeWithIntrinsicBounds(
+            AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_search), null, null, null,
+        )
+        memberList.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_button_secondary)
+        emptyText.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_tertiary))
+        adapter.notifyDataSetChanged()
     }
 
     private fun updateMembers() {
@@ -108,10 +125,15 @@ private class RoomSelectedUserListAdapter(private val ownerID: String) :
         private val hostBadge: TextView = itemView.findViewById(R.id.item_host_badge)
 
         fun bind(item: RoomUser, isHost: Boolean) {
+            val context = itemView.context
             avatar.text = item.getDisplayName()
             avatar.url = item.avatarURL
+            avatar.invalidate()
             nameText.text = item.getDisplayName()
+            nameText.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
             hostBadge.visibility = if (isHost) VISIBLE else GONE
+            hostBadge.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_tag_host)
+            hostBadge.setTextColor(ContextCompat.getColor(context, R.color.roomkit_accent))
         }
     }
 }

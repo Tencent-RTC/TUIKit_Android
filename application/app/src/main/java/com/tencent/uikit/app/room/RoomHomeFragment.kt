@@ -1,5 +1,6 @@
 package com.tencent.uikit.app.room
 
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -21,5 +22,10 @@ class RoomHomeFragment : Fragment() {
             onJoin = { host.pushPage(RoomJoinFragment()) }
             onOpenSettings = { RoomSettingsDialog(requireContext()).show() }
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        (view as? RoomHomeView)?.applyTheme()
     }
 }

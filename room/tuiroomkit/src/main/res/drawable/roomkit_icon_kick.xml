@@ -4,24 +4,24 @@
     android:viewportWidth="20"
     android:viewportHeight="20">
     <path
-        android:strokeColor="#FFFF453A"
+        android:strokeColor="@color/roomkit_danger"
         android:strokeWidth="1.5"
         android:strokeLineJoin="round"
         android:pathData="M7.7771,8.2222 C9.4954,8.2222 10.8882,6.8293 10.8882,5.1111 C10.8882,3.3929 9.4954,2 7.7771,2 C6.0589,2 4.666,3.3929 4.666,5.1111 C4.666,6.8293 6.0589,8.2222 7.7771,8.2222 Z" />
     <path
-        android:strokeColor="#FFFF453A"
+        android:strokeColor="@color/roomkit_danger"
         android:strokeWidth="1.5"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:pathData="M18,14.8889 H13.5556" />
     <path
-        android:strokeColor="#FFFF453A"
+        android:strokeColor="@color/roomkit_danger"
         android:strokeWidth="1.5"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:pathData="M16.2222,16.6666 L18,14.8889 L16.2222,13.1111" />
     <path
-        android:strokeColor="#FFFF453A"
+        android:strokeColor="@color/roomkit_danger"
         android:strokeWidth="1.5"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"

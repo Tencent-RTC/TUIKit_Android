@@ -6,7 +6,7 @@
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M15,18 L9,12 L15,6"
-        android:strokeColor="#FF636263"
+        android:strokeColor="@color/roomkit_fg_primary"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:strokeWidth="2.2" />

@@ -9,6 +9,8 @@ import android.view.ViewOutlineProvider
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.trtc.uikit.roomkit.R
@@ -42,6 +44,15 @@ class RoomChatAdapter(
         messages = list
         participants = participantMap
         notifyDataSetChanged()
+    }
+
+    internal fun applyTheme(recyclerView: RecyclerView) {
+        for (index in 0 until recyclerView.childCount) {
+            when (val holder = recyclerView.getChildViewHolder(recyclerView.getChildAt(index))) {
+                is RoomChatMessageCell -> holder.applyTheme()
+                is RoomChatRevokedCell -> holder.applyTheme()
+            }
+        }
     }
 
     override fun getItemViewType(position: Int): Int {
@@ -90,6 +101,7 @@ class RoomChatMessageCell(itemView: View) : RecyclerView.ViewHolder(itemView) {
     private val contentImage: ImageView = itemView.findViewById(R.id.content_image)
     private val statusText: TextView = itemView.findViewById(R.id.status_text)
     private val failureButton: TextView = itemView.findViewById(R.id.failure_button)
+    private var isSentBySelf = false
 
     init {
         contentImage.outlineProvider = object : ViewOutlineProvider() {
@@ -108,6 +120,7 @@ class RoomChatMessageCell(itemView: View) : RecyclerView.ViewHolder(itemView) {
         onLongPress: (MessageInfo, View) -> Unit,
         onImageClick: (ImageMessagePayload) -> Unit,
     ) {
+        isSentBySelf = message.isSentBySelf
         itemView.setOnLongClickListener {
             onLongPress(message, bubble)
             true
@@ -132,14 +145,29 @@ class RoomChatMessageCell(itemView: View) : RecyclerView.ViewHolder(itemView) {
             (message.status == MessageStatus.SEND_FAIL || message.status == MessageStatus.VIOLATION)
         failureButton.visibility = if (failed) View.VISIBLE else View.GONE
         failureButton.setOnClickListener { onRetry(message) }
-        bubble.setBackgroundResource(
-            if (message.isSentBySelf) {
-                R.drawable.roomkit_bg_chat_own_bubble
-            } else {
-                R.drawable.roomkit_bg_chat_other_bubble
-            },
-        )
+        applyTheme()
         configurePayload(message, onImageClick)
+    }
+
+    internal fun applyTheme() {
+        val tertiary = ContextCompat.getColor(itemView.context, R.color.roomkit_fg_tertiary)
+        nameText.setTextColor(tertiary)
+        timeText.setTextColor(tertiary)
+        statusText.setTextColor(tertiary)
+        failureButton.setTextColor(ContextCompat.getColor(itemView.context, R.color.roomkit_fg_on_danger))
+        failureButton.background = AppCompatResources.getDrawable(itemView.context, R.drawable.roomkit_bg_chat_failure)
+        bubble.background = AppCompatResources.getDrawable(
+            itemView.context,
+            if (isSentBySelf) R.drawable.roomkit_bg_chat_own_bubble else R.drawable.roomkit_bg_chat_other_bubble,
+        )
+        messageText.setTextColor(
+            ContextCompat.getColor(
+                itemView.context,
+                if (isSentBySelf) R.color.roomkit_bubble_self_fg else R.color.roomkit_bubble_other_fg,
+            ),
+        )
+        leftAvatar.invalidate()
+        rightAvatar.invalidate()
     }
 
     private fun configureAlignment(isSelf: Boolean, stacked: Boolean) {
@@ -225,6 +253,12 @@ class RoomChatRevokedCell(itemView: View) : RecyclerView.ViewHolder(itemView) {
         val originalText = (message.messagePayload as? TextMessagePayload)?.text.orEmpty()
         reeditButton.visibility = if (message.isSentBySelf && originalText.isNotEmpty()) View.VISIBLE else View.GONE
         reeditButton.setOnClickListener { onReedit(originalText) }
+        applyTheme()
+    }
+
+    internal fun applyTheme() {
+        messageText.setTextColor(ContextCompat.getColor(itemView.context, R.color.roomkit_fg_tertiary))
+        reeditButton.setTextColor(ContextCompat.getColor(itemView.context, R.color.roomkit_accent))
     }
 }
 

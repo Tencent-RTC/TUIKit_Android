@@ -16,12 +16,14 @@
         android:paddingEnd="16dp">
 
         <ImageView
+            android:id="@+id/edit_meeting_icon"
             android:layout_width="20dp"
             android:layout_height="20dp"
             android:contentDescription="@string/roomkit_pre_room_edit_meeting"
             android:src="@drawable/roomkit_icon_edit_meeting" />
 
         <TextView
+            android:id="@+id/edit_meeting_text"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
@@ -42,6 +44,7 @@
         android:paddingEnd="16dp">
 
         <ImageView
+            android:id="@+id/cancel_meeting_icon"
             android:layout_width="20dp"
             android:layout_height="20dp"
             android:contentDescription="@string/roomkit_pre_room_cancel_meeting"

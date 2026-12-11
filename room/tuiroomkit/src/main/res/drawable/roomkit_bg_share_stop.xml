@@ -3,7 +3,7 @@
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
             <corners android:radius="6dp" />
-            <solid android:color="@color/roomkit_danger_pressed" />
+            <solid android:color="@color/roomkit_danger_hover" />
         </shape>
     </item>
     <item>

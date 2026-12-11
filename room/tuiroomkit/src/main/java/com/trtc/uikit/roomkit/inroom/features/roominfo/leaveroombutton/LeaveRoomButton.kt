@@ -9,9 +9,12 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.content.ContextCompat
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.error.ErrorLocalized
 import com.trtc.uikit.roomkit.base.popup.RoomPopover
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.toast.RoomToast
 import com.trtc.uikit.roomkit.base.util.dp
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
@@ -86,6 +89,8 @@ class LeaveRoomButton @JvmOverloads constructor(
         val content = LayoutInflater.from(context).inflate(R.layout.roomkit_leave_popover_content, created.contentView, false)
         content.findViewById<TextView>(R.id.btn_dismiss).setOnClickListener { leaveRoom(endAll = true) }
         content.findViewById<TextView>(R.id.btn_leave).setOnClickListener { leaveRoom(endAll = false) }
+        RoomTheme.bind(content) { applyPopoverTheme(content) }
+        applyPopoverTheme(content)
         created.contentView.addView(content)
         popover = created
         created.show(host)
@@ -98,9 +103,26 @@ class LeaveRoomButton @JvmOverloads constructor(
         updateAppearance(animated)
     }
 
+    private fun applyTheme() {
+        cancelLabel.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
+        updateAppearance(animated = false)
+    }
+
+    private fun applyPopoverTheme(content: View) {
+        content.findViewById<TextView>(R.id.btn_dismiss).apply {
+            background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_menu_end)
+            setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_on_danger))
+        }
+        content.findViewById<TextView>(R.id.btn_leave).apply {
+            background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_menu_leave)
+            setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
+        }
+    }
+
     private fun updateAppearance(animated: Boolean) {
         val isOpen = popover != null
-        trigger.setBackgroundResource(
+        trigger.background = AppCompatResources.getDrawable(
+            context,
             if (isOpen) R.drawable.roomkit_bg_leave_pressed_pill else R.drawable.roomkit_bg_leave_danger_pill,
         )
         val duration = if (animated) 200L else 0L
@@ -132,6 +154,8 @@ class LeaveRoomButton @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
         observeRole()
     }
 

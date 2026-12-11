@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <LinearLayout
-        android:background="@drawable/roomkit_bg_page"
+        android:background="@drawable/app_bg_page"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
@@ -34,8 +34,8 @@
                     android:layout_height="32dp" />
 
                 <TextView
-                    android:textColor="@color/roomkit_fg_primary"
-                    android:textSize="@dimen/roomkit_fs_xl"
+                    android:textColor="@color/app_fg_primary"
+                    android:textSize="@dimen/app_fs_xl"
                     android:id="@+id/home_title"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -63,7 +63,7 @@
                     android:orientation="vertical">
 
                     <LinearLayout
-                        android:background="@drawable/roomkit_bg_home_entry_icon"
+                        android:background="@drawable/app_bg_home_entry_icon"
                         android:id="@+id/quick_meeting_button"
                         android:layout_width="68dp"
                         android:layout_height="68dp"
@@ -74,12 +74,12 @@
                             android:layout_width="22dp"
                             android:layout_height="22dp"
                             android:layout_gravity="center"
-                            android:src="@drawable/roomkit_icon_quick_meeting" />
+                            android:src="@drawable/app_icon_quick_meeting" />
                     </LinearLayout>
 
                     <TextView
-                        android:textColor="@color/roomkit_fg_primary"
-                        android:textSize="@dimen/roomkit_fs_md"
+                        android:textColor="@color/app_fg_primary"
+                        android:textSize="@dimen/app_fs_md"
                         android:id="@+id/quick_meeting_label"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -88,7 +88,7 @@
                         android:includeFontPadding="false"
                         android:maxLines="1"
                         android:ellipsize="end"
-                        android:text="@string/roomkit_pre_room_quick_meeting"
+                        android:text="@string/app_pre_room_quick_meeting"
                         android:fontFamily="sans-serif-medium" />
                 </LinearLayout>
 
@@ -100,14 +100,14 @@
                     android:orientation="vertical">
 
                     <LinearLayout
-                        android:background="@drawable/roomkit_bg_home_entry_icon"
+                        android:background="@drawable/app_bg_home_entry_icon"
                         android:id="@+id/join_button"
                         android:layout_width="68dp"
                         android:layout_height="68dp"
                         android:gravity="center">
 
                         <LinearLayout
-                            android:background="@drawable/roomkit_bg_home_icon_tile"
+                            android:background="@drawable/app_bg_home_icon_tile"
                             android:id="@+id/join_well"
                             android:layout_width="22dp"
                             android:layout_height="22dp"
@@ -119,13 +119,13 @@
                                 android:layout_width="6dp"
                                 android:layout_height="6dp"
                                 android:layout_gravity="center"
-                                android:src="@drawable/roomkit_icon_plus" />
+                                android:src="@drawable/app_icon_plus" />
                         </LinearLayout>
                     </LinearLayout>
 
                     <TextView
-                        android:textColor="@color/roomkit_fg_primary"
-                        android:textSize="@dimen/roomkit_fs_md"
+                        android:textColor="@color/app_fg_primary"
+                        android:textSize="@dimen/app_fs_md"
                         android:id="@+id/join_label"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -134,7 +134,7 @@
                         android:includeFontPadding="false"
                         android:maxLines="1"
                         android:ellipsize="end"
-                        android:text="@string/roomkit_pre_room_join"
+                        android:text="@string/app_pre_room_join"
                         android:fontFamily="sans-serif-medium" />
                 </LinearLayout>
 
@@ -147,7 +147,7 @@
                     android:orientation="vertical">
 
                     <LinearLayout
-                        android:background="@drawable/roomkit_bg_home_entry_icon"
+                        android:background="@drawable/app_bg_home_entry_icon"
                         android:id="@+id/schedule_button"
                         android:layout_width="68dp"
                         android:layout_height="68dp"
@@ -158,12 +158,12 @@
                             android:layout_width="22dp"
                             android:layout_height="22dp"
                             android:layout_gravity="center"
-                            android:src="@drawable/roomkit_icon_calendar" />
+                            android:src="@drawable/app_icon_calendar" />
                     </LinearLayout>
 
                     <TextView
-                        android:textColor="@color/roomkit_fg_primary"
-                        android:textSize="@dimen/roomkit_fs_md"
+                        android:textColor="@color/app_fg_primary"
+                        android:textSize="@dimen/app_fs_md"
                         android:id="@+id/schedule_label"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -172,13 +172,13 @@
                         android:includeFontPadding="false"
                         android:maxLines="1"
                         android:ellipsize="end"
-                        android:text="@string/roomkit_schedule_title"
+                        android:text="@string/app_schedule_title"
                         android:fontFamily="sans-serif-medium" />
                 </LinearLayout>
             </LinearLayout>
 
             <LinearLayout
-                android:background="@drawable/roomkit_bg_home_card"
+                android:background="@drawable/app_bg_home_card"
                 android:id="@+id/schedule_panel"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
@@ -200,20 +200,20 @@
                     android:paddingBottom="8dp">
 
                     <View
-                        android:background="@drawable/roomkit_bg_home_primary_pill"
+                        android:background="@drawable/app_bg_home_primary_pill"
                         android:id="@+id/schedule_bar"
                         android:layout_width="3dp"
                         android:layout_height="12dp" />
 
                     <TextView
-                        android:textColor="@color/roomkit_fg_primary"
-                        android:textSize="@dimen/roomkit_fs_lg"
+                        android:textColor="@color/app_fg_primary"
+                        android:textSize="@dimen/app_fs_lg"
                         android:id="@+id/schedule_title"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
                         android:includeFontPadding="false"
-                        android:text="@string/roomkit_pre_room_agenda"
+                        android:text="@string/app_pre_room_agenda"
                         android:fontFamily="sans-serif-medium" />
                 </LinearLayout>
 

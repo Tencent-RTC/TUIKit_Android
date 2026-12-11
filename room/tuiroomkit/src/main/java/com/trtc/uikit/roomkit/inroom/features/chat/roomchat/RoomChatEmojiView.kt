@@ -7,9 +7,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.trtc.uikit.roomkit.R
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 
 class RoomChatEmojiView @JvmOverloads constructor(
     context: Context,
@@ -19,11 +21,19 @@ class RoomChatEmojiView @JvmOverloads constructor(
 
     var onSelect: ((String) -> Unit)? = null
 
+    private val emojiRecycler: RecyclerView
+
     init {
         LayoutInflater.from(context).inflate(R.layout.roomkit_chat_emoji_view, this, true)
-        val recyclerView = findViewById<RecyclerView>(R.id.emoji_recycler)
-        recyclerView.layoutManager = GridLayoutManager(context, EMOJI_COLUMN_COUNT)
-        recyclerView.adapter = EmojiAdapter { emoji -> onSelect?.invoke(emoji) }
+        emojiRecycler = findViewById(R.id.emoji_recycler)
+        emojiRecycler.layoutManager = GridLayoutManager(context, EMOJI_COLUMN_COUNT)
+        emojiRecycler.adapter = EmojiAdapter { emoji -> onSelect?.invoke(emoji) }
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
+    }
+
+    private fun applyTheme() {
+        emojiRecycler.setBackgroundColor(ContextCompat.getColor(context, R.color.roomkit_bg_surface))
     }
 
     private class EmojiAdapter(

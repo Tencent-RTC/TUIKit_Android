@@ -3,7 +3,8 @@
     <FrameLayout
         android:id="@+id/tile_video"
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        android:layout_height="match_parent"
+        android:background="@color/roomkit_bg_camera" />
 
     <com.trtc.uikit.roomkit.inroom.features.roomview.RoomParticipantOverlayView
         android:id="@+id/participant_overlay"

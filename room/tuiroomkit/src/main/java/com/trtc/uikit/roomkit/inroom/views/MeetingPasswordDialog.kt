@@ -18,9 +18,11 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.AppCompatButton
 import androidx.core.content.ContextCompat
 import com.trtc.uikit.roomkit.R
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.util.dp
 import com.trtc.uikit.roomkit.base.util.dpF
 
@@ -31,10 +33,11 @@ internal class MeetingPasswordDialog(
     private val onCancel: () -> Unit,
 ) : Dialog(context, R.style.RoomKitDialog) {
 
+    private val root: FrameLayout
     private val input: EditText
     private val eyeButton: ImageButton
     private val errorText: TextView
-    private val fieldBg: GradientDrawable
+    private var fieldBg: GradientDrawable
     private var plainText = false
 
     init {
@@ -42,7 +45,7 @@ internal class MeetingPasswordDialog(
         setCanceledOnTouchOutside(false)
         setCancelable(false)
 
-        val root = LayoutInflater.from(context).inflate(R.layout.roomkit_password_dialog, null) as FrameLayout
+        root = LayoutInflater.from(context).inflate(R.layout.roomkit_password_dialog, null) as FrameLayout
         val card: LinearLayout = root.findViewById(R.id.password_card)
         val fieldRow: FrameLayout = root.findViewById(R.id.password_field_row)
         input = root.findViewById(R.id.password_input)
@@ -91,7 +94,7 @@ internal class MeetingPasswordDialog(
 
     override fun show() {
         window?.apply {
-            setBackgroundDrawable(ColorDrawable(ContextCompat.getColor(context, R.color.roomkit_scrim)))
+            setBackgroundDrawable(ColorDrawable(ContextCompat.getColor(context, R.color.roomkit_bg_overlay)))
             setDimAmount(0f)
             navigationBarColor = ContextCompat.getColor(context, R.color.roomkit_dialog_nav_bar)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -103,12 +106,51 @@ internal class MeetingPasswordDialog(
             )
         }
         super.show()
+        RoomTheme.register(this, MeetingPasswordDialog::applyTheme)
+        applyTheme()
         window?.setLayout(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
         input.requestFocus()
         if (wrongPassword) showError(context.getString(R.string.roomkit_room_entry_wrong_password))
+    }
+
+    private fun applyTheme() {
+        window?.apply {
+            setBackgroundDrawable(ColorDrawable(ContextCompat.getColor(context, R.color.roomkit_bg_overlay)))
+            navigationBarColor = ContextCompat.getColor(context, R.color.roomkit_dialog_nav_bar)
+            RoomTheme.applySystemBars(this)
+        }
+        root.findViewById<View>(R.id.password_card).background =
+            AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_password_card)
+        root.findViewById<TextView>(R.id.password_title)
+            .setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
+        input.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
+        input.setHintTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_tertiary))
+        eyeButton.setImageDrawable(
+            AppCompatResources.getDrawable(
+                context,
+                if (plainText) R.drawable.roomkit_icon_eye else R.drawable.roomkit_icon_eye_off,
+            ),
+        )
+        eyeButton.setColorFilter(ContextCompat.getColor(context, R.color.roomkit_fg_tertiary))
+        val fieldRow = root.findViewById<FrameLayout>(R.id.password_field_row)
+        fieldRow.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_password_field)
+        fieldBg = fieldRow.background.mutate() as GradientDrawable
+        root.findViewById<AppCompatButton>(R.id.password_cancel).apply {
+            background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_password_button_secondary)
+            setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
+        }
+        root.findViewById<AppCompatButton>(R.id.password_confirm).background =
+            AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_password_button_primary)
+        refreshStroke()
+        RoomTheme.applyToHierarchy(root)
+    }
+
+    override fun dismiss() {
+        RoomTheme.unregister(this)
+        super.dismiss()
     }
 
     val password: String get() = input.text?.toString()?.trim().orEmpty()
@@ -121,8 +163,11 @@ internal class MeetingPasswordDialog(
 
     private fun toggleEye() {
         plainText = !plainText
-        eyeButton.setImageResource(
-            if (plainText) R.drawable.roomkit_icon_eye else R.drawable.roomkit_icon_eye_off,
+        eyeButton.setImageDrawable(
+            AppCompatResources.getDrawable(
+                context,
+                if (plainText) R.drawable.roomkit_icon_eye else R.drawable.roomkit_icon_eye_off,
+            ),
         )
         input.inputType = if (plainText) {
             InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_NORMAL

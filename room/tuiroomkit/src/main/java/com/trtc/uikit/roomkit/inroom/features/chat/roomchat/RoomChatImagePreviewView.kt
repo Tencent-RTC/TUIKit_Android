@@ -10,10 +10,12 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.widget.FrameLayout
 import android.widget.ImageView
+import androidx.core.content.ContextCompat
 import com.bumptech.glide.Glide
 import com.bumptech.glide.request.target.CustomTarget
 import com.bumptech.glide.request.transition.Transition
 import com.trtc.uikit.roomkit.R
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.util.dp
 import io.trtc.tuikit.atomicxcore.api.message.ImageMessagePayload
 import java.io.File
@@ -79,6 +81,12 @@ class RoomChatImagePreviewView @JvmOverloads constructor(
             panDetector.onTouchEvent(event)
             true
         }
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
+    }
+
+    private fun applyTheme() {
+        setBackgroundColor(ContextCompat.getColor(context, R.color.roomkit_bg_surface))
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

@@ -13,11 +13,14 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.error.ErrorLocalized
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.util.dp
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.message.ImageMessagePayload
@@ -77,6 +80,7 @@ class RoomChatInputView @JvmOverloads constructor(
         emojiView = findViewById(R.id.emoji_view)
         setupBindings()
         updateSendState()
+        RoomTheme.bind(this, ::applyTheme)
     }
 
     fun bind(roomID: String) {
@@ -114,6 +118,7 @@ class RoomChatInputView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        applyTheme()
         if (roomID.isNotBlank()) observeMuteState()
         val insetsRoot = rootView
         insetsRootView = insetsRoot
@@ -144,6 +149,16 @@ class RoomChatInputView @JvmOverloads constructor(
         insetsRootView = null
         updateKeyboardOverlap(0)
         super.onDetachedFromWindow()
+    }
+
+    private fun applyTheme() {
+        messageInput.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_chat_input)
+        messageInput.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
+        messageInput.setHintTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_tertiary))
+        emojiButton.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_emoji))
+        attachmentButton.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_paperclip))
+        sendButton.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_chat_send)
+        sendButton.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_send))
     }
 
     private fun updateMuteState() {

@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.exifinterface.media.ExifInterface
 import com.trtc.uikit.roomkit.R
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.toast.RoomToast
 import com.trtc.uikit.roomkit.inroom.features.chat.roomchat.RoomChatPopup
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
@@ -66,7 +67,8 @@ class RoomChatButton @JvmOverloads constructor(
         iconView = findViewById(R.id.icon)
         unreadDot = findViewById(R.id.unread_dot)
         setOnClickListener { toggleChat() }
-        applyActiveState()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
         updateUnreadDot()
     }
 
@@ -193,12 +195,17 @@ class RoomChatButton @JvmOverloads constructor(
         refreshUnreadCount()
     }
 
+    private fun applyTheme() {
+        iconView.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_chat))
+        applyActiveState()
+    }
+
     private fun applyActiveState() {
         background = AppCompatResources.getDrawable(
             context,
             if (isChatPresented) R.drawable.roomkit_bg_toolbar_button_active else R.drawable.roomkit_bg_toolbar_button,
         )
-        val iconColor = if (isChatPresented) R.color.roomkit_accent else R.color.roomkit_fg_icon
+        val iconColor = if (isChatPresented) R.color.roomkit_accent else R.color.roomkit_fg_primary
         ImageViewCompat.setImageTintList(iconView, ColorStateList.valueOf(ContextCompat.getColor(context, iconColor)))
     }
 

@@ -2,6 +2,7 @@ package com.trtc.uikit.roomkit.preroom.schedule
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.LayoutInflater
@@ -12,11 +13,13 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.error.ErrorLocalized
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.inroom.views.MeetingActivity
 import io.trtc.tuikit.atomicxcore.api.ListResultCompletionHandler
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
@@ -62,6 +65,8 @@ class RoomScheduleListView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
         subscribe()
         refresh()
     }
@@ -86,6 +91,22 @@ class RoomScheduleListView @JvmOverloads constructor(
         subscribeJob = null
         isLoading = false
         super.onDetachedFromWindow()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyTheme()
+    }
+
+    private fun applyTheme() {
+        findViewById<TextView>(R.id.loading_text).setTextColor(
+            ContextCompat.getColor(context, R.color.roomkit_fg_secondary),
+        )
+        findViewById<android.widget.ProgressBar>(R.id.loading_progress).indeterminateTintList =
+            ContextCompat.getColorStateList(context, R.color.roomkit_accent)
+        emptyText.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_secondary))
+        emptyArt.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_illustration_agenda_empty))
+        adapter.notifyDataSetChanged()
     }
 
     private fun subscribe() {
@@ -251,7 +272,9 @@ private class RoomScheduleListAdapter(
 
         fun bind(row: Row.DateHeader) {
             divider.visibility = if (row.showDivider) VISIBLE else GONE
+            divider.background = AppCompatResources.getDrawable(itemView.context, R.drawable.roomkit_bg_divider_line)
             dateText.text = RoomScheduleUtil.formatDateGroup(itemView.context, row.timestampMillis)
+            dateText.setTextColor(ContextCompat.getColor(itemView.context, R.color.roomkit_fg_tertiary))
         }
     }
 
@@ -261,6 +284,7 @@ private class RoomScheduleListAdapter(
         private val roomName: TextView = itemView.findViewById(R.id.item_room_name)
         private val hostBadge: TextView = itemView.findViewById(R.id.item_host_badge)
         private val hostSeparator: View = itemView.findViewById(R.id.item_host_separator)
+        private val roomSeparator: View = itemView.findViewById(R.id.item_room_separator)
         private val timeRange: TextView = itemView.findViewById(R.id.item_time_range)
         private val roomIDText: TextView = itemView.findViewById(R.id.item_room_id)
         private val enterButton: TextView = itemView.findViewById(R.id.item_enter_button)
@@ -284,23 +308,32 @@ private class RoomScheduleListAdapter(
         }
 
         private fun updateRunningStyle(isRunning: Boolean) {
+            val context = itemView.context
             val color = ContextCompat.getColor(
-                itemView.context,
+                context,
                 if (isRunning) R.color.roomkit_accent else R.color.roomkit_fg_tertiary,
             )
             startTime.setTextColor(ContextCompat.getColor(
-                itemView.context,
+                context,
                 if (isRunning) R.color.roomkit_accent else R.color.roomkit_fg_primary,
             ))
             status.setTextColor(color)
+            roomName.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
+            hostBadge.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_tag_host)
+            hostBadge.setTextColor(ContextCompat.getColor(context, R.color.roomkit_accent))
+            hostSeparator.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_schedule_meta_dot)
+            roomSeparator.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_schedule_meta_dot)
+            timeRange.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_tertiary))
+            roomIDText.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_tertiary))
             val weightTypeface = if (isRunning) Typeface.DEFAULT_BOLD else Typeface.create("sans-serif-medium", Typeface.NORMAL)
             status.typeface = weightTypeface
             enterButton.typeface = weightTypeface
             enterButton.setTextColor(ContextCompat.getColor(
-                itemView.context,
+                context,
                 if (isRunning) R.color.roomkit_accent else R.color.roomkit_fg_secondary,
             ))
-            enterButton.setBackgroundResource(
+            enterButton.background = AppCompatResources.getDrawable(
+                context,
                 if (isRunning) R.drawable.roomkit_bg_schedule_enter_live else R.drawable.roomkit_bg_schedule_enter,
             )
         }

@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.trtc.uikit.roomkit.R
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.util.dp
 import com.trtc.uikit.roomkit.base.util.dpF
 import kotlin.math.max
@@ -45,6 +46,7 @@ class RoomPopover(private val anchor: View) {
         contentView = root.findViewById(R.id.popover_content)
         bubble = root.findViewById(R.id.popover_bubble)
         root.findViewById<View>(R.id.popover_mask).setOnClickListener { onClose?.invoke() }
+        RoomTheme.bind(bubble, bubble::invalidate)
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (!isClosing) host?.let { layoutBubble(it) }
         }
@@ -55,6 +57,7 @@ class RoomPopover(private val anchor: View) {
         host = inHost
         setEnabledRecursively(root, true)
         inHost.addView(root)
+        RoomTheme.applyToHierarchy(root)
         bubble.placement = placement
         bubble.showsArrow = showsArrow
         bubble.showsShadow = showsShadow

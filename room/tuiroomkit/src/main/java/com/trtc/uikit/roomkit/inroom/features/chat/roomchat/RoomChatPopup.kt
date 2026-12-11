@@ -8,12 +8,18 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.dialog.RoomDialog
 import com.trtc.uikit.roomkit.base.error.ErrorLocalized
 import com.trtc.uikit.roomkit.base.popup.RoomPopup
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.toast.RoomToast
 import com.trtc.uikit.roomkit.base.util.dp
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
@@ -40,9 +46,14 @@ class RoomChatPopup @JvmOverloads constructor(
     var onDismiss: (() -> Unit)? = null
 
     private var popup: RoomPopup? = null
+    private val chatContent: View
+    private val titleText: TextView
     private val recyclerView: RecyclerView
     private val emptyView: View
-    private val jumpLatestButton: View
+    private val emptyIcon: ImageView
+    private val emptyText: TextView
+    private val divider: View
+    private val jumpLatestButton: ImageButton
     private val chatInputView: RoomChatInputView
     private val layoutManager: LinearLayoutManager
     private val adapter = RoomChatAdapter(
@@ -69,14 +80,20 @@ class RoomChatPopup @JvmOverloads constructor(
 
     init {
         LayoutInflater.from(context).inflate(R.layout.roomkit_chat_view, this, true)
+        chatContent = getChildAt(0)
+        titleText = findViewById(R.id.chat_title)
         recyclerView = findViewById(R.id.message_recycler)
         emptyView = findViewById(R.id.empty_view)
+        emptyIcon = (emptyView as ViewGroup).getChildAt(0) as ImageView
+        emptyText = (emptyView as ViewGroup).getChildAt(1) as TextView
+        divider = (chatContent as ViewGroup).getChildAt(2)
         jumpLatestButton = findViewById(R.id.jump_latest_button)
         chatInputView = findViewById(R.id.chat_input)
         layoutManager = LinearLayoutManager(context)
         recyclerView.layoutManager = layoutManager
         recyclerView.adapter = adapter
         setupBindings()
+        RoomTheme.bind(this, ::applyTheme)
     }
 
     fun bind(roomID: String) {
@@ -124,6 +141,7 @@ class RoomChatPopup @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        applyTheme()
         if (roomID.isNotBlank()) {
             observeStores()
             loadInitialMessages()
@@ -137,6 +155,17 @@ class RoomChatPopup @JvmOverloads constructor(
         actionPopup?.close(false)
         actionPopup = null
         super.onDetachedFromWindow()
+    }
+
+    private fun applyTheme() {
+        chatContent.setBackgroundColor(ContextCompat.getColor(context, R.color.roomkit_bg_surface))
+        titleText.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
+        emptyIcon.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_image_chat_empty))
+        emptyText.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_secondary))
+        divider.setBackgroundColor(ContextCompat.getColor(context, R.color.roomkit_border))
+        jumpLatestButton.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_chat_jump)
+        jumpLatestButton.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_collapse))
+        adapter.applyTheme(recyclerView)
     }
 
     private fun setupBindings() {

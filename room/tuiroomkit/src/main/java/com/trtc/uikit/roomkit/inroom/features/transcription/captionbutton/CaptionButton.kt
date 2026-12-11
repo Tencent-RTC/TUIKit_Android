@@ -7,6 +7,7 @@ import android.util.AttributeSet
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -14,6 +15,7 @@ import androidx.core.content.ContextCompat
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.error.ErrorLocalized
 import com.trtc.uikit.roomkit.base.popup.RoomPopup
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.util.dp
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.ai.AITranscriberStore
@@ -59,10 +61,13 @@ class CaptionButton @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
         subscribe()
     }
 
     override fun onDetachedFromWindow() {
+        actionPopup.dismiss()
         subscribeJob?.cancel()
         subscribeJob = null
         super.onDetachedFromWindow()
@@ -109,9 +114,15 @@ class CaptionButton @JvmOverloads constructor(
         })
     }
 
+    private fun applyTheme() {
+        (icon.parent as View).background = ContextCompat.getDrawable(context, R.drawable.roomkit_bg_more_cell_icon)
+        icon.setImageDrawable(ContextCompat.getDrawable(context, R.drawable.roomkit_icon_caption))
+        updateButton()
+    }
+
     private fun updateButton() {
         val color = ContextCompat.getColor(
-            context, if (isRunning) R.color.roomkit_accent else R.color.roomkit_fg_secondary,
+            context, if (isRunning) R.color.roomkit_accent else R.color.roomkit_fg_primary,
         )
         icon.imageTintList = ColorStateList.valueOf(color)
         label.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_secondary))
@@ -135,9 +146,28 @@ class CaptionButton @JvmOverloads constructor(
                         stopTranscription()
                     }
                     content.findViewById<View>(R.id.caption_cancel).setOnClickListener { actionPopup.dismiss() }
+                    RoomTheme.bind(content) { applyActionTheme(content) }
+                    applyActionTheme(content)
                 }
         }
         actionPopup.show()
+    }
+
+    private fun applyActionTheme(content: View) {
+        val root = content as ViewGroup
+        val group = root.getChildAt(0) as ViewGroup
+        group.background = ContextCompat.getDrawable(context, R.drawable.roomkit_bg_speaker_popup_group)
+        val primary = ContextCompat.getColor(context, R.color.roomkit_fg_primary)
+        val viewFull = group.getChildAt(0) as TextView
+        viewFull.background = ContextCompat.getDrawable(context, R.drawable.roomkit_bg_speaker_popup_row)
+        viewFull.setTextColor(primary)
+        group.getChildAt(1).setBackgroundColor(ContextCompat.getColor(context, R.color.roomkit_border))
+        val closeLive = group.getChildAt(2) as TextView
+        closeLive.background = ContextCompat.getDrawable(context, R.drawable.roomkit_bg_speaker_popup_row)
+        closeLive.setTextColor(ContextCompat.getColor(context, R.color.roomkit_danger))
+        val cancel = root.getChildAt(1) as TextView
+        cancel.background = ContextCompat.getDrawable(context, R.drawable.roomkit_bg_speaker_popup_cancel)
+        cancel.setTextColor(primary)
     }
 
 }
