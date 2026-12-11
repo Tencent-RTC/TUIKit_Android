@@ -17,6 +17,9 @@ import com.tencent.uikit.app.call.entry.CallEntryState
 import com.tencent.uikit.app.home.HomeBranchFragment
 import com.tencent.uikit.app.home.HomeTabBar
 import com.tencent.uikit.app.login.LoginActivity
+import com.tencent.uikit.app.room.RoomHomeView
+import com.tencent.uikit.app.room.RoomJoinView
+import com.tencent.uikit.app.room.RoomQuickStartView
 import io.trtc.tuikit.atomicxcore.api.call.CallParticipantStatus
 import io.trtc.tuikit.atomicxcore.api.call.CallStore
 import io.trtc.tuikit.atomicxcore.api.login.LoginStatus
@@ -204,12 +207,27 @@ class MainActivity : BaseActivity() {
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = lightSystemBars
     }
 
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        if (selectedTab != 0) return
+    internal fun refreshRoomTheme() {
+        if (selectedTab != 0 || !::tabBar.isInitialized) return
         roomNightMode = delegate.localNightMode
+        val branch = supportFragmentManager.findFragmentByTag("branch-$selectedTab") as? HomeBranchFragment
+        when (val page = branch?.childFragmentManager?.findFragmentById(R.id.home_branch_content)?.view) {
+            is RoomHomeView -> page.applyTheme()
+            is RoomQuickStartView -> page.applyTheme()
+            is RoomJoinView -> page.applyTheme()
+        }
         tabBar.updateSelection(selectedTab)
         setHomeImmersive(isCurrentPageFullScreen())
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) refreshRoomTheme()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        refreshRoomTheme()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
