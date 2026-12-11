@@ -1,6 +1,7 @@
 package com.trtc.uikit.livekit.voicelounge.settings.theme
 
 import android.content.Context
+import com.trtc.uikit.livekit.voicelounge.voiceLoungeActivity
 import android.graphics.drawable.Drawable
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -57,7 +58,7 @@ internal class VoiceLoungeBackgroundView(context: Context) : FrameLayout(context
     }
 
     private fun isValidContext(): Boolean {
-        val activity = context as? android.app.Activity ?: return true
+        val activity = context.voiceLoungeActivity() ?: return true
         return !activity.isFinishing && !activity.isDestroyed
     }
 }

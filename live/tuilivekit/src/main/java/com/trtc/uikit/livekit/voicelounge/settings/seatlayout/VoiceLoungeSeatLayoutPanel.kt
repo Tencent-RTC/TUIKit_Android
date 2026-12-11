@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.common.theme.BottomSheetView
@@ -222,7 +223,7 @@ private class CheckboxRow(context: Context) : LinearLayout(context) {
             applyColors()
         }
 
-    private val box = CheckBoxView(context)
+    private val box = ImageView(context)
     private val titleLabel = voiceLoungeText(context, LiveTheme.TextRole.CAPTION, LiveTheme.TextTone.TERTIARY)
     private var skinMid = VoiceLoungeSkin.defaultSkin.mid
 
@@ -248,36 +249,7 @@ private class CheckboxRow(context: Context) : LinearLayout(context) {
     }
 
     private fun applyColors() {
-        box.boxColor = if (isOn) skinMid else VoiceLoungeColor.overlaySoft
-        box.showsCheck = isOn
-        box.invalidate()
-    }
-}
-
-private class CheckBoxView(context: Context) : View(context) {
-    var boxColor = VoiceLoungeColor.overlaySoft
-    var showsCheck = true
-
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val check = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        color = Color.WHITE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-    }
-    private val path = Path()
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val d = resources.displayMetrics.density
-        fill.color = boxColor
-        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), 8 * d, 8 * d, fill)
-        if (!showsCheck) return
-        check.strokeWidth = 1.5f * d
-        path.reset()
-        path.moveTo(4 * d, 8 * d)
-        path.lineTo(7 * d, 11 * d)
-        path.lineTo(12 * d, 5 * d)
-        canvas.drawPath(path, check)
+        box.background = roundedDrawable(if (isOn) skinMid else VoiceLoungeColor.overlaySoft, context.dp(8).toFloat())
+        box.setImageResource(if (isOn) R.drawable.livekit_voicelounge_check else 0)
     }
 }

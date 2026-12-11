@@ -84,6 +84,11 @@ internal data class BarrageEmoji(
             BarrageEmoji("[TUIEmoji_Knife]", R.drawable.live_barrage_emoji_60),
             BarrageEmoji("[TUIEmoji_Like]", R.drawable.live_barrage_emoji_61),
         )
+
+        val notices: List<BarrageEmoji> = listOf(
+            BarrageEmoji("[TUIEmoji_Announce]", R.drawable.live_barrage_emoji_62),
+            BarrageEmoji("[TUIEmoji_Topic]", R.drawable.live_barrage_emoji_63),
+        )
     }
 }
 
@@ -93,7 +98,7 @@ internal object BarrageEmojiConverter {
         data class Emoji(val emoji: BarrageEmoji) : Segment
     }
 
-    private val emojiByToken = BarrageEmoji.all.associateBy(BarrageEmoji::token)
+    private val emojiByToken = (BarrageEmoji.all + BarrageEmoji.notices).associateBy(BarrageEmoji::token)
 
     fun isKnownToken(token: String): Boolean = emojiByToken.containsKey(token)
 

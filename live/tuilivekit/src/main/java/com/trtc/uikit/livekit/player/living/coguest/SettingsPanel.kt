@@ -14,6 +14,7 @@ import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.common.theme.BottomSheetView
 import com.trtc.uikit.livekit.common.setDebounceClickListener
 import com.trtc.uikit.livekit.common.theme.LiveDevicePermission
+import com.trtc.uikit.livekit.common.theme.popover.AtomicPopover
 import com.trtc.uikit.livekit.common.beauty.BeautyPanel
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStore
 import io.trtc.tuikit.atomicxcore.api.device.MirrorType
@@ -56,6 +57,8 @@ class SettingsPanel(
     private var cameraStarted = false
     private var requestingCameraPermission = false
     private var previewGeneration = 0
+    private var isHandingOffToBeauty = false
+    private var frontMirrorBeforeFlip: MirrorType? = null
 
     private val panelScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var subscribeJob: Job? = null
@@ -70,6 +73,11 @@ class SettingsPanel(
             dismiss()
         }
         root.findViewById<View>(R.id.action_beauty).setDebounceClickListener {
+            if (mode == Mode.CONNECTED) {
+                isHandingOffToBeauty = true
+                dismiss()
+                AtomicPopover.dismissAll()
+            }
             beautyPanel.show()
         }
         mirrorAction.setDebounceClickListener {
@@ -86,8 +94,14 @@ class SettingsPanel(
         root.findViewById<View>(R.id.action_flip).setDebounceClickListener {
             val deviceState = DeviceStore.shared().deviceState
             val nextFront = !deviceState.isFrontCamera.value
-            if (!nextFront && deviceState.localMirrorType.value != MirrorType.DISABLE) {
-                DeviceStore.shared().switchMirror(MirrorType.DISABLE)
+            if (!nextFront) {
+                frontMirrorBeforeFlip = deviceState.localMirrorType.value
+                if (deviceState.localMirrorType.value != MirrorType.DISABLE) {
+                    DeviceStore.shared().switchMirror(MirrorType.DISABLE)
+                }
+            } else {
+                frontMirrorBeforeFlip?.let { DeviceStore.shared().switchMirror(it) }
+                frontMirrorBeforeFlip = null
             }
             DeviceStore.shared().switchCamera(nextFront)
         }
@@ -111,6 +125,7 @@ class SettingsPanel(
     }
 
     override fun show() {
+        isHandingOffToBeauty = false
         super.show()
         if (mode == Mode.PREVIEW) {
             startCameraTest()
@@ -119,7 +134,7 @@ class SettingsPanel(
     }
 
     override fun dismiss() {
-        beautyPanel.dismiss()
+        if (!isHandingOffToBeauty) beautyPanel.dismiss()
         subscribeJob?.cancel()
         subscribeJob = null
         stopCameraTest()
@@ -160,6 +175,7 @@ class SettingsPanel(
             if (!microphoneGranted || cameraStarted || !isShowing) return@launch
             cameraStarted = true
             if (mode == Mode.PREVIEW) {
+                frontMirrorBeforeFlip = null
                 DeviceStore.shared().switchCamera(true)
                 DeviceStore.shared().switchMirror(MirrorType.ENABLE)
             }

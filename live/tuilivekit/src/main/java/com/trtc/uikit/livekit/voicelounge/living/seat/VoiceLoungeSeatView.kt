@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Build
@@ -26,6 +25,7 @@ import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.common.theme.LiveTheme
 import com.trtc.uikit.livekit.voicelounge.CenteredImageSpan
 import com.trtc.uikit.livekit.voicelounge.MATCH
+import com.trtc.uikit.livekit.voicelounge.VoiceLoungeFont
 import com.trtc.uikit.livekit.voicelounge.WRAP
 import com.trtc.uikit.livekit.voicelounge.clearImage
 import com.trtc.uikit.livekit.voicelounge.clipOval
@@ -33,7 +33,6 @@ import com.trtc.uikit.livekit.voicelounge.dp
 import com.trtc.uikit.livekit.voicelounge.frameParams
 import com.trtc.uikit.livekit.voicelounge.loadUrl
 import com.trtc.uikit.livekit.voicelounge.ovalDrawable
-import com.trtc.uikit.livekit.voicelounge.placeholderColor
 import com.trtc.uikit.livekit.voicelounge.rgb
 import com.trtc.uikit.livekit.voicelounge.roundedDrawable
 import com.trtc.uikit.livekit.voicelounge.settings.theme.VoiceLoungeColor
@@ -47,7 +46,6 @@ internal class VoiceLoungeSeatView(
     private val emptyTitle: String,
     private val showsName: Boolean = true,
     private val nameGap: Float = DEFAULT_NAME_GAP,
-    private val isCompact: Boolean = false,
     private val showsWave: Boolean = true,
 ) : FrameLayout(context) {
     var onTap: ((Int) -> Unit)? = null
@@ -58,17 +56,15 @@ internal class VoiceLoungeSeatView(
     private val waveView = WaveRingsView(context, avatarSize)
     private val avatarContainer = FrameLayout(context)
     private val avatarImageView = ImageView(context)
-    private val initialLabel = voiceLoungeText(context, LiveTheme.TextRole.BODY, gravity = Gravity.CENTER)
     private val emptyRing = EmptyRingView(context)
     private val nameLabel = voiceLoungeText(
         context, LiveTheme.TextRole.CONTROL, LiveTheme.TextTone.SECONDARY, Gravity.CENTER,
+        sizeOffset = VoiceLoungeFont.LIVING_OFFSET + 2f,
     )
-    private val pillLabel = TextView(context)
     private val adminBadge = TextView(context)
 
     private var index = 0
     private var appliedAvatarURL: String? = null
-    private var failedAvatarURL: String? = null
     private var ringState = RingState.IDLE
 
     init {
@@ -86,7 +82,6 @@ internal class VoiceLoungeSeatView(
             frameParams(avatarPx, avatarPx, Gravity.TOP or Gravity.CENTER_HORIZONTAL, top = inset),
         )
         avatarContainer.addView(avatarImageView, frameParams(MATCH, MATCH))
-        avatarContainer.addView(initialLabel, frameParams(MATCH, MATCH))
         val nameTop = ringPx + dp(nameGap)
         if (showsName) {
             addView(nameLabel, frameParams(MATCH, dp(NAME_HEIGHT), Gravity.TOP, top = nameTop))
@@ -99,12 +94,6 @@ internal class VoiceLoungeSeatView(
                 top = inset + avatarPx - dp(1) - badgeHeight / 2,
             ),
         )
-        val pillHeight = dp(if (isCompact) 16 else 18)
-        val pillCenter = if (showsName) nameTop + dp(NAME_HEIGHT) / 2 else ringPx
-        addView(
-            pillLabel,
-            frameParams(WRAP, pillHeight, Gravity.TOP or Gravity.CENTER_HORIZONTAL, top = pillCenter - pillHeight / 2),
-        )
         setupStyles()
         setOnClickListener { onTap?.invoke(index) }
     }
@@ -115,14 +104,13 @@ internal class VoiceLoungeSeatView(
         avatarContainer.background = ovalDrawable(VoiceLoungeSeatStyle.seatBackground)
         avatarContainer.clipOval()
         avatarImageView.scaleType = ImageView.ScaleType.CENTER_CROP
-        initialLabel.visibility = View.GONE
         nameLabel.maxLines = 1
         nameLabel.isSingleLine = true
         nameLabel.ellipsize = TextUtils.TruncateAt.MIDDLE
         nameLabel.visibility = if (showsName) View.VISIBLE else View.GONE
 
         adminBadge.text = context.getString(R.string.livekit_voicelounge_seat_admin_badge)
-        adminBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (showsName) 7f else 5f)
+        adminBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (showsName) 10f else 8f)
         adminBadge.typeface = Typeface.DEFAULT_BOLD
         adminBadge.setTextColor(Color.WHITE)
         adminBadge.gravity = Gravity.CENTER
@@ -131,15 +119,6 @@ internal class VoiceLoungeSeatView(
         adminBadge.minWidth = dp(if (showsName) 30 else 24)
         adminBadge.visibility = View.GONE
         applyBadgeColor(VoiceLoungeSeatStyle.adminBadge)
-
-        pillLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 7f else 10f)
-        pillLabel.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        pillLabel.gravity = Gravity.CENTER
-        pillLabel.includeFontPadding = false
-        val pillPaddingPx = dp(if (isCompact) 5 else 8)
-        pillLabel.setPadding(pillPaddingPx, 0, pillPaddingPx, 0)
-        pillLabel.maxLines = 1
-        pillLabel.visibility = View.GONE
     }
 
     private fun applyBadgeColor(color: Int) {
@@ -150,40 +129,18 @@ internal class VoiceLoungeSeatView(
 
     fun configure(seat: VoiceLoungeSeat) {
         index = seat.index
-        val faded = seat.state == VoiceLoungeSeat.State.FADED
-        val occupied = seat.state == VoiceLoungeSeat.State.OCCUPIED || faded
+        val occupied = seat.state == VoiceLoungeSeat.State.OCCUPIED
         val locked = seat.state == VoiceLoungeSeat.State.LOCKED
 
         avatarContainer.visibility = if (occupied) View.VISIBLE else View.GONE
-        avatarContainer.alpha = if (faded) 0.5f else 1f
         emptyRing.visibility = if (occupied) View.GONE else View.VISIBLE
         avatarImageView.visibility = if (occupied) View.VISIBLE else View.GONE
-        val showsInitial = occupied && (seat.avatarURL.isEmpty() || failedAvatarURL == seat.avatarURL)
-        initialLabel.visibility = if (showsInitial) View.VISIBLE else View.GONE
-        adminBadge.visibility =
-            if (seat.state == VoiceLoungeSeat.State.OCCUPIED && seat.isAdmin) View.VISIBLE else View.GONE
+        adminBadge.visibility = if (occupied && seat.isAdmin) View.VISIBLE else View.GONE
         seat.accentColor?.let { applyBadgeColor(it) }
         emptyRing.isLocked = locked
 
-        val pill = if (faded) seat.pillText else ""
-        pillLabel.visibility = if (pill.isEmpty()) View.GONE else View.VISIBLE
-        if (pill.isNotEmpty()) {
-            pillLabel.text = pill
-            pillLabel.setTextColor(if (seat.isPillHighlighted) Color.WHITE else whiteAlpha(0.8f))
-            val accent = seat.accentColor
-            val background = if (accent != null) {
-                accent.withAlpha(if (seat.isPillHighlighted) 0.9f else 0.45f)
-            } else if (seat.isPillHighlighted) {
-                VoiceLoungeSeatStyle.pillHighlighted
-            } else {
-                VoiceLoungeSeatStyle.pillNormal
-            }
-            pillLabel.background = roundedDrawable(background, dp(9).toFloat())
-        }
-
         if (occupied) {
-            val showsMuteIcon = seat.state == VoiceLoungeSeat.State.OCCUPIED && seat.isMuted
-            if (pill.isEmpty()) setName(seat.name, showsMuteIcon) else nameLabel.text = ""
+            setName(seat.name, seat.isMuted)
             bindAvatar(seat)
         } else {
             nameLabel.text = if (locked) "" else emptyTitle
@@ -191,34 +148,15 @@ internal class VoiceLoungeSeatView(
             appliedAvatarURL = null
         }
 
-        val onSeat = seat.state == VoiceLoungeSeat.State.OCCUPIED
-        updateRing(if (showsWave && onSeat && !seat.isMuted && seat.isSpeaking) RingState.SPEAKING else RingState.IDLE)
+        val speaking = showsWave && occupied && !seat.isMuted && seat.isSpeaking
+        updateRing(if (speaking) RingState.SPEAKING else RingState.IDLE)
     }
 
     private fun bindAvatar(seat: VoiceLoungeSeat) {
-        val name = seat.name
-        if (seat.avatarURL.isEmpty()) {
-            avatarContainer.background = ovalDrawable(placeholderColor(name, VoiceLoungeColor.avatarPlaceholders))
-            initialLabel.text = name.take(1).uppercase()
-            avatarImageView.clearImage()
-            appliedAvatarURL = null
-            return
-        }
-        if (appliedAvatarURL == seat.avatarURL) return
-        val url = seat.avatarURL
+        val url = seat.avatarURL.trim()
+        if (appliedAvatarURL == url) return
         appliedAvatarURL = url
-        failedAvatarURL = null
-        avatarContainer.background = ovalDrawable(VoiceLoungeSeatStyle.seatBackground)
-        avatarImageView.setImageDrawable(null)
-        avatarImageView.loadUrl(url) {
-            post {
-                if (appliedAvatarURL != url) return@post
-                failedAvatarURL = url
-                avatarContainer.background = ovalDrawable(placeholderColor(name, VoiceLoungeColor.avatarPlaceholders))
-                initialLabel.text = name.take(1).uppercase()
-                initialLabel.visibility = View.VISIBLE
-            }
-        }
+        avatarImageView.loadUrl(url, R.drawable.livekit_livelist_default_avatar)
     }
 
     private fun setName(name: String, muted: Boolean) {
@@ -374,17 +312,14 @@ internal class VoiceLoungeSeatView(
             val dash = context.dp(3).toFloat()
             pathEffect = DashPathEffect(floatArrayOf(dash, dash), 0f)
         }
-        private val lockPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            color = VoiceLoungeSeatStyle.emptyStroke
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        }
         private val micIcon = ContextCompat.getDrawable(context, R.drawable.livekit_coguest_seat_mic)?.mutate()?.apply {
             setTint(VoiceLoungeSeatStyle.emptyStroke)
         }
+        private val lockIcon =
+            ContextCompat.getDrawable(context, R.drawable.livekit_voicelounge_empty_seat_lock)?.mutate()?.apply {
+                setTint(VoiceLoungeSeatStyle.emptyStroke)
+            }
         private val oval = RectF()
-        private val lockPath = Path()
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
@@ -396,7 +331,8 @@ internal class VoiceLoungeSeatView(
             canvas.drawOval(oval, fillPaint)
             canvas.drawOval(oval, dashPaint)
             if (isLocked) {
-                drawLock(canvas, w / 24f)
+                lockIcon?.setBounds(0, 0, width, height)
+                lockIcon?.draw(canvas)
             } else {
                 val side = (w * 0.5f).toInt()
                 val left = ((w - side) / 2).toInt()
@@ -404,17 +340,6 @@ internal class VoiceLoungeSeatView(
                 micIcon?.setBounds(left, top, left + side, top + side)
                 micIcon?.draw(canvas)
             }
-        }
-
-        private fun drawLock(canvas: Canvas, s: Float) {
-            lockPath.reset()
-            lockPath.addRoundRect(RectF(8f * s, 11f * s, 16f * s, 18f * s), 1.5f * s, 1.5f * s, Path.Direction.CW)
-            lockPath.moveTo(9.8f * s, 11f * s)
-            lockPath.lineTo(9.8f * s, 9f * s)
-            lockPath.arcTo(RectF(9.8f * s, 6.8f * s, 14.2f * s, 11.2f * s), 180f, 180f, false)
-            lockPath.lineTo(14.2f * s, 11f * s)
-            lockPaint.strokeWidth = context.dp(1.6f).toFloat()
-            canvas.drawPath(lockPath, lockPaint)
         }
     }
 
@@ -442,6 +367,4 @@ internal object VoiceLoungeSeatStyle {
     const val FOCUS_AVATAR = 64f
     const val GUEST_AVATAR = 52f
     val adminBadge = rgb(0.27f, 0.55f, 1.0f, 0.95f)
-    val pillNormal = rgb(0.42f, 0.40f, 0.75f, 0.45f)
-    val pillHighlighted = rgb(0.45f, 0.42f, 0.88f, 0.9f)
 }

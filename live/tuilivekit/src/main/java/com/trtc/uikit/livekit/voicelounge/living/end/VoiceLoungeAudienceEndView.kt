@@ -2,38 +2,35 @@ package com.trtc.uikit.livekit.voicelounge.living.end
 
 import android.content.Context
 import android.view.GestureDetector
-import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.appcompat.widget.AppCompatImageButton
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.trtc.uikit.livekit.R
-import com.trtc.uikit.livekit.player.summary.SummaryView
-import com.trtc.uikit.livekit.voicelounge.MATCH
-import com.trtc.uikit.livekit.voicelounge.dp
-import com.trtc.uikit.livekit.voicelounge.frameParams
+import com.trtc.uikit.livekit.common.theme.imageloader.ImageLoader
 import com.trtc.uikit.livekit.voicelounge.rgb
-import io.trtc.tuikit.atomicxcore.api.live.VoiceLoungeInfo
+import io.trtc.tuikit.atomicxcore.api.live.LoungeInfo
 
 internal class VoiceLoungeAudienceEndView(context: Context) : FrameLayout(context) {
     var onBack: (() -> Unit)? = null
     var onSwipeUp: (() -> Unit)? = null
 
-    private val summaryView = SummaryView(context)
-    private val backButton = ImageButton(context)
-    private var statusTop = 0
+    private val titleView: TextView
+    private val avatarView: ImageView
+    private val nameView: TextView
 
     private val swipeDetector = GestureDetector(
         context,
         object : GestureDetector.SimpleOnGestureListener() {
             override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
-                if (velocityY < -SWIPE_VELOCITY_THRESHOLD) {
-                    onSwipeUp?.invoke()
-                    return true
-                }
-                return false
+                if (velocityY >= -SWIPE_VELOCITY_THRESHOLD) return false
+                onSwipeUp?.invoke()
+                return true
             }
         },
     )
@@ -43,59 +40,46 @@ internal class VoiceLoungeAudienceEndView(context: Context) : FrameLayout(contex
         visibility = View.GONE
         isClickable = true
         isFocusable = true
-
-        addView(summaryView, frameParams(MATCH, MATCH))
-
-        backButton.setImageResource(R.drawable.livekit_summary_back)
-        backButton.background = null
-        backButton.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        LayoutInflater.from(context).inflate(R.layout.livekit_voicelounge_audience_end, this, true)
+        titleView = findViewById(R.id.tv_voicelounge_end_title)
+        avatarView = findViewById(R.id.iv_voicelounge_end_avatar)
+        nameView = findViewById(R.id.tv_voicelounge_end_name)
+        val backButton = findViewById<AppCompatImageButton>(R.id.btn_voicelounge_end_back)
         backButton.setOnClickListener { onBack?.invoke() }
-        addView(
-            backButton,
-            frameParams(dp(44), dp(44), Gravity.TOP or Gravity.START, start = dp(12)),
-        )
-        updateBackTopMargin()
-
+        val backTopMargin = (backButton.layoutParams as LayoutParams).topMargin
         ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout())
-            statusTop = bars.top
-            updateBackTopMargin()
+            val safeTop =
+                insets.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()).top
+            val params = backButton.layoutParams as LayoutParams
+            val topMargin = safeTop + backTopMargin
+            if (params.topMargin != topMargin) {
+                params.topMargin = topMargin
+                backButton.layoutParams = params
+            }
             insets
         }
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-        swipeDetector.onTouchEvent(ev)
+        if (onSwipeUp != null) swipeDetector.onTouchEvent(ev)
         return false
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        swipeDetector.onTouchEvent(event)
+        if (onSwipeUp != null) swipeDetector.onTouchEvent(event)
         return super.onTouchEvent(event)
     }
 
-    fun show(lounge: VoiceLoungeInfo, reason: String? = null) {
-        summaryView.bind(
-            ownerName = lounge.ownerInfo.userName.ifEmpty { lounge.ownerInfo.userID },
-            ownerAvatarURL = lounge.ownerInfo.avatarURL,
-            backgroundURL = lounge.backgroundURL.ifEmpty { lounge.coverURL },
-            reason = reason,
-        )
+    fun show(lounge: LoungeInfo, reason: String? = null) {
+        titleView.text = reason?.takeIf { it.isNotEmpty() } ?: context.getString(R.string.livelist_live_ended)
+        nameView.text = lounge.ownerInfo.userName.ifEmpty { lounge.ownerInfo.userID }
+        ImageLoader.loadAvatar(avatarView, lounge.ownerInfo.avatarURL, R.drawable.livekit_livelist_default_avatar)
         visibility = View.VISIBLE
         bringToFront()
     }
 
     fun hide() {
         visibility = View.GONE
-    }
-
-    private fun updateBackTopMargin() {
-        val lp = backButton.layoutParams as LayoutParams
-        val target = statusTop + dp(14) - dp(22)
-        if (lp.topMargin != target) {
-            lp.topMargin = target.coerceAtLeast(dp(4))
-            backButton.layoutParams = lp
-        }
     }
 
     private companion object {

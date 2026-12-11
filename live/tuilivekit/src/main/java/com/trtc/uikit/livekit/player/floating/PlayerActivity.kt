@@ -1,11 +1,13 @@
 package com.trtc.uikit.livekit.player.floating
 
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.trtc.uikit.livekit.common.ErrorLocalized
@@ -50,6 +52,11 @@ open class PlayerActivity : AppCompatActivity() {
         setContentView(view)
         view.setData(LiveListStore.shared().liveState.liveList.value)
         fetchData(isRefresh = true)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyStatusBarForOrientation(newConfig.orientation)
     }
 
     override fun onResume() {
@@ -132,6 +139,19 @@ open class PlayerActivity : AppCompatActivity() {
         WindowInsetsControllerCompat(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
+        }
+        // The decor view must be attached before hiding insets; covers a landscape
+        // configuration that is already active when the Activity is created.
+        window.decorView.post { applyStatusBarForOrientation(resources.configuration.orientation) }
+    }
+
+    /** Landscape playback is full-screen: hide the status bar, restore it in portrait. */
+    private fun applyStatusBarForOrientation(orientation: Int) {
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        if (orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            controller.hide(WindowInsetsCompat.Type.statusBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.statusBars())
         }
     }
 

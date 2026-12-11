@@ -1,18 +1,14 @@
 package com.trtc.uikit.livekit.player.living
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
 import android.util.AttributeSet
-import android.view.GestureDetector
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
 import android.widget.ImageView
-import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
@@ -38,6 +34,7 @@ import com.trtc.uikit.livekit.player.living.coguest.CoGuestStatus
 import com.trtc.uikit.livekit.player.living.hostinfo.HostInfoView
 import com.trtc.uikit.livekit.player.living.more.MorePanel
 import com.trtc.uikit.livekit.common.like.LikeUIStore
+import io.trtc.tuikit.atomicxcore.api.live.AtomicPlayer
 import io.trtc.tuikit.atomicxcore.api.live.LiveInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,15 +45,18 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import com.trtc.uikit.livekit.common.theme.LiveToast
+import com.trtc.uikit.livekit.common.theme.SwipeCleanScreenView
 
-class LivingView @JvmOverloads constructor(
+class PortraitLivingView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0,
-) : ConstraintLayout(context, attrs, defStyleAttr) {
+) : SwipeCleanScreenView(context, attrs, defStyleAttr) {
 
     var onCoGuestUiStateChanged: ((CoGuestStatus) -> Unit)? = null
     var onFloatingWindowRequested: (() -> Unit)? = null
+
+    var player: AtomicPlayer? = null
     internal var videoSeatRegions: (() -> List<RectF>)? = null
 
     companion object {
@@ -71,6 +71,7 @@ class LivingView @JvmOverloads constructor(
     private var activatedLiveID = ""
     private var isJoinedChannel = false
     private var isCleanMode = false
+    private var isLandscapeMode = false
     private var navigationBottom = 0
     private var isComposerPresented = false
     private var composerBottom = 0
@@ -129,8 +130,8 @@ class LivingView @JvmOverloads constructor(
     }
 
     private fun updateCoHostStatus() {
-        val top =
-            videoSeatRegions?.invoke()?.filter { !it.isEmpty && it.bottom > 0 && it.top < height }?.minOfOrNull { it.top }
+        val top = videoSeatRegions?.invoke()?.filter { !it.isEmpty && it.bottom > 0 && it.top < height }
+            ?.minOfOrNull { it.top }
         coHostStatusView.visibility =
             if (isCoHostConnected && isJoinedChannel && !isCleanMode && top != null && top >= dp(22)) VISIBLE else GONE
         if (top != null) coHostStatusView.translationY = top - dp(22)
@@ -138,19 +139,8 @@ class LivingView @JvmOverloads constructor(
 
     private val cleanableViews: List<View>
     private val cleanTranslationX: Float = resources.displayMetrics.widthPixels.toFloat()
-    private val touchSlop: Int = ViewConfiguration.get(context).scaledTouchSlop
-    private val swipeThreshold: Float =
-        minOf(54f * resources.displayMetrics.density, resources.displayMetrics.widthPixels * 0.14f)
-
-    private var swipeAxis: SwipeAxis = SwipeAxis.NONE
-    private var swipeStartX = 0f
-    private var swipeStartY = 0f
-    private var swipeConsumed = false
     private var messageListGesture = false
     private var audienceEnteredJob: Job? = null
-    private val gestureDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
-        override fun onSingleTapUp(e: MotionEvent): Boolean = false
-    })
 
     init {
         LayoutInflater.from(context).inflate(R.layout.livekit_player_overlay_view, this, true)
@@ -198,12 +188,13 @@ class LivingView @JvmOverloads constructor(
                 dismissGiftPresentation()
                 val generation = giftPresentationGeneration
                 val liveID = activatedLiveID
-                GiftSendPanelView.show(context, liveID, liveInfo?.liveOwner?.userID.orEmpty()) { top ->
-                    if (generation == giftPresentationGeneration && activatedLiveID == liveID && isJoinedChannel && !isCleanMode) {
-                        giftPanelTopOnScreen = top
-                        updateInteractionLayout()
-                    }
-                }
+                GiftSendPanelView.show(
+                    context, liveID, liveInfo?.liveOwner?.userID.orEmpty(), onPanelTopChanged = { top ->
+                        if (generation == giftPresentationGeneration && activatedLiveID == liveID && isJoinedChannel && !isCleanMode) {
+                            giftPanelTopOnScreen = top
+                            updateInteractionLayout()
+                        }
+                    })
             }
         }
         likeView.setOnClickListener {
@@ -217,12 +208,18 @@ class LivingView @JvmOverloads constructor(
             commentComposerView.dismiss()
             dismissGiftPresentation()
             if (morePanel == null) {
+                val currentPlayer = player ?: return@setDebounceClickListener
                 val roomID = activatedLiveID
-                morePanel = MorePanel(context) {
-                    if (activatedLiveID == roomID && isJoinedChannel && !isCleanMode && isAttachedToWindow && isShown) {
-                        onFloatingWindowRequested?.invoke()
-                    }
-                }
+                morePanel = MorePanel(
+                    context,
+                    player = currentPlayer,
+                    liveID = roomID,
+                    onFloating = {
+                        if (activatedLiveID == roomID && isJoinedChannel && !isCleanMode && isAttachedToWindow && isShown) {
+                            onFloatingWindowRequested?.invoke()
+                        }
+                    },
+                )
             }
             morePanel?.show()
         }
@@ -269,13 +266,27 @@ class LivingView @JvmOverloads constructor(
         refresh()
     }
 
+    /** Hides the portrait controls while the rotated overlay owns the screen. */
+    fun setLandscapeMode(landscape: Boolean) {
+        if (isLandscapeMode == landscape) return
+        isLandscapeMode = landscape
+        if (landscape) {
+            commentComposerView.dismiss()
+            morePanel?.dismissAll()
+            GiftSendPanelView.dismiss()
+        }
+        refresh()
+    }
+
     fun refresh() {
         logger.info("refresh: isJoinedChannel=$isJoinedChannel, isCleanMode=$isCleanMode")
 
-        val baseVisibility = if (isJoinedChannel) VISIBLE else GONE
-        val businessVisibility = if (isJoinedChannel && !isCleanMode) VISIBLE else GONE
-        giftDisplayView.visibility = businessVisibility
-        giftDisplayView.setSuspended(businessVisibility != VISIBLE)
+        val baseVisibility = if (isJoinedChannel && !isLandscapeMode) VISIBLE else GONE
+        val businessVisibility = if (isJoinedChannel && !isCleanMode && !isLandscapeMode) VISIBLE else GONE
+        val giftDisplayEnabled = isJoinedChannel && !isCleanMode
+        giftDisplayView.setLandscapeMode(isLandscapeMode)
+        giftDisplayView.visibility = if (giftDisplayEnabled) VISIBLE else GONE
+        giftDisplayView.setSuspended(!giftDisplayEnabled)
         likeAnimationView.visibility = baseVisibility
         hostInfoView.visibility = businessVisibility
         audienceListView.visibility = businessVisibility
@@ -288,7 +299,7 @@ class LivingView @JvmOverloads constructor(
         coGuestView.visibility = businessVisibility
 
         updateCoHostStatus()
-        controlsRestoreView.visibility = if (isJoinedChannel && isCleanMode) VISIBLE else GONE
+        controlsRestoreView.visibility = if (isJoinedChannel && isCleanMode && !isLandscapeMode) VISIBLE else GONE
         updateInteractionLayout()
     }
 
@@ -304,7 +315,8 @@ class LivingView @JvmOverloads constructor(
             }
         }
         giftBarrageStore.setApplicationActive(
-            lifecycleOwner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true)
+            lifecycleOwner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
+        )
     }
 
     override fun onDetachedFromWindow() {
@@ -353,7 +365,8 @@ class LivingView @JvmOverloads constructor(
         giftBarrageStore.activate(liveID)
         giftBarrageStore.setCollectionEnabled(!isCleanMode)
         giftBarrageStore.setApplicationActive(
-            lifecycleOwner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true)
+            lifecycleOwner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
+        )
         commentComposerView.bind(liveID)
         giftDisplayView.bind(liveID)
         giftDisplayView.setSuspended(isCleanMode)
@@ -439,7 +452,7 @@ class LivingView @JvmOverloads constructor(
                 userName = comment.senderName,
                 content = comment.text,
                 level = comment.level,
-                isHost = comment.isHost,
+                role = comment.role,
                 gift = comment.gift,
             )
         })
@@ -545,7 +558,8 @@ class LivingView @JvmOverloads constructor(
                     when {
                         dx > dy * 1.15f -> parent?.requestDisallowInterceptTouchEvent(true)
                         dy > dx * 1.15f -> parent?.requestDisallowInterceptTouchEvent(
-                            messageListView.canScrollMessages(if (ev.rawY > swipeStartY) -1 else 1))
+                            messageListView.canScrollMessages(if (ev.rawY > swipeStartY) -1 else 1)
+                        )
                     }
                 }
             }
@@ -558,85 +572,22 @@ class LivingView @JvmOverloads constructor(
         return super.dispatchTouchEvent(ev)
     }
 
-    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-        if (!isJoinedChannel) return super.onInterceptTouchEvent(ev)
-        when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                swipeAxis = SwipeAxis.NONE
-                swipeStartX = ev.rawX
-                swipeStartY = ev.rawY
-                swipeConsumed = false
-            }
+    override val swipeEnabled: Boolean
+        get() = isJoinedChannel
 
-            MotionEvent.ACTION_MOVE -> {
-                if (swipeAxis == SwipeAxis.NONE) {
-                    val dx = abs(ev.rawX - swipeStartX)
-                    val dy = abs(ev.rawY - swipeStartY)
-                    if (maxOf(dx, dy) < touchSlop) return false
-                    swipeAxis = when {
-                        dx > dy * 1.15f -> SwipeAxis.HORIZONTAL
-                        dy > dx * 1.15f -> SwipeAxis.VERTICAL
-                        else -> SwipeAxis.NONE
-                    }
-                }
-                if (swipeAxis == SwipeAxis.HORIZONTAL) {
-                    parent?.requestDisallowInterceptTouchEvent(true)
-                    return true
-                }
-            }
-        }
-        return super.onInterceptTouchEvent(ev)
+    override val consumesDownEvent: Boolean
+        get() = isCleanMode
+
+    override fun onSwipeRight(): Boolean {
+        if (isCleanMode) return false
+        setCleanMode(true)
+        return true
     }
 
-    @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (!isJoinedChannel) return super.onTouchEvent(event)
-        gestureDetector.onTouchEvent(event)
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                swipeStartX = event.rawX
-                swipeStartY = event.rawY
-                swipeAxis = SwipeAxis.NONE
-                swipeConsumed = false
-                return if (isCleanMode) true else super.onTouchEvent(event)
-            }
-
-            MotionEvent.ACTION_MOVE -> {
-                if (swipeConsumed) return true
-                val dx = event.rawX - swipeStartX
-                val dy = event.rawY - swipeStartY
-                if (swipeAxis == SwipeAxis.NONE) {
-                    val absDx = abs(dx)
-                    val absDy = abs(dy)
-                    if (maxOf(absDx, absDy) < touchSlop) return super.onTouchEvent(event)
-                    swipeAxis = when {
-                        absDx > absDy * 1.15f -> SwipeAxis.HORIZONTAL
-                        absDy > absDx * 1.15f -> SwipeAxis.VERTICAL
-                        else -> return super.onTouchEvent(event)
-                    }
-                }
-                if (swipeAxis == SwipeAxis.HORIZONTAL) {
-                    parent?.requestDisallowInterceptTouchEvent(true)
-                    if (dx >= swipeThreshold && !isCleanMode) {
-                        setCleanMode(true)
-                        swipeConsumed = true
-                    } else if (dx <= -swipeThreshold && isCleanMode) {
-                        setCleanMode(false)
-                        swipeConsumed = true
-                    }
-                    return true
-                }
-                return super.onTouchEvent(event)
-            }
-
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                val consumed = swipeConsumed
-                swipeAxis = SwipeAxis.NONE
-                swipeConsumed = false
-                return if (consumed) true else super.onTouchEvent(event)
-            }
-        }
-        return super.onTouchEvent(event)
+    override fun onSwipeLeft(): Boolean {
+        if (!isCleanMode) return false
+        setCleanMode(false)
+        return true
     }
 
     private fun setCleanMode(clean: Boolean, animate: Boolean = true) {
@@ -665,7 +616,8 @@ class LivingView @JvmOverloads constructor(
             }
             if (clean) {
                 view.animate().translationX(targetTranslation).alpha(targetAlpha).setDuration(
-                    CLEAN_ANIMATION_DURATION_MS).withEndAction { view.visibility = GONE }.start()
+                    CLEAN_ANIMATION_DURATION_MS
+                ).withEndAction { view.visibility = GONE }.start()
             } else {
                 view.translationX = cleanTranslationX
                 view.alpha = 0f
@@ -681,7 +633,8 @@ class LivingView @JvmOverloads constructor(
             controlsRestoreView.visibility = VISIBLE
             if (animate) {
                 controlsRestoreView.animate().alpha(1f).translationX(0f).setStartDelay(
-                    CLEAN_RESTORE_BUTTON_ENTER_DELAY_MS).setDuration(CLEAN_RESTORE_BUTTON_ENTER_DURATION_MS).start()
+                    CLEAN_RESTORE_BUTTON_ENTER_DELAY_MS
+                ).setDuration(CLEAN_RESTORE_BUTTON_ENTER_DURATION_MS).start()
             } else {
                 controlsRestoreView.alpha = 1f
                 controlsRestoreView.translationX = 0f
@@ -691,9 +644,5 @@ class LivingView @JvmOverloads constructor(
             controlsRestoreView.alpha = 1f
             controlsRestoreView.translationX = 0f
         }
-    }
-
-    private enum class SwipeAxis {
-        NONE, HORIZONTAL, VERTICAL
     }
 }

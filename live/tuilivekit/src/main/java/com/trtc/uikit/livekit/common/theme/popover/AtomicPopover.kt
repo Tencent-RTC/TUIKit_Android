@@ -10,7 +10,7 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.util.Log
-import android.view.ContextThemeWrapper
+import android.content.ContextWrapper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -321,7 +321,9 @@ open class AtomicPopover(
 
         val screenHeight = context.resources.displayMetrics.heightPixels
         val screenWidth = context.resources.displayMetrics.widthPixels
-        val maxHeight = (screenHeight * 0.9f).toInt()
+        // A full-height panel must not be capped by the default 90% sheet limit.
+        val fullHeight = (panelHeight as? PanelHeight.Ratio)?.value?.let { it >= 1f } == true
+        val maxHeight = if (fullHeight) 0 else (screenHeight * 0.9f).toInt()
 
         contentContainer.maxHeight = maxHeight
 
@@ -341,7 +343,11 @@ open class AtomicPopover(
 
             is PanelHeight.Ratio -> {
                 val ratio = (panelHeight as PanelHeight.Ratio).value.coerceIn(0f, 1f)
-                layoutParams.height = (screenHeight * ratio).roundToInt()
+                layoutParams.height = if (ratio >= 1f) {
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                } else {
+                    (screenHeight * ratio).roundToInt()
+                }
             }
         }
 
@@ -404,18 +410,16 @@ open class AtomicPopover(
     }
 
     private fun isActivityValid(): Boolean {
-        val currentContext = context
-        val currentActivity = if (currentContext is ContextThemeWrapper) {
-            currentContext.baseContext
-        } else {
-            currentContext
-        }
-        if (currentActivity is Activity) {
-            if (currentActivity.isFinishing || currentActivity.isDestroyed) {
-                return false
+        var currentContext = context
+        while (true) {
+            if (currentContext is Activity) {
+                return !currentContext.isFinishing && !currentContext.isDestroyed
             }
+            if (currentContext !is ContextWrapper) return true
+            val base = currentContext.baseContext
+            if (base === currentContext) return true
+            currentContext = base
         }
-        return true
     }
 
     private class MaxHeightFrameLayout(context: Context) : FrameLayout(context) {

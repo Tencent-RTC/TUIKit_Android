@@ -20,6 +20,10 @@
 
     <color name="common_text_color_secondary">#8CFFFFFF</color>
     <color name="common_color_white_e5">#E5FFFFFF</color>
+    <color name="livekit_gift_receiver_background">#1AFFFFFF</color>
+    <color name="livekit_gift_receiver_border">#2EFFFFFF</color>
+    <color name="livekit_gift_receiver_text">#DBFFFFFF</color>
+    <color name="livekit_gift_receiver_close">#99FFFFFF</color>
 
     <!-- Pusher entry -->
     <color name="livekit_pusher_video_background">#1F1F1F</color>

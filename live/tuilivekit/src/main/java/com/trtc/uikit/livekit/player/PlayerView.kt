@@ -9,11 +9,7 @@ import io.trtc.tuikit.atomicxcore.api.live.LiveInfoCompletionHandler
 import kotlinx.coroutines.flow.StateFlow
 
 enum class PlayerStatus {
-    IDLE,
-    PLAYING,
-    IN_ROOM,
-    CO_GUEST,
-    END
+    IDLE, PLAYING, IN_ROOM, CO_GUEST, END
 }
 
 @SuppressLint("ViewConstructor")
@@ -25,6 +21,7 @@ open class PlayerView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     val status: StateFlow<PlayerStatus> get() = impl.status
+    internal val isLandscape: StateFlow<Boolean> get() = impl.isLandscape
 
     fun setLiveInfo(liveInfo: LiveInfo) = impl.setLiveInfo(liveInfo)
     fun startPlay() = impl.startPlay()

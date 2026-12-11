@@ -128,11 +128,12 @@ internal class VoiceLoungeMusicView(context: Context) : BottomSheetView(context)
     private var musicStore: MusicStore? = null
     private var boundLiveID = ""
     private var currentIndex = 0
-    private var volume = 100
+    private var volume = 50
     private var mode = PlayMode.ORDER
     private val history = ArrayDeque<Int>()
     private var playURL: String? = null
     private var playStatus: MusicPlayStatus = MusicPlayStatus.IDLE
+    private var completedURL: String? = null
     private var isActive = false
     private var isSuspended = false
     private var resumeURL: String? = null
@@ -253,6 +254,7 @@ internal class VoiceLoungeMusicView(context: Context) : BottomSheetView(context)
     fun deactivate() {
         isSuspended = false
         resumeURL = null
+        completedURL = null
         if (!isActive) return
         isActive = false
         musicStore?.removeMusicListener(listener)
@@ -270,6 +272,7 @@ internal class VoiceLoungeMusicView(context: Context) : BottomSheetView(context)
     fun setSuspended(suspended: Boolean) {
         if (isSuspended == suspended) return
         isSuspended = suspended
+        completedURL = null
         val store = musicStore ?: return
         if (!isActive) return
         val status = store.musicState.playStatus.value
@@ -324,6 +327,7 @@ internal class VoiceLoungeMusicView(context: Context) : BottomSheetView(context)
         }
         render()
         if (isSuspended && status == MusicPlayStatus.PLAYING) musicStore?.pausePlay()
+        advanceCompletedTrackIfReady()
     }
 
     private fun toggleOrSelect(index: Int) {
@@ -354,6 +358,7 @@ internal class VoiceLoungeMusicView(context: Context) : BottomSheetView(context)
     }
 
     private fun start(url: String) {
+        completedURL = null
         val store = musicStore ?: return
         if (playURL != null && playStatus != MusicPlayStatus.IDLE) store.stopPlay()
         store.setPitch(0.0)
@@ -378,6 +383,16 @@ internal class VoiceLoungeMusicView(context: Context) : BottomSheetView(context)
     private fun handlePlayCompleted(url: String) {
         if (!isActive || isSuspended) return
         if (url != tracks[currentIndex].url) return
+        completedURL = url
+        advanceCompletedTrackIfReady()
+    }
+
+    private fun advanceCompletedTrackIfReady() {
+        val url = completedURL ?: return
+        if (!isActive || isSuspended || url != tracks[currentIndex].url) return
+        if (playStatus != MusicPlayStatus.IDLE || musicStore?.musicState?.playStatus?.value != MusicPlayStatus.IDLE) return
+        // Completion arrives before the SDK resets the old playback; only start after that reset.
+        completedURL = null
         if (mode == PlayMode.SINGLE) start(url) else step(1)
     }
 
@@ -473,7 +488,7 @@ internal class VoiceLoungeMusicView(context: Context) : BottomSheetView(context)
         init {
             setBackground(background)
             indexLabel.setTextColor(whiteAlpha(0.45f))
-            indexLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8f)
+            indexLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             indexLabel.gravity = Gravity.CENTER
             indexLabel.text = "%02d".format(index + 1)
             addView(
@@ -525,7 +540,7 @@ internal class VoiceLoungeMusicView(context: Context) : BottomSheetView(context)
                 ),
             )
             durationLabel.setTextColor(whiteAlpha(0.45f))
-            durationLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8f)
+            durationLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             durationLabel.gravity = Gravity.END
             durationLabel.text = track.duration
             addView(

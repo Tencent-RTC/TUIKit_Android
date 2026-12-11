@@ -3,14 +3,17 @@ package com.trtc.uikit.livekit.common.beauty
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.drawable.ColorDrawable
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.ViewGroup
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import com.tencent.qcloud.tuicore.TUICore
 import com.tencent.qcloud.tuicore.interfaces.ITUINotification
+import com.tencent.qcloud.tuicore.interfaces.TUIServiceCallback
 import com.tencent.trtc.TRTCCloud
 import com.tencent.trtc.TRTCCloudDef
 import com.tencent.trtc.TRTCCloudListener
@@ -22,7 +25,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.WeakHashMap
 import android.util.AttributeSet
 import android.view.LayoutInflater
@@ -37,8 +42,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import com.trtc.uikit.livekit.common.theme.LiveToast
 import com.trtc.uikit.livekit.R
+import com.trtc.uikit.livekit.common.log.LiveKitLog
 import com.trtc.uikit.livekit.common.theme.BottomSheetView
 import com.trtc.uikit.livekit.common.theme.LiveSlider
 import com.trtc.uikit.livekit.common.theme.LiveSwitch
@@ -133,6 +138,7 @@ internal class BeautyPanel(context: Context) : BottomSheetView(context) {
     private var preferencesKey: String? = null
     private var isActive = false
     private var panelScope: CoroutineScope? = null
+    private var pendingShowScope: CoroutineScope? = null
     private var advancedPanel: View? = null
     private var navigationInset = 0
     private val safeAreaBackground = BeautySafeAreaBackground(
@@ -191,6 +197,42 @@ internal class BeautyPanel(context: Context) : BottomSheetView(context) {
         super.onDetachedFromWindow()
     }
 
+    override fun show() {
+        if (isShowing || pendingShowScope != null) return
+        if (!AdvancedBeautySession.isAvailable()) {
+            showPanel()
+            return
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        pendingShowScope = scope
+        AdvancedBeautySession.checkResource(context) { code ->
+            if (pendingShowScope !== scope) return@checkResource
+            if (code != 0) {
+                finishPendingShow(scope)
+            } else {
+                scope.launch {
+                    AdvancedBeautySession.prepareForPresentation()
+                    finishPendingShow(scope)
+                }
+            }
+        }
+    }
+
+    private fun finishPendingShow(scope: CoroutineScope) {
+        if (pendingShowScope !== scope) return
+        pendingShowScope = null
+        scope.cancel()
+        if (AdvancedBeautySession.canPresentPanel) {
+            showPanel()
+        } else {
+            onDidDismiss?.invoke()
+        }
+    }
+
+    private fun showPanel() {
+        super.show()
+    }
+
     fun setOptionTitles(titles: Map<Kind, Int>) {
         optionTitles = titles.toMap()
         options.forEach { (kind, view) -> view.bind(kind.iconRes, titles[kind] ?: kind.titleRes) }
@@ -208,9 +250,6 @@ internal class BeautyPanel(context: Context) : BottomSheetView(context) {
         isActive = true
         AdvancedBeautySession.refresh()
         updateBeautyContent()
-        if (advancedPanel == null && TUICore.getService("TEBeautyExtension") != null) {
-            LiveToast.show(context, context.getString(R.string.livekit_beauty_advanced_unavailable))
-        }
     }
 
     private fun updateBeautyContent() {
@@ -370,14 +409,21 @@ class BeautyOptionControl @JvmOverloads constructor(
 /** Camera capture remains owned by DeviceStore; this session only owns preprocessing. */
 internal object AdvancedBeautySession {
     private const val SERVICE = "TEBeautyExtension"
+    private const val PREPARATION_TIMEOUT_MS = 5_000L
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val logger = LiveKitLog.getComponentLogger("AdvancedBeautySession")
     private val owners = WeakHashMap<View, Pair<Lifecycle, LifecycleEventObserver>?>()
     private var scope: CoroutineScope? = null
     private var appContext: Context? = null
     private var activation: Activation? = null
     private var failedKey: String? = null
     private val revision = MutableStateFlow(0L)
+    private var hasResourceChecked = false
     val changes = revision.asStateFlow()
+    val canPresentPanel: Boolean
+        get() = owners.any { (view, entry) ->
+            view.isAttachedToWindow && (entry == null || entry.first.currentState.isAtLeast(Lifecycle.State.STARTED))
+        }
     var isProcessing = false
         private set
 
@@ -427,15 +473,46 @@ internal object AdvancedBeautySession {
         appContext = null
     }
 
+    fun isAvailable(): Boolean {
+        return TUICore.callService(SERVICE, "isAvailable", null) == true
+    }
+
+    fun checkResource(context: Context, onReady: (Int) -> Unit) {
+        TUICore.callService(SERVICE, "checkResource", mapOf("context" to context), object : TUIServiceCallback() {
+            override fun onServiceCallback(errorCode: Int, errorMessage: String?, bundle: Bundle?) {
+                hasResourceChecked = errorCode == 0
+                mainHandler.post { onReady(errorCode) }
+            }
+        })
+    }
+
+    suspend fun prepareForPresentation() {
+        refresh()
+        if (isProcessing || activation == null || !canPresentPanel) return
+        val key = activation?.key ?: return
+        val startTime = SystemClock.uptimeMillis()
+        val completed = withTimeoutOrNull(PREPARATION_TIMEOUT_MS) {
+            changes.first {
+                isProcessing || activation == null || activation?.key != key || !canPresentPanel
+            }
+        }
+        val durationMs = SystemClock.uptimeMillis() - startTime
+        if (completed != null || isProcessing || !canPresentPanel) {
+            logger.info("prepare advanced beauty finished, cost=${durationMs}ms")
+            return
+        }
+        logger.warn("prepare advanced beauty timeout")
+        failedKey = key
+        stopProcessing()
+        appContext?.let { BeautyPreferences.load(it, BeautyPreferences.currentKey).applyToSdk() }
+    }
+
     fun refresh() {
         val context = appContext ?: return
         val key = BeautyPreferences.currentKey?.plus(".advanced")
-        val available = TUICore.callService(SERVICE, "isAvailable", null) == true
-        val foreground = owners.any { (view, entry) ->
-            view.isAttachedToWindow && (entry == null || entry.first.currentState.isAtLeast(Lifecycle.State.STARTED))
-        }
+        val available = isAvailable()
         val cameraOn = DeviceStore.shared().deviceState.cameraStatus.value == DeviceStatus.ON
-        if (!available || key == null || !foreground || !cameraOn) {
+        if (!available || key == null || !canPresentPanel || !cameraOn) {
             stopProcessing()
             failedKey = null
             BeautyPreferences.load(context, BeautyPreferences.currentKey).applyToSdk()
@@ -444,6 +521,7 @@ internal object AdvancedBeautySession {
         if (activation?.key == key || failedKey == key) return
         stopProcessing()
         BeautyPreferences.load(context, BeautyPreferences.currentKey).applyToSdk()
+        if (!hasResourceChecked) return
         val token = TUICore.callService(SERVICE, "createSession", mapOf("context" to context, "preferencesKey" to key))
         if (token == null) {
             failedKey = key

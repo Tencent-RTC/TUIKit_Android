@@ -18,6 +18,7 @@ import androidx.appcompat.widget.AppCompatEditText
 import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.common.theme.BottomSheetView
 import com.trtc.uikit.livekit.common.theme.LiveTheme
+import com.trtc.uikit.livekit.common.theme.ScreenUtil
 import com.trtc.uikit.livekit.voicelounge.MATCH
 import com.trtc.uikit.livekit.voicelounge.WRAP
 import com.trtc.uikit.livekit.voicelounge.applyFont
@@ -273,8 +274,11 @@ private class TopicRow(context: Context, topic: VoiceLoungeTopic) : FrameLayout(
     fun setSelected(selected: Boolean, skin: VoiceLoungeSkin) {
         checkIcon.visibility = if (selected) View.VISIBLE else View.GONE
         checkIcon.tint(skin.light)
+        tagLabel.setTextColor(skin.light)
+        tagLabel.background = roundedDrawable(skin.mid.withAlpha(0.18f), ScreenUtil.dip2px(9f).toFloat())
+        textLabel.setTextColor(if (selected) skin.light else whiteAlpha(0.9f))
         background = roundedDrawable(
-            whiteAlpha(0.05f), context.dp(12).toFloat(), context.dp(1),
+            if (selected) skin.mid.withAlpha(0.12f) else whiteAlpha(0.05f), context.dp(12).toFloat(), context.dp(1),
             if (selected) skin.mid else Color.TRANSPARENT,
         )
     }

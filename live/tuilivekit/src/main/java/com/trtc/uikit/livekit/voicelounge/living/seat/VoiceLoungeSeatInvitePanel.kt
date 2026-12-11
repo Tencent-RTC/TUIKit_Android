@@ -1,10 +1,6 @@
 package com.trtc.uikit.livekit.voicelounge.living.seat
 
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.Gravity
@@ -23,6 +19,7 @@ import com.trtc.uikit.livekit.common.theme.LiveSwitch
 import com.trtc.uikit.livekit.common.theme.LiveTheme
 import com.trtc.uikit.livekit.common.theme.LiveToast
 import com.trtc.uikit.livekit.voicelounge.MATCH
+import com.trtc.uikit.livekit.voicelounge.voiceLoungeActivity
 import com.trtc.uikit.livekit.voicelounge.VoiceLoungeBag
 import com.trtc.uikit.livekit.voicelounge.VoiceLoungeMain
 import com.trtc.uikit.livekit.voicelounge.WRAP
@@ -40,11 +37,13 @@ import com.trtc.uikit.livekit.voicelounge.roundedDrawable
 import com.trtc.uikit.livekit.voicelounge.settings.theme.VoiceLoungeColor
 import com.trtc.uikit.livekit.voicelounge.settings.theme.VoiceLoungeSkin
 import com.trtc.uikit.livekit.voicelounge.singleLineEnd
+import com.trtc.uikit.livekit.voicelounge.tint
 import com.trtc.uikit.livekit.voicelounge.voiceLoungeAppContext
 import com.trtc.uikit.livekit.voicelounge.voiceLoungeText
 import com.trtc.uikit.livekit.voicelounge.whiteAlpha
 import com.trtc.uikit.livekit.voicelounge.withAlpha
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
+import io.trtc.tuikit.atomicxcore.api.live.CoGuestStore
 import io.trtc.tuikit.atomicxcore.api.live.LiveAudienceStore
 import io.trtc.tuikit.atomicxcore.api.live.LiveSeatStore
 import io.trtc.tuikit.atomicxcore.api.live.LiveUserInfo
@@ -64,7 +63,7 @@ internal class VoiceLoungeSeatInvitePanel(
     private val profileCard = FrameLayout(context)
     private val profileIconBackground = FrameLayout(context)
     private val profileMicIcon = ImageView(context)
-    private val profileLockIcon = SeatLockIconView(context)
+    private val profileLockIcon = ImageView(context)
     private val profileTitle = voiceLoungeText(context, LiveTheme.TextRole.ACTION)
     private val profileMeta = voiceLoungeText(context, LiveTheme.TextRole.CAPTION, LiveTheme.TextTone.TERTIARY)
     private val lockCard = FrameLayout(context)
@@ -81,7 +80,6 @@ internal class VoiceLoungeSeatInvitePanel(
 
     private var seatIndex = -1
     private var audienceList: List<LiveUserInfo> = emptyList()
-    private var seatList: List<SeatInfo> = emptyList()
     private var pendingLock: Boolean? = null
 
     private var tappedLocked: Boolean = false
@@ -118,7 +116,7 @@ internal class VoiceLoungeSeatInvitePanel(
             profileIconBackground, frameParams(iconSize, iconSize, Gravity.CENTER_VERTICAL, start = context.dp(16)),
         )
         profileIconBackground.addView(profileMicIcon, frameParams(context.dp(26), context.dp(26), Gravity.CENTER))
-        profileIconBackground.addView(profileLockIcon, frameParams(context.dp(26), context.dp(26), Gravity.CENTER))
+        profileIconBackground.addView(profileLockIcon, frameParams(iconSize, iconSize, Gravity.CENTER))
         val textStart = context.dp(16) + iconSize + context.dp(16)
         val profileHeight = context.dp(InviteStyle.PROFILE_HEIGHT)
         profileCard.addView(
@@ -188,7 +186,8 @@ internal class VoiceLoungeSeatInvitePanel(
             },
         )
         profileMicIcon.scaleType = ImageView.ScaleType.FIT_CENTER
-        profileLockIcon.strokeColor = InviteStyle.profileIconTint
+        profileLockIcon.setImageResource(R.drawable.livekit_voicelounge_empty_seat_lock)
+        profileLockIcon.tint(InviteStyle.profileIconTint)
         profileTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         profileTitle.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         profileTitle.singleLineEnd()
@@ -216,19 +215,17 @@ internal class VoiceLoungeSeatInvitePanel(
 
     override fun sheetWillPresent() = subscribe()
 
+    override fun sheetWillDismiss() = unsubscribe()
+
     override fun sheetDidDismiss() {
-        scope?.cancel()
-        scope = null
-        bag.clear()
+        unsubscribe()
         audienceList = emptyList()
-        seatList = emptyList()
         pendingLock = null
         tappedLocked = false
     }
 
     private fun subscribe() {
-        scope?.cancel()
-        bag.clear()
+        unsubscribe()
         val activeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = activeScope
         val audienceStore = LiveAudienceStore.create(liveID)
@@ -250,8 +247,13 @@ internal class VoiceLoungeSeatInvitePanel(
         render()
     }
 
+    private fun unsubscribe() {
+        scope?.cancel()
+        scope = null
+        bag.clear()
+    }
+
     private fun applySeatList(list: List<SeatInfo>) {
-        seatList = list
         val seat = list.firstOrNull { it.index == seatIndex }
         if (seat != null && seat.userInfo.userID.isNotEmpty()) {
             dismiss()
@@ -261,14 +263,19 @@ internal class VoiceLoungeSeatInvitePanel(
         render()
     }
 
-    private val sdkLocked: Boolean get() = seatList.firstOrNull { it.index == seatIndex }?.isLocked ?: tappedLocked
+    private val sdkLocked: Boolean
+        get() {
+            val seat = LiveSeatStore.create(liveID).liveSeatState.seatList.value.firstOrNull { it.index == seatIndex }
+            return seat?.isLocked ?: tappedLocked
+        }
 
     private val isLocked: Boolean get() = pendingLock ?: sdkLocked
 
     private val candidates: List<LiveUserInfo>
         get() {
             val selfID = LoginStore.shared.loginState.loginUserInfo.value?.userID.orEmpty()
-            val onSeatIDs = seatList.map { it.userInfo.userID }.filter { it.isNotEmpty() }.toSet()
+            val onSeatIDs = LiveSeatStore.create(liveID).liveSeatState.seatList.value.map { it.userInfo.userID }
+                .filter { it.isNotEmpty() }.toSet()
             val seen = HashSet<String>()
             return audienceList.filter {
                 it.userID.isNotEmpty() && it.userID != selfID && it.userID !in onSeatIDs && seen.add(it.userID)
@@ -277,6 +284,13 @@ internal class VoiceLoungeSeatInvitePanel(
 
     private fun toggleLock(locked: Boolean) {
         if (seatIndex < 0) return
+        if (coGuest.isSeatInviting(seatIndex)) {
+            LiveToast.show(
+                voiceLoungeAppContext, context.getString(R.string.livekit_voicelounge_seat_lock_invite_in_progress),
+            )
+            render()
+            return
+        }
         pendingLock = locked
         render()
         val store = LiveSeatStore.create(liveID)
@@ -290,7 +304,12 @@ internal class VoiceLoungeSeatInvitePanel(
                 }
             }
         }
-        if (locked) store.lockSeat(seatIndex, completion) else store.unlockSeat(seatIndex, completion)
+        if (locked) {
+            store.lockSeat(seatIndex, completion)
+            dismiss()
+        } else {
+            store.unlockSeat(seatIndex, completion)
+        }
     }
 
     private fun render() {
@@ -298,6 +317,9 @@ internal class VoiceLoungeSeatInvitePanel(
         val locked = isLocked
         lockSwitch.setChecked(locked, animate = false)
         lockSwitch.isEnabled = pendingLock == null
+        val alpha = if (coGuest.isSeatInviting(seatIndex) || pendingLock != null) 0.4f else 1f
+        lockLabel.alpha = alpha
+        lockSwitch.alpha = alpha
         renderProfile(locked)
         cardTitle.text = context.getString(R.string.livekit_voicelounge_seat_invitable, audience.size.toString())
         card.visibility = if (locked) View.GONE else View.VISIBLE
@@ -310,7 +332,7 @@ internal class VoiceLoungeSeatInvitePanel(
                 row.bind(
                     user,
                     isApplicant = isApplicant(user.userID),
-                    isInvited = user.userID in coGuest.inviteeIDs,
+                    isInvited = isInvitee(user.userID),
                     isPending = user.userID in coGuest.pendingUserIDs,
                     skin = skin,
                 )
@@ -338,17 +360,25 @@ internal class VoiceLoungeSeatInvitePanel(
                 dismiss()
             }
 
-            user.userID in coGuest.inviteeIDs -> coGuest.cancelInvitation(user.userID)
-            else -> coGuest.invite(user.userID, seatIndex)
+            isInvitee(user.userID) -> coGuest.cancelInvitation(user.userID)
+            else -> {
+                val name = user.userName.ifEmpty { user.userID }
+                val text = context.getString(R.string.livekit_voicelounge_comic_invited, name)
+                dismiss { LiveToast.show(voiceLoungeAppContext, text) }
+                coGuest.invite(user.userID, seatIndex)
+            }
         }
     }
 
-    private fun isApplicant(userID: String): Boolean = coGuest.applicants.any { it.userID == userID }
+    private fun isApplicant(userID: String): Boolean =
+        CoGuestStore.create(liveID).coGuestState.applicants.value.any { it.userID == userID }
+
+    private fun isInvitee(userID: String): Boolean =
+        CoGuestStore.create(liveID).coGuestState.invitees.value.any { it.userID == userID }
 
     private fun navigationBottom(): Int {
-        val insets =
-            (context as? android.app.Activity)?.window?.decorView?.rootWindowInsets ?: contentView.rootWindowInsets
-            ?: return 0
+        val insets = context.voiceLoungeActivity()?.window?.decorView?.rootWindowInsets ?: contentView.rootWindowInsets
+        ?: return 0
         return WindowInsetsCompat.toWindowInsetsCompat(insets)
             .getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
     }
@@ -403,37 +433,6 @@ internal class VoiceLoungeSeatInvitePanel(
 
         companion object {
             const val HEIGHT = 64
-        }
-    }
-
-    private class SeatLockIconView(context: Context) : View(context) {
-        var strokeColor: Int = android.graphics.Color.WHITE
-            set(value) {
-                field = value
-                paint.color = value
-                invalidate()
-            }
-
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-            color = strokeColor
-        }
-        private val path = Path()
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            val s = width / 24f
-            if (s <= 0f) return
-            path.reset()
-            path.addRoundRect(RectF(6f * s, 11f * s, 18f * s, 20f * s), 2f * s, 2f * s, Path.Direction.CW)
-            path.moveTo(8.5f * s, 11f * s)
-            path.lineTo(8.5f * s, 8f * s)
-            path.arcTo(RectF(8.5f * s, 4.5f * s, 15.5f * s, 11.5f * s), 180f, 180f, false)
-            path.lineTo(15.5f * s, 11f * s)
-            paint.strokeWidth = 1.8f * s
-            canvas.drawPath(path, paint)
         }
     }
 }

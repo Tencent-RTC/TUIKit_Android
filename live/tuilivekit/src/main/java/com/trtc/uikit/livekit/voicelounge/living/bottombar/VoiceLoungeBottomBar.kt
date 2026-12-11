@@ -5,9 +5,10 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.drawable.InsetDrawable
+import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -15,10 +16,13 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.DrawableRes
+import androidx.core.widget.TextViewCompat
 import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.common.theme.LiveTheme
+import com.trtc.uikit.livekit.common.theme.ScreenUtil
 import com.trtc.uikit.livekit.voicelounge.MATCH
 import com.trtc.uikit.livekit.voicelounge.VoiceLoungeBag
+import com.trtc.uikit.livekit.voicelounge.VoiceLoungeFont
 import com.trtc.uikit.livekit.voicelounge.WRAP
 import com.trtc.uikit.livekit.voicelounge.addTo
 import com.trtc.uikit.livekit.voicelounge.blackAlpha
@@ -36,6 +40,7 @@ import com.trtc.uikit.livekit.voicelounge.roundedDrawable
 import com.trtc.uikit.livekit.voicelounge.setPressAlpha
 import com.trtc.uikit.livekit.voicelounge.settings.theme.VoiceLoungeColor
 import com.trtc.uikit.livekit.voicelounge.voiceLoungeText
+import io.trtc.tuikit.atomicxcore.api.live.CoGuestStore
 
 internal class VoiceLoungeBottomBar(
     context: Context,
@@ -62,6 +67,7 @@ internal class VoiceLoungeBottomBar(
     private var hostMuteButton: ActionButton? = null
     private var audienceMuteButton: AudienceCircleButton? = null
     private var audienceCoMicButton: AudienceCircleButton? = null
+    private var audienceInputPill: View? = null
 
     init {
         clipChildren = false
@@ -69,6 +75,10 @@ internal class VoiceLoungeBottomBar(
             VoiceLoungeRole.HOST -> setupHost()
             VoiceLoungeRole.AUDIENCE -> setupAudience()
         }
+    }
+
+    fun setCommentBanned(banned: Boolean) {
+        audienceInputPill?.alpha = if (banned) 0.5f else 1f
     }
 
     fun dismissPanels() {
@@ -81,29 +91,45 @@ internal class VoiceLoungeBottomBar(
     private fun setupHost() {
         val coMic = CoMicButton(context)
         hostCoMicButton = coMic
-        addView(coMic, frameParams(dp(46), dp(46), Gravity.CENTER_VERTICAL or Gravity.START, start = dp(12)))
+        val coMicParams = frameParams(dp(46), dp(46), Gravity.CENTER_VERTICAL or Gravity.START, start = dp(12))
+        addView(coMic, coMicParams)
         coMic.setOnClickListener { showCoMic() }
 
         val titles = listOf(
             R.string.livekit_voicelounge_living_mute, R.string.livekit_voicelounge_living_unmute,
-            R.string.livekit_voicelounge_living_bgm, R.string.livekit_voicelounge_prepare_more_audio,
+            R.string.livekit_voicelounge_living_bgm, R.string.livekit_voicelounge_living_host_audio_effects,
             R.string.livekit_voicelounge_room_more,
         ).map { context.getString(it) }
-        val slotWidth = titles.maxOf { ActionButton.fittingWidth(context, it) }
-
-        val row = LinearLayout(context).apply {
+        val preferredSlotWidth =
+            titles.maxOf { ActionButton.fittingWidth(context, it) }.coerceAtMost(ScreenUtil.dip2px(52f))
+        val gap = ScreenUtil.dip2px(12f)
+        val row = object : LinearLayout(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                if (childCount > 0) {
+                    val slotWidth = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+                        preferredSlotWidth
+                    } else {
+                        val availableWidth = MeasureSpec.getSize(widthMeasureSpec) - (childCount - 1) * gap
+                        (availableWidth / childCount).coerceIn(0, preferredSlotWidth)
+                    }
+                    for (index in 0 until childCount) getChildAt(index).layoutParams.width = slotWidth
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
         }
-        addView(row, frameParams(WRAP, dp(46), Gravity.CENTER_VERTICAL or Gravity.END, end = dp(12)))
+        val rowStart = coMicParams.marginStart + coMicParams.width + gap
+        addView(row, frameParams(WRAP, dp(46), Gravity.CENTER_VERTICAL or Gravity.END, start = rowStart, end = gap))
         val mute = ActionButton(context, R.drawable.livekit_coguest_seat_mic, 26f, -0.5f, titles[0])
         val music = ActionButton(context, R.drawable.livekit_living_setting_music, 22f, 0f, titles[2])
         val audio = ActionButton(context, R.drawable.livekit_living_setting_audio, 20.5f, 0f, titles[3])
         val more = ActionButton(context, R.drawable.livekit_living_more, 27f, 0f, titles[4])
         hostMuteButton = mute
         listOf(mute, music, audio, more).forEachIndexed { index, button ->
-            row.addView(button, linearParams(slotWidth, dp(46), start = if (index == 0) 0 else dp(12)))
+            row.addView(button, linearParams(preferredSlotWidth, dp(46), start = if (index == 0) 0 else gap))
         }
         mute.setOnClickListener {
             livingActions.toggleMute()
@@ -131,6 +157,7 @@ internal class VoiceLoungeBottomBar(
         val placeholder = voiceLoungeText(
             context, LiveTheme.TextRole.BODY, LiveTheme.TextTone.TERTIARY,
             text = context.getString(R.string.livekit_voicelounge_room_input_placeholder),
+            sizeOffset = VoiceLoungeFont.LIVING_OFFSET,
         )
         placeholder.maxLines = 1
         placeholder.ellipsize = android.text.TextUtils.TruncateAt.END
@@ -147,6 +174,7 @@ internal class VoiceLoungeBottomBar(
         row.addView(gift, linearParams(size, size, start = gap))
         audienceMuteButton = mute
         audienceCoMicButton = coMic
+        audienceInputPill = inputPill
 
         inputPill.setOnClickListener { onComment?.invoke() }
         mute.setOnClickListener { toggleAudienceMute() }
@@ -161,7 +189,7 @@ internal class VoiceLoungeBottomBar(
         if (!seatStore.toggleSelfMicrophone()) {
             com.trtc.uikit.livekit.common.theme.LiveToast.showScoped(
                 context,
-                context.getString(R.string.livekit_player_coguest_microphone_locked),
+                context.getString(R.string.livekit_voicelounge_seat_muted_by_host),
             )
         }
     }
@@ -176,16 +204,18 @@ internal class VoiceLoungeBottomBar(
         audienceCoMicButton?.setLeaveBadgeVisible(onSeat)
     }
 
+    private fun hasApplicants(): Boolean = CoGuestStore.create(liveID).coGuestState.applicants.value.isNotEmpty()
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (!bag.isEmpty) return
         when (role) {
             VoiceLoungeRole.HOST -> {
                 seatStore.coGuest.changes.subscribe {
-                    hostCoMicButton?.setBadgeVisible(seatStore.coGuest.applicants.isNotEmpty())
+                    hostCoMicButton?.setBadgeVisible(hasApplicants())
                 }.addTo(bag)
                 seatStore.changes.subscribe { syncMuteIcon() }.addTo(bag)
-                hostCoMicButton?.setBadgeVisible(seatStore.coGuest.applicants.isNotEmpty())
+                hostCoMicButton?.setBadgeVisible(hasApplicants())
                 syncMuteIcon()
             }
 
@@ -223,7 +253,17 @@ internal class VoiceLoungeBottomBar(
     private fun tapAudienceCoMic() {
         val coGuest = seatStore.coGuest
         when (coGuest.guestStatus) {
-            VoiceLoungeCoGuestStore.GuestStatus.IDLE -> coGuest.apply(seatStore.audienceFadedSeatIndex ?: -1)
+            VoiceLoungeCoGuestStore.GuestStatus.IDLE -> {
+                if (coGuest.promptPendingInvitation()) return
+                if (seatStore.hasNoFreeGuestSeat) {
+                    com.trtc.uikit.livekit.common.theme.LiveToast.showScoped(
+                        context, context.getString(R.string.livekit_player_coguest_error_seat_full)
+                    )
+                } else {
+                    coGuest.apply(-1)
+                }
+            }
+
             VoiceLoungeCoGuestStore.GuestStatus.APPLYING -> seatStore.promptCancelApplication()
             VoiceLoungeCoGuestStore.GuestStatus.ON_SEAT -> seatStore.promptLeave()
         }
@@ -232,8 +272,10 @@ internal class VoiceLoungeBottomBar(
     private class AudienceCircleButton(context: Context, private val icon: Icon) : FrameLayout(context) {
         enum class Icon { MUTE, AUDIO_EFFECTS, CO_MIC, GIFT }
 
-        private val micGlyph = GradientGlyphView(context, GradientGlyphView.Glyph.MIC, lineWidth = 1.6f)
-        private val leaveBadge = LeaveBadgeView(context, radius = 3.6f * BADGE_SCALE)
+        private val micGlyph = GradientImageView(context, R.drawable.livekit_voicelounge_bar_mic)
+        private val leaveBadge = GradientImageView(context, R.drawable.livekit_voicelounge_leave_badge).apply {
+            background = InsetDrawable(ovalDrawable(BottomBarStyle.BADGE_CUTOUT), dp(0.7f))
+        }
 
         init {
             clipChildren = false
@@ -261,7 +303,7 @@ internal class VoiceLoungeBottomBar(
                     leaveBadge.visibility = View.GONE
                     leaveBadge.translationX = dp(7f * BADGE_SCALE).toFloat()
                     leaveBadge.translationY = dp(7f * BADGE_SCALE).toFloat()
-                    addView(leaveBadge, frameParams(dp(leaveBadge.side), dp(leaveBadge.side), Gravity.CENTER))
+                    addView(leaveBadge, frameParams(dp(LEAVE_BADGE_SIZE), dp(LEAVE_BADGE_SIZE), Gravity.CENTER))
                 }
 
                 Icon.GIFT -> addView(
@@ -281,7 +323,8 @@ internal class VoiceLoungeBottomBar(
         }
 
         fun setMuted(muted: Boolean) {
-            micGlyph.glyph = if (muted) GradientGlyphView.Glyph.MIC_SLASH else GradientGlyphView.Glyph.MIC
+            val resId = if (muted) R.drawable.livekit_voicelounge_bar_muted else R.drawable.livekit_voicelounge_bar_mic
+            micGlyph.setImageResource(resId)
             contentDescription = context.getString(
                 if (muted) R.string.livekit_voicelounge_living_unmute else R.string.livekit_voicelounge_living_mute,
             )
@@ -300,54 +343,12 @@ internal class VoiceLoungeBottomBar(
             const val MIC_BOX_SIZE = 28
             const val AUDIO_ICON_SIZE = 20
             const val BADGE_SCALE = MIC_BOX_SIZE / 24f
-        }
-    }
-
-    private class GradientGlyphView(context: Context, glyph: Glyph, private val lineWidth: Float) : View(context) {
-        enum class Glyph { MIC, MIC_SLASH }
-
-        var glyph: Glyph = glyph
-            set(value) {
-                if (field == value) return
-                field = value
-                invalidate()
-            }
-
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        }
-        private val path = Path()
-
-        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-            super.onSizeChanged(w, h, oldw, oldh)
-            paint.shader = BottomBarStyle.glyphShader(w.toFloat(), h.toFloat())
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val scale = width / 24f
-            paint.strokeWidth = lineWidth * scale
-            path.reset()
-            path.addRoundRect(RectF(9f, 3f, 15f, 14f), 3f, 3f, Path.Direction.CW)
-            path.moveTo(6f, 11f)
-            path.arcTo(RectF(6f, 5f, 18f, 17f), 180f, -180f, false)
-            path.moveTo(12f, 17f)
-            path.lineTo(12f, 21f)
-            path.moveTo(8.5f, 21f)
-            path.lineTo(15.5f, 21f)
-            if (glyph == Glyph.MIC_SLASH) {
-                path.moveTo(3.5f, 3.5f)
-                path.lineTo(20.5f, 20.5f)
-            }
-            val matrix = android.graphics.Matrix().apply { setScale(scale, scale) }
-            path.transform(matrix)
-            canvas.drawPath(path, paint)
+            const val LEAVE_BADGE_SIZE = 11
         }
     }
 
     private class GradientImageView(context: Context, @DrawableRes res: Int) : View(context) {
-        private val drawable = androidx.core.content.ContextCompat.getDrawable(context, res)?.mutate()
+        private var drawable = androidx.core.content.ContextCompat.getDrawable(context, res)?.mutate()
         private val gradientPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN)
         }
@@ -355,6 +356,11 @@ internal class VoiceLoungeBottomBar(
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
             super.onSizeChanged(w, h, oldw, oldh)
             gradientPaint.shader = BottomBarStyle.glyphShader(w.toFloat(), h.toFloat())
+        }
+
+        fun setImageResource(@DrawableRes res: Int) {
+            drawable = androidx.core.content.ContextCompat.getDrawable(context, res)?.mutate()
+            invalidate()
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -373,34 +379,6 @@ internal class VoiceLoungeBottomBar(
             image.draw(canvas)
             canvas.drawRect(0f, 0f, w, h, gradientPaint)
             canvas.restoreToCount(saved)
-        }
-    }
-
-    private class LeaveBadgeView(context: Context, private val radius: Float) : View(context) {
-        val side: Int = kotlin.math.ceil(radius * 2 + 2).toInt()
-
-        private val cutoutPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BottomBarStyle.BADGE_CUTOUT }
-        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-        }
-
-        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-            super.onSizeChanged(w, h, oldw, oldh)
-            strokePaint.shader = BottomBarStyle.glyphShader(w.toFloat(), h.toFloat())
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val density = resources.displayMetrics.density
-            val cx = width / 2f
-            val cy = height / 2f
-            val r = radius * density
-            canvas.drawCircle(cx, cy, r + 0.6f * density, cutoutPaint)
-            strokePaint.strokeWidth = 1.3f * r / 3.6f
-            canvas.drawCircle(cx, cy, r, strokePaint)
-            val arm = 1.4f * r / 3.6f
-            canvas.drawLine(cx - arm, cy - arm, cx + arm, cy + arm, strokePaint)
-            canvas.drawLine(cx + arm, cy - arm, cx - arm, cy + arm, strokePaint)
         }
     }
 
@@ -428,7 +406,7 @@ internal class VoiceLoungeBottomBar(
             }
             addView(icon, frameParams(iconSize, iconSize, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
             icon.translationY = dp(13.5f) - iconSize / 2f
-            val title = liveText(context, LiveTheme.TextRole.CONTROL, LiveTheme.TextTone.SECONDARY, Gravity.CENTER)
+            val title = barLabel(context, Gravity.CENTER)
             title.text = context.getString(R.string.livekit_voicelounge_room_comic)
             title.applyBottomBarShadow()
             addView(title, frameParams(MATCH, dp(16), Gravity.TOP, top = dp(30)))
@@ -453,8 +431,7 @@ internal class VoiceLoungeBottomBar(
         title: String,
     ) : FrameLayout(context) {
         private val iconView = ImageView(context)
-        private val titleLabel =
-            liveText(context, LiveTheme.TextRole.CONTROL, LiveTheme.TextTone.SECONDARY, Gravity.CENTER)
+        private val titleLabel = barLabel(context, Gravity.CENTER)
 
         init {
             clipChildren = false
@@ -463,6 +440,12 @@ internal class VoiceLoungeBottomBar(
             addView(iconView, frameParams(size, size, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
             iconView.translationY = dp(ICON_CENTER_Y + iconCenterOffset) - size / 2f
             titleLabel.maxLines = 1
+            titleLabel.ellipsize = TextUtils.TruncateAt.END
+            val maxTextSize = titleLabel.textSize.toInt().coerceAtLeast(1)
+            val minTextSize = (maxTextSize * 0.7f).toInt().coerceAtLeast(1)
+            TextViewCompat.setAutoSizeTextTypeUniformWithPresetSizes(
+                titleLabel, (minTextSize..maxTextSize).toList().toIntArray(), TypedValue.COMPLEX_UNIT_PX,
+            )
             titleLabel.applyBottomBarShadow()
             addView(titleLabel, frameParams(MATCH, dp(16), Gravity.TOP, top = dp(30)))
             minimumWidth = dp(34)
@@ -483,13 +466,21 @@ internal class VoiceLoungeBottomBar(
             private const val ICON_CENTER_Y = 13.5f
 
             fun fittingWidth(context: Context, title: String): Int {
-                val label = liveText(context, LiveTheme.TextRole.CONTROL, LiveTheme.TextTone.SECONDARY)
+                val label = barLabel(context)
                 val width = kotlin.math.ceil(label.paint.measureText(title)).toInt()
                 return maxOf(context.dp(34), width)
             }
         }
     }
 }
+
+private fun barLabel(context: Context, gravity: Int = Gravity.START or Gravity.CENTER_VERTICAL) = liveText(
+    context,
+    LiveTheme.TextRole.CONTROL,
+    LiveTheme.TextTone.SECONDARY,
+    gravity,
+    sizeOffset = VoiceLoungeFont.LIVING_OFFSET,
+)
 
 private fun TextView.applyBottomBarShadow() {
     setShadowLayer(context.dp(2).toFloat(), 0f, context.dp(1).toFloat(), blackAlpha(0.35f))

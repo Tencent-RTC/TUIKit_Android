@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <View
+        android:id="@+id/livekit_landscape_top_gradient"
+        android:layout_width="match_parent"
+        android:layout_height="105dp"
+        android:layout_gravity="top"
+        android:background="@drawable/livekit_landscape_top_gradient" />
+
+    <View
+        android:id="@+id/livekit_landscape_bottom_gradient"
+        android:layout_width="match_parent"
+        android:layout_height="96dp"
+        android:layout_gravity="bottom"
+        android:background="@drawable/livekit_landscape_bottom_gradient" />
+
+    <!-- Left-side barrage stream: 30dp from start, 200x150dp, 10dp above bottomBar. -->
+    <com.trtc.uikit.livekit.common.barrage.BarrageStreamView
+        android:id="@+id/livekit_landscape_message_list"
+        android:layout_width="200dp"
+        android:layout_height="150dp"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="30dp"
+        android:layout_marginBottom="68dp" />
+
+    <com.trtc.uikit.livekit.common.like.LikeAnimationView
+        android:id="@+id/livekit_overlay_like_animation"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <LinearLayout
+        android:id="@+id/livekit_landscape_top_bar"
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:layout_gravity="top"
+        android:layout_marginStart="30dp"
+        android:layout_marginTop="28dp"
+        android:layout_marginEnd="30dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:id="@+id/livekit_landscape_back"
+            android:layout_width="28dp"
+            android:layout_height="36dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/livekit_return_arrow" />
+
+        <com.trtc.uikit.livekit.player.living.hostinfo.HostInfoView
+            android:id="@+id/livekit_landscape_host_info"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/livekit_landscape_quality"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:background="@drawable/livekit_landscape_quality_bg"
+            android:gravity="center"
+            android:minWidth="72dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/livekit_player_more_quality"
+            android:textColor="@android:color/white"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/livekit_landscape_bottom_bar"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:layout_gravity="bottom"
+        android:layout_marginStart="30dp"
+        android:layout_marginEnd="30dp"
+        android:layout_marginBottom="18dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:id="@+id/livekit_landscape_comment_entry_container"
+            android:layout_width="120dp"
+            android:layout_height="40dp">
+
+            <TextView
+                android:id="@+id/livekit_landscape_comment_entry"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/livekit_barrage_composer_bg"
+                android:gravity="center_vertical"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:paddingStart="14dp"
+                android:paddingEnd="48dp"
+                android:text="@string/livekit_player_comment_placeholder"
+                android:textColor="#80FFFFFF"
+                android:textSize="12sp" />
+
+            <ImageView
+                android:id="@+id/livekit_landscape_comment_emoji"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_gravity="center_vertical|end"
+                android:layout_marginEnd="10dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/live_emoji_icon" />
+        </FrameLayout>
+
+        <ImageView
+            android:id="@+id/livekit_landscape_danmaku_toggle"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_marginStart="14dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/livekit_barrage_toggle_on" />
+
+        <ImageView
+            android:id="@+id/livekit_landscape_danmaku_settings"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_marginStart="14dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/livekit_barrage_toggle_settings" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <ImageView
+            android:id="@+id/livekit_landscape_gift"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_marginStart="14dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/livekit_player_gift" />
+
+        <ImageView
+            android:id="@+id/livekit_landscape_like"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_marginStart="14dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/livekit_player_like" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/livekit_landscape_drawer"
+        android:layout_width="354dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:visibility="gone" />
+</merge>

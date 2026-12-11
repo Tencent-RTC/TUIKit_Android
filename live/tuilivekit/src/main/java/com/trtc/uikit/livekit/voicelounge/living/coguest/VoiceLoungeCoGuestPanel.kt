@@ -41,6 +41,7 @@ import com.trtc.uikit.livekit.voicelounge.whiteAlpha
 import com.trtc.uikit.livekit.voicelounge.withAlpha
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStatus
+import io.trtc.tuikit.atomicxcore.api.live.CoGuestStore
 import io.trtc.tuikit.atomicxcore.api.live.LiveSeatStore
 import io.trtc.tuikit.atomicxcore.api.live.SeatUserInfo
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
@@ -98,8 +99,10 @@ internal class VoiceLoungeCoGuestManagePanel(
 
     private fun render() {
         listView.removeAllViews()
-        val connected = coGuest.connectedUsers
-        val applicants = coGuest.applicants
+        val state = CoGuestStore.create(liveID).coGuestState
+        val selfID = LoginStore.shared.loginState.loginUserInfo.value?.userID.orEmpty()
+        val connected = state.connected.value.filter { it.userID != selfID }
+        val applicants = state.applicants.value
         val isSeatFull = seatStore.hasNoFreeGuestSeat
 
         addHeader(
@@ -110,15 +113,17 @@ internal class VoiceLoungeCoGuestManagePanel(
         } else {
             connected.forEachIndexed { index, user ->
                 val userID = user.userID
-                addUser(
+                addUserRow(
                     name = user.userName.ifEmpty { userID },
                     avatarURL = user.avatarURL,
-                    title = context.getString(R.string.livekit_voicelounge_comic_hang_up),
-                    showsMic = false,
-                    style = ButtonStyle.DESTRUCTIVE,
-                    isEnabled = true,
+                    actions = listOf(
+                        RowAction(
+                            title = context.getString(R.string.livekit_voicelounge_comic_hang_up),
+                            style = ButtonStyle.DESTRUCTIVE,
+                        ) { hangUp(userID) },
+                    ),
                     isLast = index == connected.lastIndex,
-                ) { hangUp(userID) }
+                )
             }
         }
 
@@ -132,24 +137,30 @@ internal class VoiceLoungeCoGuestManagePanel(
         } else {
             applicants.forEachIndexed { index, user ->
                 val userID = user.userID
-                val (style, title, showsMic) = if (isSeatFull) {
-                    Triple(
-                        ButtonStyle.DISABLED,
-                        context.getString(R.string.livekit_player_coguest_error_seat_full),
-                        false,
-                    )
-                } else {
-                    Triple(ButtonStyle.TINTED, context.getString(R.string.livekit_voicelounge_comic_connect), true)
-                }
-                addUser(
+                val acceptEnabled = !isSeatFull && userID !in coGuest.pendingUserIDs
+                val rejectEnabled = userID !in coGuest.pendingUserIDs
+                addUserRow(
                     name = user.userName.ifEmpty { userID },
                     avatarURL = user.avatarURL,
-                    title = title,
-                    showsMic = showsMic,
-                    style = style,
-                    isEnabled = !isSeatFull && userID !in coGuest.pendingUserIDs,
+                    actions = listOf(
+                        RowAction(
+                            title = if (isSeatFull) {
+                                context.getString(R.string.livekit_player_coguest_error_seat_full)
+                            } else {
+                                context.getString(R.string.livekit_voicelounge_comic_connect)
+                            },
+                            style = if (isSeatFull) ButtonStyle.DISABLED else ButtonStyle.TINTED,
+                            showsMic = !isSeatFull,
+                            isEnabled = acceptEnabled,
+                        ) { coGuest.accept(userID) },
+                        RowAction(
+                            title = context.getString(R.string.livekit_voicelounge_comic_reject_apply),
+                            style = ButtonStyle.DESTRUCTIVE,
+                            isEnabled = rejectEnabled,
+                        ) { coGuest.reject(userID) },
+                    ),
                     isLast = index == applicants.lastIndex,
-                ) { coGuest.accept(userID) }
+                )
             }
         }
     }
@@ -209,65 +220,28 @@ internal class VoiceLoungeCoGuestManagePanel(
         )
     }
 
-    @Suppress("LongParameterList")
-    private fun addUser(
-        name: String,
-        avatarURL: String,
-        title: String,
-        showsMic: Boolean,
-        style: ButtonStyle,
-        isEnabled: Boolean,
-        isLast: Boolean,
-        onTap: () -> Unit,
-    ) {
-        val card = FrameLayout(context)
-        card.background = cardBackground(top = false, bottom = isLast)
+    private data class RowAction(
+        val title: String,
+        val style: ButtonStyle,
+        val showsMic: Boolean = false,
+        val isEnabled: Boolean = true,
+        val onClick: () -> Unit,
+    )
+
+    private fun addUserRow(name: String, avatarURL: String, actions: List<RowAction>, isLast: Boolean) {
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = cardBackground(top = false, bottom = isLast)
+            setPadding(context.dp(16), 0, context.dp(12), 0)
+        }
         val avatar = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = ovalDrawable(VoiceLoungeColor.overlayBase)
             clipOval()
             loadUrl(avatarURL, R.drawable.livekit_livelist_default_avatar)
         }
-        card.addView(
-            avatar, frameParams(context.dp(44), context.dp(44), Gravity.CENTER_VERTICAL, start = context.dp(16))
-        )
-
-        val button = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(context.dp(12), 0, context.dp(12), 0)
-            val (fill, stroke) = when (style) {
-                ButtonStyle.TINTED -> skin.deep.withAlpha(0.55f) to skin.mid.withAlpha(0.8f)
-                ButtonStyle.DESTRUCTIVE -> VoiceLoungeColor.rose.withAlpha(0.55f) to VoiceLoungeColor.rose.withAlpha(
-                    0.8f
-                )
-
-                ButtonStyle.DISABLED -> whiteAlpha(0.06f) to whiteAlpha(0.06f)
-            }
-            background = roundedDrawable(fill, context.dp(10).toFloat(), context.dp(1), stroke)
-            if (showsMic) {
-                val mic = ImageView(context).apply {
-                    setImageResource(R.drawable.livekit_coguest_mic)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                }
-                addView(mic, linearParams(context.dp(14), context.dp(14), end = context.dp(4)))
-            }
-            val label = TextView(context).apply {
-                text = title
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                setTextColor(if (style == ButtonStyle.DISABLED) whiteAlpha(0.4f) else Color.WHITE)
-                includeFontPadding = false
-            }
-            addView(label, linearParams(WRAP, WRAP))
-            this.isEnabled = isEnabled
-            alpha = if (isEnabled || style == ButtonStyle.DISABLED) 1f else 0.5f
-            setOnClickListener { if (isEnabled) onTap() }
-        }
-        card.addView(
-            button, frameParams(WRAP, context.dp(32), Gravity.CENTER_VERTICAL or Gravity.END, end = context.dp(16))
-        )
-
+        card.addView(avatar, linearParams(context.dp(44), context.dp(44)))
         val nameLabel = TextView(context).apply {
             text = name
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -275,16 +249,47 @@ internal class VoiceLoungeCoGuestManagePanel(
             includeFontPadding = false
             singleLineEnd()
         }
-        card.addView(
-            nameLabel,
-            frameParams(
-                MATCH, WRAP, Gravity.CENTER_VERTICAL, start = context.dp(16 + 44 + 16), end = context.dp(16 + 96 + 12)
-            ),
-        )
+        card.addView(nameLabel, linearParams(0, WRAP, 1f, start = context.dp(14), end = context.dp(10)))
+        actions.forEachIndexed { index, action ->
+            card.addView(
+                actionButton(action),
+                linearParams(WRAP, context.dp(32), start = if (index == 0) 0 else context.dp(8)),
+            )
+        }
         listView.addView(
             card,
             linearParams(MATCH, context.dp(USER_HEIGHT), start = context.dp(CARD_INSET), end = context.dp(CARD_INSET))
         )
+    }
+
+    private fun actionButton(action: RowAction): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        setPadding(context.dp(12), 0, context.dp(12), 0)
+        val (fill, stroke) = when (action.style) {
+            ButtonStyle.TINTED -> skin.deep.withAlpha(0.55f) to skin.mid.withAlpha(0.8f)
+            ButtonStyle.DESTRUCTIVE -> VoiceLoungeColor.rose.withAlpha(0.55f) to VoiceLoungeColor.rose.withAlpha(0.8f)
+            ButtonStyle.DISABLED -> whiteAlpha(0.06f) to whiteAlpha(0.06f)
+        }
+        background = roundedDrawable(fill, context.dp(10).toFloat(), context.dp(1), stroke)
+        if (action.showsMic) {
+            val mic = ImageView(context).apply {
+                setImageResource(R.drawable.livekit_coguest_mic)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+            addView(mic, linearParams(context.dp(14), context.dp(14), end = context.dp(4)))
+        }
+        val label = TextView(context).apply {
+            text = action.title
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(if (action.style == ButtonStyle.DISABLED) whiteAlpha(0.4f) else Color.WHITE)
+            includeFontPadding = false
+        }
+        addView(label, linearParams(WRAP, WRAP))
+        isEnabled = action.isEnabled
+        alpha = if (action.isEnabled || action.style == ButtonStyle.DISABLED) 1f else 0.5f
+        setOnClickListener { if (action.isEnabled) action.onClick() }
     }
 
     private companion object {

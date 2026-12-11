@@ -112,11 +112,10 @@ internal class VoiceLoungeStatusPanel(
             }
         }
         activeScope.launch {
-            audienceStore.liveAudienceState.audienceCount
-                .map { maxOf(0, it) }.distinctUntilChanged().collect {
-                    onlineCount = it
-                    refreshStatistics()
-                }
+            audienceStore.liveAudienceState.audienceCount.map { maxOf(0, it) }.distinctUntilChanged().collect {
+                onlineCount = it
+                refreshStatistics()
+            }
         }
         activeScope.launch {
             likeStore.likeState.totalLikeCount.map { it.toInt() }.distinctUntilChanged().collect {
