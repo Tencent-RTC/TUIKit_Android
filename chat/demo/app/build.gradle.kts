@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -7,6 +9,8 @@ val appVersionCode = (findProperty("VERSION_CODE") as String?
     ?: System.getenv("VERSION_CODE"))?.toIntOrNull() ?: 1
 val appVersionName = (findProperty("VERSION_NAME") as String?
     ?: System.getenv("VERSION_NAME")) ?: "1.0"
+
+val arm64Only = providers.gradleProperty("arm64Only").map(String::toBoolean).getOrElse(false)
 
 android {
     namespace = "io.trtc.tuikit.chat.app"
@@ -27,17 +31,45 @@ android {
     }
 
     buildTypes {
+        debug {
+            ndk {
+                abiFilters += if (arm64Only) listOf("arm64-v8a") else listOf("armeabi-v7a", "arm64-v8a")
+            }
+        }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            ndk {
+                abiFilters += listOf("arm64-v8a")
+            }
         }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            pickFirsts += listOf(
+                "**/libatomicengine.so",
+                "**/libImSDK.so",
+                "**/libc++_shared.so",
+                "**/libliteavsdk.so",
+                "**/libtxffmpeg.so",
+                "**/libtxsoundtouch.so",
+                "**/libtcpcore-master.so",
+                "**/libtcpdownloadproxy.so",
+                "**/libtcpthirdparties-master.so",
+            )
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 
@@ -45,8 +77,9 @@ dependencies {
     implementation(project(":uikit"))
     implementation(project(":atomic_x"))
     implementation(project(":tuicallkit-kt"))
-    implementation("com.tencent.imsdk:imsdk-plus:latest.release")
-    implementation("com.tencent.imsdk:timquic-plugin:latest.release")
+    implementation(project(":tuiroomkit"))
+    implementation("com.tencent.imsdk:imsdk-plus:9.2.7954")
+    implementation("com.tencent.imsdk:timquic-plugin:9.2.7954")
     implementation("com.tencent.liteav.tuikit:tuicore:9.0.+") {
         exclude("com.tencent.imsdk", "imsdk-plus")
     }
@@ -64,4 +97,3 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.10.0")
     implementation("com.google.code.gson:gson:2.9.1")
 }
-

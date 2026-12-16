@@ -16,12 +16,10 @@ internal class ContactListSearchBarView @JvmOverloads constructor(
             SearchBarConfig(
                 showBack = false,
                 showCancel = false,
-                inputHeightDp = 36,
                 debounceMs = 300L,
-                searchIconRes = R.drawable.contact_list_ic_search,
                 clearIconRes = R.drawable.contact_list_ic_search_clear,
-                paddingHorizontalDp = 16,
-                paddingVerticalDp = 16,
+                paddingVerticalDp = 0,
+                paddingBottomDp = 8,
                 expandTouchTargets = false
             )
         )

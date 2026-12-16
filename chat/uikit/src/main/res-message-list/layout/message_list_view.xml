@@ -15,6 +15,8 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
+    <!-- 下拉加载历史的指示器占用列表顶部独立的 40dp（8 + 24 + 8），列表顶部约束到它的下方，
+         不再浮在第一条消息上；GONE 时 ConstraintLayout 忽略其外边距，列表回到原位置 -->
     <ProgressBar
         android:id="@+id/message_list_loading_older"
         style="?android:attr/progressBarStyleSmall"
@@ -22,20 +24,11 @@
         android:layout_height="24dp"
         android:indeterminate="true"
         android:visibility="gone"
-        android:elevation="4dp"
-        app:layout_constraintTop_toBottomOf="@+id/message_list_join_call_banner"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        android:layout_marginTop="8dp" />
-
-    <FrameLayout
-        android:id="@+id/message_list_join_call_banner"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:visibility="gone"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        app:layout_constraintEnd_toEndOf="parent"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="8dp" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/message_list_recycler_view"
@@ -43,11 +36,13 @@
         android:layout_height="0dp"
         android:clipToPadding="false"
         android:layoutDirection="locale"
-        app:layout_constraintTop_toBottomOf="@+id/message_list_join_call_banner"
-        app:layout_constraintBottom_toTopOf="@+id/message_list_multi_select_bar"
+        app:layout_constraintTop_toBottomOf="@+id/message_list_loading_older"
+        app:layout_constraintBottom_toTopOf="@+id/message_list_loading_newer"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
+    <!-- 加载更新消息的指示器与顶部一致：占用列表底部独立的 40dp（8 + 24 + 8），列表底部约束到它的上方，
+         不浮在消息上；GONE 时 ConstraintLayout 忽略其外边距，列表底部回到多选栏上方 -->
     <ProgressBar
         android:id="@+id/message_list_loading_newer"
         style="?android:attr/progressBarStyleSmall"
@@ -55,10 +50,10 @@
         android:layout_height="24dp"
         android:indeterminate="true"
         android:visibility="gone"
-        android:elevation="4dp"
         app:layout_constraintBottom_toTopOf="@+id/message_list_multi_select_bar"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
+        android:layout_marginTop="8dp"
         android:layout_marginBottom="8dp" />
 
     <androidx.cardview.widget.CardView
@@ -113,8 +108,19 @@
         android:visibility="gone"
         app:layout_constraintBottom_toTopOf="@+id/message_list_multi_select_bar"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/message_list_join_call_banner"
+        app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintVertical_bias="0.4" />
+
+    <FrameLayout
+        android:id="@+id/message_list_join_call_banner"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:visibility="gone"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
 
     <FrameLayout
         android:id="@+id/message_list_multi_select_bar"

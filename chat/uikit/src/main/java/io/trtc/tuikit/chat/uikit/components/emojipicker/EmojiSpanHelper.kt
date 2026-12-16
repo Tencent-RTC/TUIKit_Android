@@ -3,6 +3,7 @@ import android.content.Context
 import android.graphics.drawable.Drawable
 import android.text.Spannable
 import android.text.SpannableStringBuilder
+import android.text.style.ImageSpan
 import android.util.LruCache
 import android.view.View
 import android.widget.EditText
@@ -24,6 +25,7 @@ object EmojiSpanHelper {
         text: String,
         textSizePx: Float,
         requestView: View? = null,
+        inlineEmojiSizePx: Int? = null,
         onResult: (CharSequence) -> Unit
     ) {
         if (text.isEmpty()) {
@@ -31,7 +33,13 @@ object EmojiSpanHelper {
             return
         }
 
-        val emojiSize = (textSizePx * 1.5f).toInt()
+        // inlineEmojiSizePx != null: fixed-size emoji centered in the line without changing line height
+        val emojiSize = inlineEmojiSizePx ?: (textSizePx * 1.5f).toInt()
+        val createSpan: (Drawable) -> ImageSpan = if (inlineEmojiSizePx != null) {
+            { drawable -> InlineEmojiSpan(drawable) }
+        } else {
+            { drawable -> CenterImageSpan(drawable) }
+        }
         val spannable = SpannableStringBuilder(text)
         val sortedKeys = EmojiManager.sortedLittleEmojiKeyList
 
@@ -43,8 +51,7 @@ object EmojiSpanHelper {
                 val endIndex = startIndex + emojiKey.length
                 val cachedDrawable = EmojiManager.getCachedEmojiDrawable(emojiKey)
                 if (cachedDrawable != null) {
-                    cachedDrawable.setBounds(0, 0, emojiSize, emojiSize)
-                    val imageSpan = CenterImageSpan(cachedDrawable)
+                    val imageSpan = createSpan(EmojiTrim.trim(cachedDrawable, EmojiManager.findEmojiByKey(emojiKey), emojiSize))
                     spannable.setSpan(
                         imageSpan,
                         startIndex,
@@ -80,10 +87,9 @@ object EmojiSpanHelper {
                         resource: Drawable,
                         transition: Transition<in Drawable>?
                     ) {
-                        val spanDrawable = resource.newDrawableForSpan()
-                        spanDrawable.setBounds(0, 0, emojiSize, emojiSize)
+                        val spanDrawable = EmojiTrim.trim(resource.newDrawableForSpan(), emoji, emojiSize)
                         if (start < spannable.length && end <= spannable.length) {
-                            val imageSpan = CenterImageSpan(spanDrawable)
+                            val imageSpan = createSpan(spanDrawable)
                             spannable.setSpan(
                                 imageSpan,
                                 start,
@@ -124,7 +130,7 @@ object EmojiSpanHelper {
             return
         }
 
-        val emojiSize = (textSizePx * 1.5f).toInt()
+        val emojiSize = (textSizePx * EmojiTrim.SUMMARY_EMOJI_SIZE_RATIO).toInt()
         val spannable = SpannableStringBuilder(text)
 
         val pendingLoads = mutableListOf<PendingEmojiSpan>()
@@ -135,8 +141,7 @@ object EmojiSpanHelper {
                 val endIndex = startIndex + matchText.length
                 val cachedDrawable = EmojiManager.getCachedEmojiDrawable(emoji.key)
                 if (cachedDrawable != null) {
-                    cachedDrawable.setBounds(0, 0, emojiSize, emojiSize)
-                    val imageSpan = CenterImageSpan(cachedDrawable)
+                    val imageSpan = InlineEmojiSpan(EmojiTrim.trim(cachedDrawable, emoji, emojiSize))
                     spannable.setSpan(
                         imageSpan,
                         startIndex,
@@ -172,10 +177,9 @@ object EmojiSpanHelper {
                         if (start >= 0 && end <= spannable.length &&
                             spannable.substring(start, end) == matchText
                         ) {
-                            val spanDrawable = resource.newDrawableForSpan()
-                            spanDrawable.setBounds(0, 0, emojiSize, emojiSize)
+                            val spanDrawable = EmojiTrim.trim(resource.newDrawableForSpan(), emoji, emojiSize)
                             spannable.setSpan(
-                                CenterImageSpan(spanDrawable),
+                                InlineEmojiSpan(spanDrawable),
                                 start,
                                 end,
                                 Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
@@ -234,14 +238,13 @@ object EmojiSpanHelper {
         val content = editText.text ?: return
         if (content.isEmpty()) return
 
-        val textSizePx = editText.textSize
-        val emojiSize = (textSizePx * 1.5f).toInt()
+        val emojiSize = inlineEmojiSizePx(editText)
         val spannable = content
         val sortedKeys = EmojiManager.sortedLittleEmojiKeyList
 
-        val existingSpans = spannable.getSpans(0, spannable.length, CenterImageSpan::class.java)
+        val existingSpans = spannable.getSpans(0, spannable.length, InlineEmojiSpan::class.java)
         val existingSpanRanges = mutableSetOf<Pair<Int, Int>>()
-        val invalidSpans = mutableListOf<CenterImageSpan>()
+        val invalidSpans = mutableListOf<InlineEmojiSpan>()
         val pendingLoads = mutableListOf<Triple<Int, Int, String>>()
         val originalText = content.toString()
 
@@ -275,8 +278,9 @@ object EmojiSpanHelper {
                 if (startIndex >= 0 && endIndex <= spannable.length && !existingSpanRanges.contains(range)) {
                     val cachedDrawable = EmojiManager.getCachedEmojiDrawable(emojiKey)
                     if (cachedDrawable != null) {
-                        cachedDrawable.setBounds(0, 0, emojiSize, emojiSize)
-                        val imageSpan = CenterImageSpan(cachedDrawable)
+                        val imageSpan = InlineEmojiSpan(
+                            EmojiTrim.trim(cachedDrawable, EmojiManager.findEmojiByKey(emojiKey), emojiSize)
+                        )
                         spannable.setSpan(
                             imageSpan,
                             startIndex,
@@ -349,8 +353,7 @@ object EmojiSpanHelper {
                         resource: Drawable,
                         transition: Transition<in Drawable>?
                     ) {
-                        val spanDrawable = resource.newDrawableForSpan()
-                        spanDrawable.setBounds(0, 0, emojiSize, emojiSize)
+                        val spanDrawable = EmojiTrim.trim(resource.newDrawableForSpan(), emoji, emojiSize)
                         editText.post {
                             if (!editText.isAttachedToWindow) return@post
                             val editable = editText.text ?: return@post
@@ -358,13 +361,13 @@ object EmojiSpanHelper {
                             if (start < 0 || end > editable.length || editable.substring(start, end) != key) {
                                 return@post
                             }
-                            val existingSpans = editable.getSpans(start, end, CenterImageSpan::class.java)
+                            val existingSpans = editable.getSpans(start, end, InlineEmojiSpan::class.java)
                             val hasExistingSpan = existingSpans.any { span ->
                                 editable.getSpanStart(span) == start && editable.getSpanEnd(span) == end
                             }
                             if (!hasExistingSpan) {
                                 editable.setSpan(
-                                    CenterImageSpan(spanDrawable),
+                                    InlineEmojiSpan(spanDrawable),
                                     start,
                                     end,
                                     Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
@@ -378,6 +381,10 @@ object EmojiSpanHelper {
                 })
         }
     }
+
+    /** Inline emoji size for bubbles and the input field, see [EmojiTrim.INLINE_EMOJI_SIZE_DP]. */
+    fun inlineEmojiSizePx(view: View): Int =
+        (EmojiTrim.INLINE_EMOJI_SIZE_DP * view.resources.displayMetrics.density).toInt()
 
     private fun glideWith(context: Context, requestView: View?): RequestManager {
         return if (requestView != null) {

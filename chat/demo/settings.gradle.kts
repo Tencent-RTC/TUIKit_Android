@@ -31,9 +31,9 @@ pluginManagement {
                 includeGroupByRegex("androidx.*")
             }
         }
+        mavenCentral()
         maven("https://mirrors.tencent.com/nexus/repository/maven-public/")
         maven("https://mirrors.tencent.com/repository/maven/liteavsdk")
-        mavenCentral()
         gradlePluginPortal()
     }
 }
@@ -42,9 +42,9 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
         google()
+        mavenCentral()
         maven("https://mirrors.tencent.com/nexus/repository/maven-public/")
         maven("https://mirrors.tencent.com/repository/maven/liteavsdk")
-        mavenCentral()
     }
 }
 
@@ -60,3 +60,6 @@ project(":atomic_x").projectDir = file("${settingsDir.path}/../../atomic_x")
 
 include(":tuicallkit-kt")
 project(":tuicallkit-kt").projectDir = file("${settingsDir.path}/../../call/tuicallkit-kt")
+
+include(":tuiroomkit")
+project(":tuiroomkit").projectDir = file("${settingsDir.path}/../../room/tuiroomkit")

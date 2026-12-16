@@ -5,7 +5,8 @@ import io.trtc.tuikit.atomicx.common.util.TUIEventBus
 import io.trtc.tuikit.atomicxcore.impl.common.DataReport
 import io.trtc.tuikit.atomicxcore.impl.common.InteractionMetrics
 
-internal object AtomicCallEventPublisher {
+object AtomicCallEventPublisher {
+    var canStartCall: (() -> Boolean)? = null
     const val MEDIA_TYPE_AUDIO = "audio"
     const val MEDIA_TYPE_VIDEO = "video"
 
@@ -25,7 +26,7 @@ internal object AtomicCallEventPublisher {
     ) {
         DataReport.reportInteractionMetrics(InteractionMetrics.CHAT_INVOKE_CALL)
 
-        if (participantIds.isEmpty()) {
+        if (participantIds.isEmpty() || canStartCall?.invoke() == false) {
             return
         }
         val data = mutableMapOf<String, Any?>(
@@ -45,7 +46,7 @@ internal object AtomicCallEventPublisher {
     }
 
     fun publishStartJoin(callId: String) {
-        if (callId.isEmpty()) {
+        if (callId.isEmpty() || canStartCall?.invoke() == false) {
             return
         }
         TUIEventBus.shared.publish(

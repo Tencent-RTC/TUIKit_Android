@@ -1,7 +1,6 @@
 package io.trtc.tuikit.chat.demo.settings
 
 import io.trtc.tuikit.chat.demo.common.BaseActivity
-
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -20,8 +19,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.app.R
 import io.trtc.tuikit.chat.uikit.components.ai.AiMediaProcessManager
 import io.trtc.tuikit.chat.uikit.components.ai.tts.CustomVoiceItem
@@ -33,10 +30,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class VoiceSelectActivity : BaseActivity() {
 
-    private val themeStore by lazy { ThemeStore.shared(this) }
+    private val themeStore by lazy { ChatThemeStore.shared(this) }
     private var activityScope: CoroutineScope? = null
 
     private lateinit var rootContainer: LinearLayout
@@ -50,7 +49,7 @@ class VoiceSelectActivity : BaseActivity() {
     private lateinit var recyclerView: RecyclerView
     private lateinit var progressBar: ProgressBar
 
-    private lateinit var colors: ColorTokens
+    private lateinit var colors: ChatColorTokens
 
     private val defaultVoices: List<CustomVoiceItem> by lazy { defaultVoiceList(this) }
     private val customVoices = mutableListOf<CustomVoiceItem>()
@@ -77,7 +76,7 @@ class VoiceSelectActivity : BaseActivity() {
         }
         setContentView(R.layout.demo_activity_voice_select)
 
-        colors = themeStore.themeState.value.currentTheme.tokens.color
+        colors = themeStore.themeState.value.colors
 
         rootContainer = findViewById(R.id.demo_voiceSelectRoot)
         headerContainer = findViewById(R.id.demo_chatHeaderContainer)
@@ -90,9 +89,10 @@ class VoiceSelectActivity : BaseActivity() {
         recyclerView = findViewById(R.id.demo_voiceSelectRecycler)
         progressBar = findViewById(R.id.demo_voiceSelectProgress)
 
-        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { _, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.updatePadding(top = systemBars.top)
+            // 状态栏区域由标题栏背景铺满，与标题栏同色
+            headerContainer.updatePadding(top = systemBars.top)
             recyclerView.updatePadding(bottom = systemBars.bottom)
             insets
         }
@@ -116,7 +116,7 @@ class VoiceSelectActivity : BaseActivity() {
         activityScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         activityScope?.launch {
             themeStore.themeState.collectLatest { state ->
-                colors = state.currentTheme.tokens.color
+                colors = state.colors
                 applyColors(colors)
                 adapter.notifyDataSetChanged()
             }
@@ -190,14 +190,14 @@ class VoiceSelectActivity : BaseActivity() {
         )
     }
 
-    private fun applyColors(colors: ColorTokens) {
+    private fun applyColors(colors: ChatColorTokens) {
         rootContainer.setBackgroundColor(colors.bgColorOperate)
         recyclerView.setBackgroundColor(colors.bgColorOperate)
-        headerContainer.setBackgroundColor(colors.bgColorOperate)
+        headerContainer.setBackgroundColor(colors.bgColorTopBar)
         tvTitle.setTextColor(colors.textColorPrimary)
-        btnBack.imageTintList = ColorStateList.valueOf(colors.textColorSecondary)
-        headerDivider.setBackgroundColor(colors.strokeColorPrimary)
-        progressBar.indeterminateTintList = ColorStateList.valueOf(colors.textColorLink)
+        btnBack.imageTintList = ColorStateList.valueOf(colors.textColorPrimary)
+        headerDivider.visibility = View.GONE
+        progressBar.indeterminateTintList = ColorStateList.valueOf(colors.buttonColorPrimaryDefault)
     }
 
     private fun bindVoiceRowContent(content: View, item: CustomVoiceItem, custom: Boolean) {

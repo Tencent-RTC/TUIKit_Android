@@ -18,6 +18,7 @@ import io.trtc.tuikit.chat.uikit.components.conversationlist.config.Conversation
 import io.trtc.tuikit.chat.uikit.components.conversationlist.model.ConversationActionIDs
 import io.trtc.tuikit.chat.uikit.components.conversationlist.model.ConversationCustomAction
 import io.trtc.tuikit.chat.uikit.components.conversationlist.model.ConversationCustomActionContext
+import io.trtc.tuikit.chat.uikit.components.conversationlist.utils.ConversationUnreadClearer
 import io.trtc.tuikit.chat.uikit.components.conversationlist.utils.isUnread
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -250,16 +251,15 @@ class ConversationListViewModel(
     }
 
     fun clearMessage(conversationInfo: ConversationInfo) {
-        conversationListStore.clearConversationMessages(conversationInfo.conversationID)
+        ConversationUnreadClearer.clearMessages(
+            store = conversationListStore,
+            conversationID = conversationInfo.conversationID,
+            hasUnreadMark = conversationInfo.conversationMarkList.contains(ConversationMarkType.unread)
+        )
     }
 
     fun clearUnreadCount(conversationInfo: ConversationInfo) {
-        conversationListStore.clearConversationUnreadCount(conversationInfo.conversationID)
-        conversationListStore.markConversation(
-            listOf(conversationInfo.conversationID),
-            ConversationMarkType.unread,
-            false
-        )
+        ConversationUnreadClearer.clearConversationsUnread(conversationListStore, listOf(conversationInfo))
     }
 
     fun markAsUnRead(conversationInfo: ConversationInfo) {

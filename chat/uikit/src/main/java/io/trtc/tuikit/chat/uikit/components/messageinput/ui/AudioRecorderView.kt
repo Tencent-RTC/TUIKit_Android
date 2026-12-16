@@ -23,6 +23,7 @@ import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
@@ -42,9 +43,10 @@ import io.trtc.tuikit.chat.uikit.components.common.ChatDateTimeUtils
 import io.trtc.tuikit.chat.uikit.components.common.ChatPermissionHelper
 import io.trtc.tuikit.chat.uikit.components.messageinput.asr.RealtimeAsrAudioCapture
 import io.trtc.tuikit.chat.uikit.components.messageinput.asr.RealtimeAsrRecognizer
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.widget.basicwidget.toast.AtomicToast
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatToast
 import java.util.Locale
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.applyChatFont
 
 data class AudioRecorderViewConfig(
     val minDurationMs: Int = 1000,
@@ -326,36 +328,36 @@ class AudioRecorderView @JvmOverloads constructor(
         }
         when (result.resultCode) {
             AudioRecorderResultCode.ERROR_LESS_THAN_MIN_DURATION -> {
-                AtomicToast.show(
+                ChatToast.show(
                     context,
                     context.getString(R.string.message_input_audio_too_short),
-                    style = AtomicToast.Style.WARNING,
+                    style = ChatToast.Style.WARNING,
                 )
             }
 
             AudioRecorderResultCode.SUCCESS_EXCEED_MAX_DURATION -> {
-                AtomicToast.show(
+                ChatToast.show(
                     context,
                     context.getString(R.string.message_input_audio_time_limit_reached),
-                    style = AtomicToast.Style.WARNING,
+                    style = ChatToast.Style.WARNING,
                 )
             }
 
             AudioRecorderResultCode.ERROR_RECORD_PERMISSION_DENIED -> {
-                AtomicToast.show(
+                ChatToast.show(
                     context,
                     context.getString(R.string.message_input_record_audio_permission_settings_tip),
-                    style = AtomicToast.Style.WARNING,
+                    style = ChatToast.Style.WARNING,
                 )
             }
 
             AudioRecorderResultCode.ERROR_RECORD_INNER_FAIL,
             AudioRecorderResultCode.ERROR_STORAGE_UNAVAILABLE,
             AudioRecorderResultCode.ERROR_RECORDING -> {
-                AtomicToast.show(
+                ChatToast.show(
                     context,
                     context.getString(R.string.message_input_send_failed),
-                    style = AtomicToast.Style.ERROR
+                    style = ChatToast.Style.ERROR
                 )
             }
 
@@ -376,18 +378,18 @@ class AudioRecorderView @JvmOverloads constructor(
             ChatPermissionHelper.PERMISSION_MICROPHONE,
             object : PermissionCallback() {
                 override fun onGranted() {
-                    AtomicToast.show(
+                    ChatToast.show(
                         context,
                         context.getString(R.string.message_input_press_to_talk),
-                        style = AtomicToast.Style.SUCCESS,
+                        style = ChatToast.Style.SUCCESS,
                     )
                 }
 
                 override fun onDenied() {
-                    AtomicToast.show(
+                    ChatToast.show(
                         context,
                         context.getString(R.string.message_input_record_audio_permission_settings_tip),
-                        style = AtomicToast.Style.WARNING,
+                        style = ChatToast.Style.WARNING,
                     )
                 }
             }
@@ -474,7 +476,7 @@ private class AudioRecorderOverlay(
     private val density = context.resources.displayMetrics.density
 
     private val themeColors
-        get() = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        get() = ChatThemeStore.shared(context).themeState.value.colors
 
     private val rootView: FrameLayout = FrameLayout(context)
     private val backgroundView = OverlayGradientBackgroundView(context)
@@ -484,39 +486,39 @@ private class AudioRecorderOverlay(
     private var isDismissed = false
     private val bubbleView = RecognitionBubbleView(context).apply {
         val colors = themeColors
-        setBubbleColor(colors.buttonColorPrimaryDefault)
-        setContentColor(colors.textColorButton)
+        setBubbleColor(colors.bgColorBubbleOwn)
+        setContentColor(colors.textColorAntiPrimary)
+    }
+    private val arcView = RecordArcView(context)
+    private val arcIconView = ImageView(context).apply {
+        setImageResource(R.drawable.message_input_record_arc_icon)
     }
     private var lastReleaseAction = AudioRecorderReleaseAction.SEND_AUDIO
     private var realtimeActive = false
     private val statusTextView = TextView(context).apply {
         gravity = Gravity.CENTER
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        setTextColor(themeColors.textColorSecondary)
+        setTextColor(ColorUtils.setAlphaComponent(themeColors.textColorButton, STATUS_TEXT_ALPHA))
     }
-    private val cancelButtonView = TextView(context).apply {
-        gravity = Gravity.CENTER
-        setText(R.string.message_input_cancel)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        val colors = themeColors
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(colors.buttonColorSecondaryDefault)
-        }
-        setTextColor(colors.textColorPrimary)
+
+    // Ardot 02-17/02-18：左侧取消为 72pt 半透明圆 + 叉，激活时变 84pt 白底深色叉
+    private val cancelButtonView = ImageView(context).apply {
+        setImageResource(R.drawable.message_input_record_cancel_icon)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        contentDescription = context.getString(R.string.message_input_cancel)
     }
     private val transcribeButtonView = TextView(context).apply {
         gravity = Gravity.CENTER
-        setText(R.string.message_input_transcribe_to_text)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        // Ardot 02-17/02-18：圆按钮内为单字形（简繁「文」/英「Aa」/阿「نص」），22 Semibold
+        setText(R.string.message_input_transcribe_glyph)
+        contentDescription = context.getString(R.string.message_input_transcribe_to_text)
+        applyChatFont(ChatThemeStore.shared(context).themeState.value.fonts.pageTitle)
         val colors = themeColors
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(colors.buttonColorSecondaryDefault)
+            setColor(ColorUtils.setAlphaComponent(colors.textColorButton, ACTION_IDLE_ALPHA))
         }
-        setTextColor(colors.textColorPrimary)
+        setTextColor(colors.textColorButton)
     }
     private val popupWindow = PopupWindow(
         rootView,
@@ -545,16 +547,28 @@ private class AudioRecorderOverlay(
             ),
         )
 
-        val actionSize = (80 * density).toInt()
-        val actionHorizontalMargin = (72 * density).toInt()
+        // 底部弧形发送区（Ardot 02-17 #283:117，高 130，麦克风图标距弧顶 34）
+        val arcHeight = (ARC_HEIGHT_DP * density).toInt()
+        rootView.addView(
+            arcView,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, arcHeight, Gravity.BOTTOM),
+        )
+        val arcIconSize = (ARC_ICON_SIZE_DP * density).toInt()
+        val arcIconLp = FrameLayout.LayoutParams(arcIconSize, arcIconSize, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        arcIconLp.bottomMargin = arcHeight - ((ARC_ICON_TOP_DP * density).toInt()) - arcIconSize
+        rootView.addView(arcIconView, arcIconLp)
+
+        val actionSize = (ACTION_SIZE_DP * density).toInt()
+        val actionHorizontalMargin = (ACTION_HORIZONTAL_MARGIN_DP * density).toInt()
+        val actionBottomMargin = (ACTION_BOTTOM_MARGIN_DP * density).toInt()
         val cancelLp = FrameLayout.LayoutParams(actionSize, actionSize, Gravity.BOTTOM or Gravity.START)
         cancelLp.marginStart = actionHorizontalMargin
-        cancelLp.bottomMargin = (107 * density).toInt()
+        cancelLp.bottomMargin = actionBottomMargin
         rootView.addView(cancelButtonView, cancelLp)
 
         val transcribeLp = FrameLayout.LayoutParams(actionSize, actionSize, Gravity.BOTTOM or Gravity.END)
         transcribeLp.marginEnd = actionHorizontalMargin
-        transcribeLp.bottomMargin = (107 * density).toInt()
+        transcribeLp.bottomMargin = actionBottomMargin
         rootView.addView(transcribeButtonView, transcribeLp)
 
         val statusLp = FrameLayout.LayoutParams(
@@ -562,7 +576,7 @@ private class AudioRecorderOverlay(
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
         )
-        statusLp.bottomMargin = (199 * density).toInt()
+        statusLp.bottomMargin = ((ACTION_BOTTOM_MARGIN_DP + ACTION_SIZE_DP + STATUS_GAP_DP) * density).toInt()
         rootView.addView(statusTextView, statusLp)
 
         // 识别气泡浮在屏幕中部、按钮行上方，底边固定、内容多了往上长
@@ -689,36 +703,75 @@ private class AudioRecorderOverlay(
         }
         lastReleaseAction = releaseAction
         val statusText = statusTextFor(releaseAction, durationMs, maxDurationMs)
+        applyStatusLayout(releaseAction)
         statusTextView.text = statusText
         statusTextView.visibility = if (statusText.isEmpty()) View.GONE else View.VISIBLE
         val colors = themeColors
-        applyThemedBackground(colors.bgColorOperate)
-        statusTextView.setTextColor(colors.textColorSecondary)
+        applyThemedBackground()
+        statusTextView.setTextColor(ColorUtils.setAlphaComponent(colors.textColorButton, STATUS_TEXT_ALPHA))
 
         val cancelActive = releaseAction == AudioRecorderReleaseAction.CANCEL
         val transcribeActive = releaseAction == AudioRecorderReleaseAction.TRANSCRIBE
-        setCircleBackground(
-            cancelButtonView,
-            if (cancelActive) colors.buttonColorHangupDefault else colors.buttonColorSecondaryDefault,
+        cancelButtonView.setImageResource(
+            if (cancelActive) {
+                R.drawable.message_input_record_cancel_active_icon
+            } else {
+                R.drawable.message_input_record_cancel_icon
+            }
         )
-        cancelButtonView.setTextColor(if (cancelActive) colors.textColorButton else colors.textColorPrimary)
+        val cancelScale = if (cancelActive) ACTION_ACTIVE_SIZE_DP.toFloat() / ACTION_SIZE_DP else 1f
+        cancelButtonView.scaleX = cancelScale
+        cancelButtonView.scaleY = cancelScale
         setCircleBackground(
             transcribeButtonView,
-            if (transcribeActive) colors.buttonColorPrimaryDefault else colors.buttonColorSecondaryDefault,
+            if (transcribeActive) {
+                colors.listColorDefault
+            } else {
+                ColorUtils.setAlphaComponent(colors.textColorButton, ACTION_IDLE_ALPHA)
+            },
         )
-        transcribeButtonView.setTextColor(if (transcribeActive) colors.textColorButton else colors.textColorPrimary)
+        transcribeButtonView.setTextColor(
+            if (transcribeActive) colors.buttonColorPrimaryDefault else colors.textColorButton
+        )
+        // 松手发送时弧形区高亮浅色，滑到取消/转文字时弧形区变暗
+        val sendActive = releaseAction == AudioRecorderReleaseAction.SEND_AUDIO
+        arcView.setColors(
+            if (sendActive) colors.bgColorBottomBar else colors.floatingColorDefault,
+            if (sendActive) {
+                ColorUtils.blendARGB(colors.bgColorBottomBar, colors.textColorPrimary, ARC_BOTTOM_BLEND)
+            } else {
+                colors.floatingColorDefault
+            },
+        )
+        arcIconView.setColorFilter(if (sendActive) colors.textColorSecondary else colors.textColorTertiary)
 
         val bubbleColor = when (releaseAction) {
             AudioRecorderReleaseAction.CANCEL -> colors.buttonColorHangupDefault
-            AudioRecorderReleaseAction.TRANSCRIBE,
-            AudioRecorderReleaseAction.SEND_AUDIO -> colors.buttonColorPrimaryDefault
-            else -> colors.buttonColorPrimaryDefault
+            else -> colors.bgColorBubbleOwn
         }
         bubbleView.setBubbleColor(bubbleColor)
-        bubbleView.setContentColor(colors.textColorButton)
+        bubbleView.setContentColor(colors.textColorAntiPrimary)
         bubbleView.setPowerLevel(powerLevel)
         bubbleView.setDuration(durationMs)
         updateBubbleGeometry()
+    }
+
+    private fun applyStatusLayout(action: AudioRecorderReleaseAction) {
+        val lp = statusTextView.layoutParams as FrameLayout.LayoutParams
+        val density = context.resources.displayMetrics.density
+        if (action == AudioRecorderReleaseAction.CANCEL) {
+            // "松开取消" is shown right above the X cancel button.
+            lp.width = (ACTION_SIZE_DP * density).toInt()
+            lp.gravity = Gravity.BOTTOM or Gravity.START
+            lp.marginStart = (ACTION_HORIZONTAL_MARGIN_DP * density).toInt()
+            lp.bottomMargin = ((ACTION_BOTTOM_MARGIN_DP + ACTION_SIZE_DP + STATUS_GAP_DP) * density).toInt()
+        } else {
+            lp.width = FrameLayout.LayoutParams.MATCH_PARENT
+            lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            lp.marginStart = 0
+            lp.bottomMargin = (STATUS_BOTTOM_MARGIN_DP * density).toInt()
+        }
+        statusTextView.layoutParams = lp
     }
 
     private fun statusTextFor(
@@ -768,8 +821,16 @@ private class AudioRecorderOverlay(
         }
     }
 
-    private fun applyThemedBackground(backgroundColor: Int = themeColors.bgColorOperate) {
-        backgroundView.setGradientSpec(AudioRecorderOverlayBackgroundPolicy.createGradientSpec(backgroundColor))
+    // Ardot 02-17 #283:81：全屏 70% 黑色遮罩
+    private fun applyThemedBackground() {
+        val maskColor = ColorUtils.setAlphaComponent(themeColors.bgColorMask, MASK_ALPHA)
+        backgroundView.setGradientSpec(
+            OverlayGradientSpec(
+                colors = intArrayOf(maskColor, maskColor),
+                positions = floatArrayOf(0f, 1f),
+                direction = GradientDirection.TOP_TO_BOTTOM,
+            )
+        )
     }
 
     fun dismiss() {
@@ -793,15 +854,30 @@ private class AudioRecorderOverlay(
 
     private companion object {
         /** 气泡底边（箭头尖）离屏幕底部的距离，压在提示文案上方。 */
-        const val BUBBLE_BOTTOM_MARGIN_DP = 231
+        const val BUBBLE_BOTTOM_MARGIN_DP = 398
+
+        const val ARC_HEIGHT_DP = 130
+        const val ARC_ICON_SIZE_DP = 30
+        const val ARC_ICON_TOP_DP = 34
+        const val ARC_BOTTOM_BLEND = 0.12f
+        const val ACTION_SIZE_DP = 72
+        const val ACTION_ACTIVE_SIZE_DP = 84
+        const val ACTION_HORIZONTAL_MARGIN_DP = 56
+        const val ACTION_BOTTOM_MARGIN_DP = 210
+        const val STATUS_GAP_DP = 12
+        // "松开发送" sits below the action row, above the bottom arc (aligned with iOS).
+        const val STATUS_BOTTOM_MARGIN_DP = 160
+        const val ACTION_IDLE_ALPHA = 46
+        const val STATUS_TEXT_ALPHA = 204
+        const val MASK_ALPHA = 0xB3
 
         /** 只有波形时的气泡宽度。 */
         const val COMPACT_BUBBLE_WIDTH_DP = 200
 
         const val BUBBLE_EDGE_MARGIN_DP = 16
 
-        /** 取消 / 转文字两个圆形按钮的中心离各自那一侧屏幕边缘的距离：72 外边距 + 80 直径的一半。 */
-        const val ACTION_CENTER_INSET_DP = 112
+        /** 取消 / 转文字两个圆形按钮的中心离各自那一侧屏幕边缘的距离：56 外边距 + 72 直径的一半。 */
+        const val ACTION_CENTER_INSET_DP = 92
 
         /** 实时文本最多占这么高，再多就内部滚动，免得气泡顶出屏幕。 */
         const val BUBBLE_MAX_TEXT_HEIGHT_DP = 220
@@ -870,13 +946,47 @@ internal object AudioRecorderOverlayBackgroundPolicy {
     }
 }
 
-internal object AudioRecorderCancelBoundaryPolicy {
-    fun calculateBoundaryRawY(touchDownRawY: Float, cancelTouchSlopDp: Int, density: Float): Float {
-        return touchDownRawY - cancelTouchSlopDp * density
+// 底部弧形发送区：顶边为向上拱起的二次曲线，纵向渐变填充
+internal class RecordArcView(context: Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+    private var topColor = Color.TRANSPARENT
+    private var bottomColor = Color.TRANSPARENT
+    private var shaderKey = 0L
+
+    fun setColors(top: Int, bottom: Int) {
+        if (topColor == top && bottomColor == bottom) {
+            return
+        }
+        topColor = top
+        bottomColor = bottom
+        shaderKey = 0L
+        invalidate()
     }
 
-    fun calculateBoundaryLocalY(boundaryRawY: Float, overlayTopRawY: Int): Float {
-        return boundaryRawY - overlayTopRawY
+    override fun onDraw(canvas: Canvas) {
+        if (width <= 0 || height <= 0) {
+            return
+        }
+        val key = (width.toLong() shl 32) or height.toLong()
+        if (shaderKey != key) {
+            paint.shader = LinearGradient(
+                0f, 0f, 0f, height.toFloat(), topColor, bottomColor, Shader.TileMode.CLAMP
+            )
+            shaderKey = key
+        }
+        val edgeY = height * ARC_EDGE_RATIO
+        path.reset()
+        path.moveTo(0f, edgeY)
+        path.quadTo(width / 2f, -edgeY, width.toFloat(), edgeY)
+        path.lineTo(width.toFloat(), height.toFloat())
+        path.lineTo(0f, height.toFloat())
+        path.close()
+        canvas.drawPath(path, paint)
+    }
+
+    private companion object {
+        const val ARC_EDGE_RATIO = 0.35f
     }
 }
 

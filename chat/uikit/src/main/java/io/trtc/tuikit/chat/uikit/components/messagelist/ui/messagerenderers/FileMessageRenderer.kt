@@ -12,16 +12,23 @@ import android.widget.TextView
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.chat.uikit.components.common.FileUtil
 import io.trtc.tuikit.chat.uikit.components.messagelist.config.MessageListConfigProtocol
+import io.trtc.tuikit.chat.uikit.components.messagelist.ui.BubbleStyle
+import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderConfig
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderer
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.FileUtils
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.FileMessagePayload
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import io.trtc.tuikit.atomicxcore.api.message.MessageStatus
 import java.util.Locale
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 class FileMessageRenderer : MessageRenderer {
+
+    // 文件卡片无论收发都使用白色卡片气泡（Ardot 02-02 #268:97）
+    override val renderConfig: MessageRenderConfig
+        get() = MessageRenderConfig(useDefaultBubble = false, bubbleStyle = BubbleStyle.CARD)
 
     override fun createView(context: Context, parent: ViewGroup): View {
         val density = context.resources.displayMetrics.density
@@ -32,7 +39,7 @@ class FileMessageRenderer : MessageRenderer {
             val pad = (12 * density).toInt()
             setPadding(pad, pad, pad, pad)
             layoutParams = LinearLayout.LayoutParams(
-                (237 * density).toInt(),
+                (236 * density).toInt(),
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
@@ -70,9 +77,9 @@ class FileMessageRenderer : MessageRenderer {
         )
 
         val nameView = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.MIDDLE
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.subBody.size)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
             typeface = Typeface.DEFAULT
             tag = "file_name"
         }
@@ -148,7 +155,7 @@ class FileMessageRenderer : MessageRenderer {
         message: MessageInfo,
         viewModel: MessageListViewModel,
         config: MessageListConfigProtocol,
-        colors: ColorTokens
+        colors: ChatColorTokens
     ) {
         val iconView = view.findViewWithTag<ImageView>("file_icon")
         val nameView = view.findViewWithTag<TextView>("file_name")
@@ -158,18 +165,12 @@ class FileMessageRenderer : MessageRenderer {
         val payload = message.messagePayload as? FileMessagePayload
 
         val fileName = payload?.fileName.orEmpty()
-        iconView.setImageResource(resolveFileTypeIcon(fileName))
+        iconView.setImageResource(resolveMessageFileTypeIcon(fileName))
 
         nameView.text = fileName
-        nameView.setTextColor(
-            if (message.isSentBySelf) colors.textColorAntiPrimary else colors.textColorPrimary
-        )
+        nameView.setTextColor(colors.textColorPrimary)
 
-        val footerTextColor = if (message.isSentBySelf) {
-            colors.textColorAntiSecondary
-        } else {
-            colors.textColorSecondary
-        }
+        val footerTextColor = colors.textColorTertiary
         val fileSize = payload?.fileSize?.toLong() ?: 0L
         sizeView.text = FileUtil.formatFileSize(fileSize)
         sizeView.setTextColor(footerTextColor)
@@ -207,23 +208,23 @@ class FileMessageRenderer : MessageRenderer {
             }
         }
     }
+}
 
-    private fun resolveFileTypeIcon(fileName: String): Int {
-        val dotIndex = fileName.lastIndexOf('.')
-        if (dotIndex < 0 || dotIndex == fileName.length - 1) {
-            return R.drawable.message_list_file_type_unknown
-        }
-        val extension = fileName.substring(dotIndex + 1).lowercase(Locale.getDefault())
-        return when (extension) {
-            "pdf" -> R.drawable.message_list_file_type_pdf
-            "ppt", "pptx", "key", "keynote" -> R.drawable.message_list_file_type_ppt
-            "doc", "docx" -> R.drawable.message_list_file_type_word
-            "xls", "xlsx", "csv", "numbers" -> R.drawable.message_list_file_type_excel
-            "txt", "log", "md", "rtf" -> R.drawable.message_list_file_type_txt
-            "zip", "rar", "7z", "tar", "gz", "bz2" -> R.drawable.message_list_file_type_zip
-            "jpg", "jpeg", "png", "gif", "bmp", "webp", "svg", "heic", "heif" ->
-                R.drawable.message_list_file_type_img
-            else -> R.drawable.message_list_file_type_unknown
-        }
+internal fun resolveMessageFileTypeIcon(fileName: String): Int {
+    val dotIndex = fileName.lastIndexOf('.')
+    if (dotIndex < 0 || dotIndex == fileName.length - 1) {
+        return R.drawable.message_list_file_type_unknown
+    }
+    val extension = fileName.substring(dotIndex + 1).lowercase(Locale.getDefault())
+    return when (extension) {
+        "pdf" -> R.drawable.message_list_file_type_pdf
+        "ppt", "pptx", "key", "keynote" -> R.drawable.message_list_file_type_ppt
+        "doc", "docx" -> R.drawable.message_list_file_type_word
+        "xls", "xlsx", "csv", "numbers" -> R.drawable.message_list_file_type_excel
+        "txt", "log", "md", "rtf" -> R.drawable.message_list_file_type_txt
+        "zip", "rar", "7z", "tar", "gz", "bz2" -> R.drawable.message_list_file_type_zip
+        "jpg", "jpeg", "png", "gif", "bmp", "webp", "svg", "heic", "heif" ->
+            R.drawable.message_list_file_type_img
+        else -> R.drawable.message_list_file_type_unknown
     }
 }

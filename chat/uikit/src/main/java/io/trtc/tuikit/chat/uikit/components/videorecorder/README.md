@@ -1,6 +1,6 @@
-# Enable Beauty / Aspect Ratio Settings
+# Enable Aspect Ratio Settings
 
-Beauty and aspect ratio settings are advanced features of VideoRecorder. To enable them, the following conditions must be met:
+Aspect ratio settings are advanced features of VideoRecorder. To enable them, the following conditions must be met:
 
 ## 1. Depend on TXLiteAVSDK_Professional
 

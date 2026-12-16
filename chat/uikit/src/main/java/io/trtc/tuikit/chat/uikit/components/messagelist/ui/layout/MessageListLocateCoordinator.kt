@@ -205,29 +205,7 @@ internal class MessageListLocateCoordinator(
             itemBottom = itemView.bottom,
             density = recyclerView.resources.displayMetrics.density,
             listPaddingTop = recyclerView.paddingTop,
-            isContentUnderflow = isContentUnderflow(layoutManager)
-        )
-    }
-
-    private fun isContentUnderflow(layoutManager: LinearLayoutManager): Boolean {
-        var contentTop = Int.MAX_VALUE
-        var contentBottom = Int.MIN_VALUE
-        for (index in 0 until layoutManager.childCount) {
-            val child = layoutManager.getChildAt(index) ?: continue
-            contentTop = minOf(contentTop, layoutManager.getDecoratedTop(child))
-            contentBottom = maxOf(contentBottom, layoutManager.getDecoratedBottom(child))
-        }
-
-        return MessageListUnderflowAlignment.isContentUnderflow(
-            viewportHeight = recyclerView.height,
-            paddingTop = recyclerView.paddingTop,
-            paddingBottom = recyclerView.paddingBottom,
-            itemCount = layoutManager.itemCount,
-            childCount = layoutManager.childCount,
-            firstVisibleItem = layoutManager.findFirstVisibleItemPosition(),
-            lastVisibleItem = layoutManager.findLastVisibleItemPosition(),
-            contentTop = contentTop,
-            contentBottom = contentBottom
+            isContentUnderflow = layoutManager.computeUnderflowTopOffset() != null
         )
     }
 }

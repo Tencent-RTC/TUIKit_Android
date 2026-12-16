@@ -11,9 +11,9 @@ import io.trtc.tuikit.chat.uikit.components.messagelist.adapter.MessageStatusLay
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.groupReadCount
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.MessageReadReceiptDisplayState
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.readReceiptDisplayState
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.conversation.ConversationType
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class MessageReadReceiptIndicatorView(
     context: Context
@@ -33,9 +33,11 @@ class MessageReadReceiptIndicatorView(
         )
     }
 
-    fun bind(message: MessageInfo, colors: ColorTokens) {
+    fun bind(message: MessageInfo, colors: ChatColorTokens) {
         text = displayText(message)
-        setTextColor(colors.textColorSecondary)
+        // Ardot 02-01：未读用链接色，已读/n人已读用三级文本色
+        val isUnread = message.readReceiptDisplayState == MessageReadReceiptDisplayState.UNREAD
+        setTextColor(if (isUnread) colors.textColorLink else colors.textColorTertiary)
     }
 
     fun resolvePotentialWidth(message: MessageInfo): Int {

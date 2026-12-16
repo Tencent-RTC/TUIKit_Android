@@ -14,8 +14,8 @@ import io.trtc.tuikit.chat.uikit.components.conversationlist.config.ChatConversa
 import io.trtc.tuikit.chat.uikit.components.conversationlist.config.ConversationActionConfigProtocol
 import io.trtc.tuikit.chat.uikit.components.conversationlist.config.ConversationMatcher
 import io.trtc.tuikit.chat.uikit.components.conversationlist.ui.ConversationListView
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
+import io.trtc.tuikit.chat.uikit.components.room.ChatRoomModule
+import io.trtc.tuikit.chat.uikit.components.room.ChatRoomPageVisibility
 import io.trtc.tuikit.atomicxcore.api.conversation.ConversationInfo
 import io.trtc.tuikit.chat.uikit.R
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +24,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatMetrics
 
 class ConversationsPageView @JvmOverloads constructor(
     context: Context,
@@ -31,7 +34,7 @@ class ConversationsPageView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : LinearLayout(context, attrs, defStyleAttr) {
 
-    private val themeStore = ThemeStore.shared(context)
+    private val themeStore = ChatThemeStore.shared(context)
     private var viewScope: CoroutineScope? = null
 
     private val pageHeader: PageHeaderView
@@ -44,6 +47,7 @@ class ConversationsPageView @JvmOverloads constructor(
     private val conversationListView: ConversationListView
     private val searchBarBgDrawable: GradientDrawable
 
+    private val meetingVisibility = ChatRoomPageVisibility(this)
     private var onSearchClick: (() -> Unit)? = null
 
     private val density = resources.displayMetrics.density
@@ -73,7 +77,7 @@ class ConversationsPageView @JvmOverloads constructor(
 
         searchBarWrapper = LinearLayout(context).apply {
             orientation = HORIZONTAL
-            setPadding(dp(16), dp(4), dp(16), dp(12))
+            setPadding(dp(ChatMetrics.SEARCH_BAR_MARGIN_H), 0, dp(ChatMetrics.SEARCH_BAR_MARGIN_H), dp(ChatMetrics.SEARCH_BAR_MARGIN_H))
         }
         val searchBarParams = AppBarLayout.LayoutParams(
             AppBarLayout.LayoutParams.MATCH_PARENT,
@@ -86,7 +90,7 @@ class ConversationsPageView @JvmOverloads constructor(
         appBarLayout.addView(searchBarWrapper, searchBarParams)
 
         searchBarBgDrawable = GradientDrawable().apply {
-            cornerRadius = dp(10).toFloat()
+            cornerRadius = dp(ChatMetrics.SEARCH_BAR_RADIUS).toFloat()
         }
 
         searchBarInner = LinearLayout(context).apply {
@@ -98,17 +102,17 @@ class ConversationsPageView @JvmOverloads constructor(
         }
         searchBarWrapper.addView(
             searchBarInner,
-            LayoutParams(LayoutParams.MATCH_PARENT, dp(36))
+            LayoutParams(LayoutParams.MATCH_PARENT, dp(ChatMetrics.SEARCH_BAR_HEIGHT))
         )
 
         searchIcon = ImageView(context).apply {
-            setImageResource(R.drawable.uikit_ic_search)
+            setImageResource(R.drawable.chat_ic_search)
         }
-        searchBarInner.addView(searchIcon, LayoutParams(dp(16), dp(16)))
+        searchBarInner.addView(searchIcon, LayoutParams(dp(SEARCH_ICON_SIZE_DP), dp(SEARCH_ICON_SIZE_DP)))
 
         searchText = TextView(context).apply {
             text = context.getString(R.string.uikit_search_hint)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, themeStore.themeState.value.fonts.subBody.size)
             val lp = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
             lp.marginStart = dp(6)
             layoutParams = lp
@@ -124,30 +128,38 @@ class ConversationsPageView @JvmOverloads constructor(
         }
         coordinatorLayout.addView(conversationListView, listParams)
 
+        ChatRoomModule.ensureRegistered(context)
         conversationListView.setup()
-        applyColors(themeStore.themeState.value.currentTheme.tokens.color)
+        applyColors(themeStore.themeState.value.colors)
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        meetingVisibility.onAttached()
         viewScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         viewScope?.launch {
             themeStore.themeState.collectLatest { state ->
-                applyColors(state.currentTheme.tokens.color)
+                applyColors(state.colors)
             }
         }
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        meetingVisibility.onDetached()
         viewScope?.cancel()
         viewScope = null
     }
 
-    private fun applyColors(colors: ColorTokens) {
-        setBackgroundColor(colors.bgColorOperate)
-        appBarLayout.setBackgroundColor(colors.bgColorOperate)
-        searchBarWrapper.setBackgroundColor(colors.bgColorOperate)
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus) meetingVisibility.onWindowFocused()
+    }
+
+    private fun applyColors(colors: ChatColorTokens) {
+        setBackgroundColor(colors.listColorDefault)
+        appBarLayout.setBackgroundColor(colors.bgColorTopBar)
+        searchBarWrapper.setBackgroundColor(colors.bgColorTopBar)
         searchBarBgDrawable.setColor(colors.bgColorInput)
         searchIcon.setColorFilter(colors.textColorTertiary)
         searchText.setTextColor(colors.textColorTertiary)
@@ -178,3 +190,5 @@ class ConversationsPageView @JvmOverloads constructor(
         )
     }
 }
+
+private const val SEARCH_ICON_SIZE_DP = 18

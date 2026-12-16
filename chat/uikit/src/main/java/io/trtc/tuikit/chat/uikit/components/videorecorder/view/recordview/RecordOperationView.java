@@ -22,8 +22,7 @@ import io.trtc.tuikit.chat.uikit.components.videorecorder.utils.VideoRecorderFil
 import io.trtc.tuikit.chat.uikit.components.videorecorder.utils.VideoRecorderResourceUtils;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.view.VideoRecorderAuthorizationPrompter;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.view.VideoRecorderAuthorizationPrompter.PrompterType;
-import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.beauty.data.RecordInfo;
-import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.beauty.data.RecordInfo.RecordStatus;
+import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.RecordInfo.RecordStatus;
 
 @SuppressLint("ViewConstructor")
 public class RecordOperationView extends LinearLayout {

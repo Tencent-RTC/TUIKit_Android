@@ -26,8 +26,6 @@ import io.trtc.tuikit.chat.uikit.components.common.findViewModelStoreOwner
 import io.trtc.tuikit.chat.uikit.components.contactlist.utils.matchesSearchQuery
 import io.trtc.tuikit.chat.uikit.components.contactlist.viewmodel.BlacklistSubViewModel
 import io.trtc.tuikit.chat.uikit.components.contactlist.viewmodel.BlacklistSubViewModelFactory
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.widgets.azorderedlist.AZOrderedListItem
 import io.trtc.tuikit.chat.uikit.components.widgets.azorderedlist.AtomicAZOrderedList
 import io.trtc.tuikit.atomicxcore.api.contact.ContactInfo
@@ -38,6 +36,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 internal class BlacklistDialog(
     context: Context,
@@ -168,8 +168,8 @@ internal class BlacklistDialog(
         }
 
         newScope.launch {
-            ThemeStore.shared(context).themeState.collectLatest {
-                val colors = it.currentTheme.tokens.color
+            ChatThemeStore.shared(context).themeState.collectLatest {
+                val colors = it.colors
                 refreshNavBarColors(colors)
                 appBarLayout.setBackgroundColor(colors.bgColorOperate)
                 searchBarView.applyTheme()
@@ -295,7 +295,7 @@ internal class BlacklistDialog(
         }
     }
 
-    private fun buildPopupMenuView(colors: ColorTokens, onRemoveClick: () -> Unit): View {
+    private fun buildPopupMenuView(colors: ChatColorTokens, onRemoveClick: () -> Unit): View {
         val horizontalPadding = dp2px(context, 16f)
         val verticalPadding = dp2px(context, 12f)
 
@@ -348,7 +348,7 @@ internal class BlacklistDialog(
         }
     }
 
-    private fun createMenuItemRipple(colors: ColorTokens): RippleDrawable {
+    private fun createMenuItemRipple(colors: ChatColorTokens): RippleDrawable {
         val rippleColor = Color.argb(
             30,
             Color.red(colors.textColorPrimary),

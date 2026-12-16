@@ -9,6 +9,7 @@
     <string name="demo_login">Login</string>
     <string name="demo_input_user_id_tips">Please enter user ID</string>
     <string name="demo_logout">Logout</string>
+    <string name="demo_logout_confirm_desc">Logging out will not delete any history. You can still use this account next time you log in.</string>
     <string name="demo_login_hero_title">Tencent Cloud Chat</string>
     <string name="demo_login_hero_subtitle">Welcome to use this APP to experience Tencent Cloud Chat products and services</string>
     <string name="demo_login_user_id_label">User ID</string>
@@ -27,7 +28,7 @@
     <string name="demo_chat_custom_message_view_details">View Details</string>
 
     <string name="demo_start_chat">Start Chat</string>
-    <string name="demo_create_group">Create Group</string>
+    <string name="demo_create_group">Create Group Chat</string>
     <string name="demo_add_friend">Add Friend</string>
     <string name="demo_add_group">Add Group</string>
     <string name="demo_chat_header_back">Back</string>
@@ -62,6 +63,7 @@
     <string name="demo_settings_read_receipt_disabled_desc">If enabled, the message read status is displayed for all your messages and for all the messages sent by members in a chat.</string>
     <string name="demo_settings_translate_target_language">Translate To</string>
     <string name="demo_settings_self_detail_status">Status</string>
+    <string name="demo_settings_no_self_signature">No status</string>
 
     <string name="demo_settings_self_detail_title">Details</string>
     <string name="demo_settings_self_detail_account">Account</string>
@@ -206,4 +208,10 @@
     <string name="demo_ai_agent_custom_edit">Edit</string>
     <string name="demo_ai_agent_custom_go">Try it</string>
     <string name="demo_ai_agent_new_badge" translatable="false">NEW</string>
+    <string name="demo_theme_color_red">Red</string>
+    <string name="demo_theme_color_orange">Orange</string>
+    <string name="demo_theme_color_yellow">Yellow</string>
+    <string name="demo_theme_color_green">Green</string>
+    <string name="demo_theme_color_blue">Blue</string>
+    <string name="demo_theme_color_purple">Purple</string>
 </resources>

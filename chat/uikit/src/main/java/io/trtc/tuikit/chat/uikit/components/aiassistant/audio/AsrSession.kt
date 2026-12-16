@@ -32,17 +32,6 @@ class AsrSession(private val listener: Listener) {
     private var pendingStartTimeout: Runnable? = null
 
     /**
-     * 刚被 [stop] 掉、但还可能有识别结果在路上的那个 sessionID。
-     *
-     * ASR 是流式的：VAD 判定静音时，后台对尾部音频的识别结果往往还没回来。会话一停，
-     * `currentSessionId` 就是 null 了，调用方拿什么去认领这些迟到的结果？就是它。
-     *
-     * 生命周期由**调用方**决定，不是这里：[stop] 记上，[endDrain] 抹掉。原因是「收尾窗口
-     * 该开多久」是一个业务判断（stopRealtimeTranscriber 回调与超时两者先到者），这个类不掺和。
-     */
-    private var drainingSessionId: String? = null
-
-    /**
      * 启动请求的代数，每次状态跃迁（start / 启动成功 / 启动失败 / 超时 / stop）都 +1。
      * startRealtimeTranscriber 的回调和超时任务各自捕获发起时的代数，代数对不上就说明自己已经过期。
      *
@@ -58,17 +47,11 @@ class AsrSession(private val listener: Listener) {
     val isStarting: Boolean
         get() = starting
 
-    /** 正在收尾的会话，没有则为 null。调用方拿它认领 [stop] 之后迟到的识别结果。 */
-    val drainSessionId: String?
-        get() = drainingSessionId
-
     /** 已经有 sessionID，或 startRealtimeTranscriber 还在路上。 */
     val isLive: Boolean
         get() = currentSessionId != null || starting
 
     fun start() {
-        // 开新会话意味着上一次收尾无论如何都结束了，别让它跨轮次挂着
-        drainingSessionId = null
         if (starting || currentSessionId != null) {
             // 调用方漏了 stop() 的表现是「永久卡在 THINKING」——onStarted() 永不到达，
             // 而现场除了这条日志没有任何别的线索，所以宁可吵一点
@@ -116,26 +99,19 @@ class AsrSession(private val listener: Listener) {
     }
 
     /**
-     * 送入一个裸 Opus packet。攒够 [AIConstants.UPLOAD_BATCH_FRAMES] 个（100ms）自动上行一次。
+     * 送入一个裸 Opus packet。攒够 [AIConstants.UPLOAD_BATCH_PACKETS] 个（120ms）自动上行一次。
      * 会话尚未就绪时直接丢弃，startRealtimeTranscriber 成功后才开麦。
      */
     fun pushPacket(packet: ByteArray) {
         val id = currentSessionId ?: return
         pendingPackets.add(packet)
-        if (pendingPackets.size >= AIConstants.UPLOAD_BATCH_FRAMES) {
+        if (pendingPackets.size >= AIConstants.UPLOAD_BATCH_PACKETS) {
             flush(id)
         }
     }
 
-    /**
-     * flush 尾包后停止会话。可重复调用。
-     *
-     * @param onStopped stopRealtimeTranscriber 有了结果（成功或失败都算）时回调一次，用来关掉收尾窗口。
-     *   **不保证一定会被调用**——后台不回、网络断了就没有下文，所以调用方必须自己再配一个
-     *   超时兜底。没有会话可停时（重复 stop、会话还没起来）立刻回调，语义是「收尾已经结束」。
-     *   与 [Listener] 一样，回调线程取决于 IMSDK，调用方自己保证落回主线程。
-     */
-    fun stop(onStopped: (() -> Unit)? = null) {
+    /** flush 尾包后停止会话。可重复调用。 */
+    fun stop() {
         cancelStartTimeout()
         // 让所有在途的 startRealtimeTranscriber 请求作废；它们的成功回调会自己把拿到的会话关掉
         generation++
@@ -144,37 +120,17 @@ class AsrSession(private val listener: Listener) {
         currentSessionId = null
         if (id == null) {
             pendingPackets.clear()
-            onStopped?.invoke()
             return
         }
-        // 尾包要在记下收尾会话之前 flush：这批音频正是尾句识别结果的来源
         if (pendingPackets.isNotEmpty()) {
             flush(id)
         }
-        drainingSessionId = id
         callExperimental(
             api = API_STOP,
             param = hashMapOf("sessionID" to id),
-            onSuccess = {
-                Log.i(TAG, "ASR session stopped: $id")
-                onStopped?.invoke()
-            },
-            onError = { code, desc ->
-                Log.w(TAG, "stopRealtimeTranscriber failed: $code $desc")
-                // 失败同样要放行：收尾窗口只是在等「后台还有没有话要说」，
-                // 停不掉的会话不会再吐结果，继续干等只是白白拖慢发送。
-                onStopped?.invoke()
-            },
+            onSuccess = { Log.i(TAG, "ASR session stopped: $id") },
+            onError = { code, desc -> Log.w(TAG, "stopRealtimeTranscriber failed: $code $desc") },
         )
-    }
-
-    /**
-     * 关掉收尾窗口：此后 [drainSessionId] 为 null，迟到的识别结果不再被认领。
-     *
-     * 由调用方在收尾窗口结束（stopRealtimeTranscriber 回调到达或超时）时调用。可重复调用。
-     */
-    fun endDrain() {
-        drainingSessionId = null
     }
 
     /**
@@ -266,15 +222,32 @@ class AsrSession(private val listener: Listener) {
                 sessionID = param["sessionID"] as? String,
                 chunkIndex = (chunkIndex as? Number)?.toInt() ?: 0,
                 text = param["text"] as? String ?: "",
+                sliceType = (param["sliceType"] as? Number)?.toInt() ?: SLICE_TYPE_START,
                 isFinished = param["isFinished"] == true,
             )
         }
+
+        /** sliceType：一段话开始识别 */
+        const val SLICE_TYPE_START = 0
+
+        /** sliceType：一段话识别中（非稳态，结果可能变化） */
+        const val SLICE_TYPE_PARTIAL = 1
+
+        /** sliceType：一段话识别结束（稳态，结果不再变化） */
+        const val SLICE_TYPE_STABLE = 2
     }
 
     data class Transcript(
         val sessionID: String?,
         val chunkIndex: Int,
         val text: String,
+        /** 识别结果类型，取值见 [SLICE_TYPE_START] / [SLICE_TYPE_PARTIAL] / [SLICE_TYPE_STABLE] */
+        val sliceType: Int,
+        /** 整个识别会话结束（停止 / 后台超时 / 异常） */
         val isFinished: Boolean,
-    )
+    ) {
+        /** 这一句已识别结束，文本不再变化 */
+        val isSentenceStable: Boolean
+            get() = sliceType == SLICE_TYPE_STABLE
+    }
 }

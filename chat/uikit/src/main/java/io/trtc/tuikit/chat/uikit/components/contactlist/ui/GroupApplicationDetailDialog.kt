@@ -20,8 +20,6 @@ import io.trtc.tuikit.chat.uikit.components.contactlist.utils.getStatusText
 import io.trtc.tuikit.chat.uikit.components.contactlist.utils.groupDisplayName
 import io.trtc.tuikit.chat.uikit.components.contactlist.utils.isJoinRequest
 import io.trtc.tuikit.chat.uikit.components.contactlist.utils.toUserDisplayName
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar.AvatarContent
 import io.trtc.tuikit.atomicxcore.api.group.GroupApplicationInfo
@@ -31,6 +29,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 internal class GroupApplicationDetailDialog(
     context: Context,
@@ -98,8 +98,8 @@ internal class GroupApplicationDetailDialog(
         scope = newScope
 
         newScope.launch {
-            ThemeStore.shared(context).themeState.collectLatest {
-                val colors = it.currentTheme.tokens.color
+            ChatThemeStore.shared(context).themeState.collectLatest {
+                val colors = it.colors
                 refreshNavBarColors(colors)
                 refreshDetailColors(colors)
             }
@@ -114,7 +114,7 @@ internal class GroupApplicationDetailDialog(
 
     private fun buildUserInfoSection(
         parent: LinearLayout,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         dm: android.util.DisplayMetrics
     ) {
         val row = LinearLayout(context).apply {
@@ -190,7 +190,7 @@ internal class GroupApplicationDetailDialog(
 
     private fun buildDetailSection(
         parent: LinearLayout,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         dm: android.util.DisplayMetrics
     ) {
         val detailColumn = LinearLayout(context).apply {
@@ -252,7 +252,7 @@ internal class GroupApplicationDetailDialog(
     private fun createInfoRow(
         parent: LinearLayout,
         label: String,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         dm: android.util.DisplayMetrics,
         showDivider: Boolean = true
     ): Pair<TextView, TextView> {
@@ -299,7 +299,7 @@ internal class GroupApplicationDetailDialog(
 
     private fun buildActionSection(
         parent: LinearLayout,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         dm: android.util.DisplayMetrics
     ) {
         actionRow = LinearLayout(context).apply {
@@ -356,7 +356,7 @@ internal class GroupApplicationDetailDialog(
         refreshButtonColors(colors)
     }
 
-    private fun bindData(colors: ColorTokens) {
+    private fun bindData(colors: ChatColorTokens) {
         val primaryName = primaryDisplayName()
         val primaryId = primaryUserId().ifBlank { application.applicationID }
         val avatarUrl = if (application.isJoinRequest) application.fromUserAvatarURL else null
@@ -386,7 +386,7 @@ internal class GroupApplicationDetailDialog(
         refreshDetailColors(colors)
     }
 
-    private fun refreshDetailColors(colors: ColorTokens) {
+    private fun refreshDetailColors(colors: ChatColorTokens) {
         roleText.setTextColor(colors.textColorSecondary)
         nameText.setTextColor(colors.textColorPrimary)
         idText.setTextColor(colors.textColorSecondary)
@@ -410,7 +410,7 @@ internal class GroupApplicationDetailDialog(
         refreshButtonColors(colors)
     }
 
-    private fun refreshButtonColors(colors: ColorTokens) {
+    private fun refreshButtonColors(colors: ChatColorTokens) {
         val agreeDrawable = GradientDrawable().apply {
             cornerRadius = buttonCornerRadius
             setColor(colors.buttonColorPrimaryDefault)
@@ -420,7 +420,7 @@ internal class GroupApplicationDetailDialog(
 
         val refuseDrawable = GradientDrawable().apply {
             cornerRadius = buttonCornerRadius
-            setColor(colors.bgColorInput)
+            setColor(colors.buttonColorSecondaryDefault)
         }
         refuseBtn.background = refuseDrawable
         refuseBtn.setTextColor(colors.textColorError)

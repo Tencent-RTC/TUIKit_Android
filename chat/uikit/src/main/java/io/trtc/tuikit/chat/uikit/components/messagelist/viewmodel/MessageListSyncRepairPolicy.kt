@@ -1,8 +1,10 @@
 package io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel
 
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
+import io.trtc.tuikit.atomicxcore.api.message.MessageStatus
 import io.trtc.tuikit.atomicxcore.api.message.MessageType
 import io.trtc.tuikit.atomicxcore.api.message.StreamMessagePayload
+import io.trtc.tuikit.chat.uikit.components.messageinput.albumpicker.AlbumPickerProcessingMessageStore
 
 /**
  * 判定消息列表是否被登录同步的重放消息污染。
@@ -18,8 +20,15 @@ internal class MessageListSyncRepairPolicy(
 ) {
 
     fun isCorrupted(messages: List<MessageInfo>): Boolean {
-        if (messages.size < 2) return false
-        return hasStaleUnfilledStream(messages) || hasTimestampInversion(messages)
+        val syncCandidates = messages.filterNot(::isLocalTransientMessage)
+        if (syncCandidates.size < 2) return false
+        return hasStaleUnfilledStream(syncCandidates) || hasTimestampInversion(syncCandidates)
+    }
+
+    private fun isLocalTransientMessage(message: MessageInfo): Boolean {
+        return AlbumPickerProcessingMessageStore.isPlaceholder(message) ||
+            message.status == MessageStatus.SENDING ||
+            message.status == MessageStatus.SEND_FAIL
     }
 
     /**

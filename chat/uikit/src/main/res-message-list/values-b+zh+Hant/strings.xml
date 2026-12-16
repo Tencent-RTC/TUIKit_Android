@@ -39,6 +39,7 @@
     <string name="message_list_message_tips_unsupport_custom_message">[不支援的自訂訊息]</string>
     <string name="message_list_unsupported_message">[不支援的訊息類型]</string>
     <string name="message_list_quote_deleted">原訊息已被刪除</string>
+    <string name="message_list_quote_not_found">無法找到引用內容</string>
     <string name="message_list_quote_revoked">原訊息已被撤回</string>
     <string name="message_list_quote_sender_format">%1$s：</string>
     <string name="message_list_quote_accessibility_format">引用 %1$s：%2$s</string>
@@ -97,11 +98,11 @@
     <string name="message_list_forward_chats_c2c">的聊天記錄</string>
     <string name="message_list_forward_abstract_format">%1$s：%2$s</string>
     <string name="message_list_recent_conversations">最近聊天</string>
-    <string name="message_list_select_from_contacts">從通訊錄選擇</string>
+    <string name="message_list_select_from_contacts">從聯繫人中選擇</string>
     <string name="message_list_forward_compatible_text">不支援合併轉發訊息，請升級至最新版本。</string>
     <string name="message_list_read_receipt_detail">已讀回執</string>
     <string name="message_list_read_receipt_read_by">已讀</string>
-    <string name="message_list_read_receipt_read_by_count">%d 人已讀</string>
+    <string name="message_list_read_receipt_read_by_count">%d人已讀</string>
     <string name="message_list_read_receipt_delivered_to">未讀</string>
     <string name="message_list_read_receipt_all_read">全部已讀</string>
     <string name="message_list_loading_more">載入更多</string>
@@ -112,11 +113,8 @@
     <plurals name="message_list_floating_new_messages">
         <item quantity="other">%d則新訊息</item>
     </plurals>
-
-    <string name="message_list_reaction_detail_title">表情回應</string>
     <string name="message_list_reaction_recent_used">最近使用</string>
     <string name="message_list_reaction_all_emojis">全部</string>
-    <string name="message_list_reaction_tap_to_delete">點擊刪除</string>
     <string name="message_list_reaction_failed">新增表情回應失敗</string>
     <string name="message_list_reaction_count_limit">該訊息的表情回應數量已達上限</string>
     <string name="message_list_reaction_user_count_limit">該表情的回應人數已達上限</string>
@@ -133,7 +131,7 @@
 
     <string name="message_list_call_start">發起通話</string>
     <string name="message_list_call_accept">已接聽</string>
-    <string name="message_list_call_duration_format">%s 通話時長</string>
+    <string name="message_list_call_duration_format">通話時長 %s</string>
     <string name="message_list_call_invalid_command">無法識別的通話指令</string>
     <string name="message_list_call_switch_to_audio">視訊轉語音</string>
     <string name="message_list_call_switch_to_audio_accept">確認視訊轉語音</string>

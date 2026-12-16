@@ -16,7 +16,6 @@ import io.trtc.tuikit.chat.uikit.components.chatsetting.ui.C2CChatSettingView
 import io.trtc.tuikit.chat.uikit.components.chatsetting.ui.GroupChatSettingView
 import io.trtc.tuikit.chat.uikit.components.common.EventBus
 import io.trtc.tuikit.chat.uikit.components.contactlist.ui.ContactFlowLauncher
-import io.trtc.tuikit.atomicx.theme.ThemeStore
 import io.trtc.tuikit.atomicxcore.api.contact.ContactInfo
 import io.trtc.tuikit.atomicxcore.api.contact.ContactStore
 import io.trtc.tuikit.atomicxcore.api.contact.GetContactInfoCompletionHandler
@@ -29,11 +28,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 class ChatSettingActivity : BaseActivity() {
 
     private var activityScope: CoroutineScope? = null
-    private val themeStore by lazy { ThemeStore.shared(this) }
+    private val themeStore by lazy { ChatThemeStore.shared(this) }
     private val contactStore by lazy { ContactStore.shared }
 
     companion object {
@@ -130,7 +130,7 @@ class ChatSettingActivity : BaseActivity() {
             )
         }
 
-        val currentColors = themeStore.themeState.value.currentTheme.tokens.color
+        val currentColors = themeStore.themeState.value.colors
         rootContainer.setBackgroundColor(currentColors.bgColorOperate)
         headerContainer.setBackgroundColor(currentColors.bgColorOperate)
         settingContainer.setBackgroundColor(currentColors.bgColorInput)
@@ -141,7 +141,7 @@ class ChatSettingActivity : BaseActivity() {
         activityScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         activityScope?.launch {
             themeStore.themeState.collectLatest { state ->
-                val colors = state.currentTheme.tokens.color
+                val colors = state.colors
                 rootContainer.setBackgroundColor(colors.bgColorOperate)
                 headerContainer.setBackgroundColor(colors.bgColorOperate)
                 settingContainer.setBackgroundColor(colors.bgColorInput)

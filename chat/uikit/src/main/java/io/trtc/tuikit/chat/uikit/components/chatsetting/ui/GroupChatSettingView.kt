@@ -27,8 +27,6 @@ import io.trtc.tuikit.chat.uikit.components.common.findViewModelStoreOwner
 import io.trtc.tuikit.chat.uikit.components.chatsetting.viewmodel.GroupChatSettingViewModel
 import io.trtc.tuikit.chat.uikit.components.chatsetting.viewmodel.GroupChatSettingViewModelFactory
 import io.trtc.tuikit.chat.uikit.components.chatsetting.viewmodel.getGroupAvatarUrls
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.widgets.ActionItem
 import io.trtc.tuikit.chat.uikit.components.widgets.ActionSheet
 import io.trtc.tuikit.atomicxcore.api.contact.ContactInfo
@@ -44,6 +42,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class GroupChatSettingView @JvmOverloads constructor(
     context: Context,
@@ -158,8 +158,8 @@ class GroupChatSettingView @JvmOverloads constructor(
         refreshViewState()
     }
 
-    private fun getColors(): ColorTokens {
-        return ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    private fun getColors(): ChatColorTokens {
+        return ChatThemeStore.shared(context).themeState.value.colors
     }
 
     private fun isItemEnabled(ID: String): Boolean {
@@ -190,8 +190,8 @@ class GroupChatSettingView @JvmOverloads constructor(
         viewScope = scope
 
         scope.launch {
-            ThemeStore.shared(context).themeState.collectLatest {
-                applyThemeColors(it.currentTheme.tokens.color)
+            ChatThemeStore.shared(context).themeState.collectLatest {
+                applyThemeColors(it.colors)
                 refreshViewState()
             }
         }
@@ -240,7 +240,7 @@ class GroupChatSettingView @JvmOverloads constructor(
             groupMembers = vm.memberList.value,
             isNotDisturb = vm.isNotDisturb.value,
             isPinned = vm.isPinned.value,
-            chatBackgroundImageUri = vm.chatBackgroundImageUri.value,
+            chatBackgroundImageUri = vm.currentChatBackgroundUri(),
             canPerformAction = ::canPerformAction
         )
         val permissions = state.permissions
@@ -292,7 +292,7 @@ class GroupChatSettingView @JvmOverloads constructor(
     private fun showChatBackgroundPicker(viewModel: GroupChatSettingViewModel) {
         ChatBackgroundPickerDialog(
             context = context,
-            selectedImageUri = viewModel.chatBackgroundImageUri.value,
+            selectedImageUri = viewModel.currentChatBackgroundUri(),
             onBackgroundSelected = { imageUri ->
                 if (imageUri.isNullOrBlank()) {
                     viewModel.clearChatBackground()
@@ -446,13 +446,13 @@ class GroupChatSettingView @JvmOverloads constructor(
         return GroupPermissionManager.canPerformAction(groupType, selfRole, permission)
     }
 
-    private fun applyThemeColors(colors: ColorTokens) {
-        setBackgroundColor(colors.bgColorInput)
+    private fun applyThemeColors(colors: ChatColorTokens) {
+        setBackgroundColor(colors.bgColorDefault)
         if (::scrollView.isInitialized) {
-            scrollView.setBackgroundColor(colors.bgColorInput)
+            scrollView.setBackgroundColor(colors.bgColorDefault)
         }
         if (::contentLayout.isInitialized) {
-            contentLayout.setBackgroundColor(colors.bgColorInput)
+            contentLayout.setBackgroundColor(colors.bgColorDefault)
         }
         if (::headerSection.isInitialized) {
             headerSection.applyThemeColors(colors)

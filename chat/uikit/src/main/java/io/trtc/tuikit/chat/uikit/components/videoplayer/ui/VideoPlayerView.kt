@@ -24,8 +24,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.bumptech.glide.Glide
 import io.trtc.tuikit.chat.uikit.R
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.common.ChatDateTimeUtils
 import io.trtc.tuikit.chat.uikit.components.videoplayer.ui.widget.ShadowImageView
 import kotlinx.coroutines.CoroutineScope
@@ -34,13 +32,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class VideoPlayerView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
 ) : FrameLayout(context, attrs, defStyleAttr) {
-    private val themeStore = ThemeStore.shared(context)
+    private val themeStore = ChatThemeStore.shared(context)
     private var viewScope: CoroutineScope? = null
     private var progressRunnable: Runnable? = null
     private var currentVideoUri: Uri? = null
@@ -161,7 +161,7 @@ class VideoPlayerView @JvmOverloads constructor(
         setupLayout()
         setupTextureListener()
         setupListeners()
-        applyThemeColors(themeStore.themeState.value.currentTheme.tokens.color)
+        applyThemeColors(themeStore.themeState.value.colors)
         ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             applyWindowInsets(insets)
             insets
@@ -238,7 +238,7 @@ class VideoPlayerView @JvmOverloads constructor(
         viewScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         viewScope?.launch {
             themeStore.themeState.collectLatest {
-                applyThemeColors(it.currentTheme.tokens.color)
+                applyThemeColors(it.colors)
             }
         }
         startProgressUpdates()
@@ -562,7 +562,7 @@ class VideoPlayerView @JvmOverloads constructor(
         errorOverlay.visibility = View.GONE
     }
 
-    private fun applyThemeColors(colors: ColorTokens) {
+    private fun applyThemeColors(colors: ChatColorTokens) {
         setBackgroundColor(Color.BLACK)
         errorTextView.setTextColor(Color.WHITE)
         retryButton.setTextColor(colors.textColorButton)

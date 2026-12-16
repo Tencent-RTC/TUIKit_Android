@@ -142,14 +142,6 @@ public class UGCReflectVideoRecorderCore implements IVideoRecorderCoreInterface 
     }
 
     @Override
-    public void setFilter(
-        Bitmap leftBitmap, float leftIntensity, Bitmap rightBitmap, float rightIntensity, float leftRatio) {
-        invokeClassInstanceMethod(mTXUGCVideoRecorder, "setFilter",
-            new Class[] {Bitmap.class, float.class, Bitmap.class, float.class, float.class},
-            new Object[] {leftBitmap, leftIntensity, rightBitmap, rightIntensity, leftRatio});
-    }
-
-    @Override
     public boolean toggleTorch(boolean enable) {
         invokeClassInstanceMethod(
             mTXUGCVideoRecorder, "toggleTorch", new Class[] {boolean.class}, new Object[] {enable});
@@ -191,13 +183,6 @@ public class UGCReflectVideoRecorderCore implements IVideoRecorderCoreInterface 
     public void setRenderRotation(int renderRotation) {
         invokeClassInstanceMethod(
             mTXUGCVideoRecorder, "setRenderRotation", new Class[] {int.class}, new Object[] {renderRotation});
-    }
-
-    @Override
-    public IBeautyManager getBeautyManager() {
-        Object TXBeautyManagerInstance =
-            invokeClassInstanceMethod(mTXUGCVideoRecorder, "getBeautyManager", new Class[] {}, new Object[] {});
-        return new TXBeautyManagerReflect(TXBeautyManagerInstance);
     }
 
     private Object invokeClassInstanceMethod(
@@ -302,48 +287,5 @@ public class UGCReflectVideoRecorderCore implements IVideoRecorderCoreInterface 
             }
         }
         return true;
-    }
-
-    public class TXBeautyManagerReflect implements IBeautyManager {
-        Object mBeautyManagerInstance;
-        public TXBeautyManagerReflect(Object beautyManagerInstance) {
-            mBeautyManagerInstance = beautyManagerInstance;
-        }
-
-        @Override
-        public void setBeautyStyle(int beautyStyle) {
-            invokeClassInstanceMethod(
-                mBeautyManagerInstance, "setBeautyStyle", new Class<?>[] {int.class}, new Object[] {beautyStyle});
-        }
-
-        @Override
-        public void setBeautyLevel(float beautyLevel) {
-            invokeClassInstanceMethod(
-                mBeautyManagerInstance, "setBeautyLevel", new Class<?>[] {float.class}, new Object[] {beautyLevel});
-        }
-
-        @Override
-        public void setWhitenessLevel(float whitenessLevel) {
-            invokeClassInstanceMethod(mBeautyManagerInstance, "setWhitenessLevel", new Class<?>[] {float.class},
-                new Object[] {whitenessLevel});
-        }
-
-        @Override
-        public void setFilterStrength(float strength) {
-            invokeClassInstanceMethod(
-                mBeautyManagerInstance, "setFilterStrength", new Class<?>[] {float.class}, new Object[] {strength});
-        }
-
-        @Override
-        public void setRuddyLevel(float ruddyLevel) {
-            invokeClassInstanceMethod(
-                mBeautyManagerInstance, "setRuddyLevel", new Class<?>[] {float.class}, new Object[] {ruddyLevel});
-        }
-
-        @Override
-        public void setFilter(Bitmap image) {
-            invokeClassInstanceMethod(
-                mBeautyManagerInstance, "setFilter", new Class<?>[] {Bitmap.class}, new Object[] {image});
-        }
     }
 }

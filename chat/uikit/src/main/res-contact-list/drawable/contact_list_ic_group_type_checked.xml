@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ardot 01-10 #266:30 (da8ae1e5be)：选择群类型的选中对勾，颜色由代码按 buttonColorPrimaryDefault 着色 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp"
+    android:height="22dp"
+    android:viewportWidth="22"
+    android:viewportHeight="22">
+    <group
+        android:scaleX="0.833333"
+        android:scaleY="0.833333"
+        android:translateX="4.16667"
+        android:translateY="8.25">
+        <path
+            android:fillColor="#FF07C160"
+            android:pathData="M0.7778,4.2222L4.5,7.9444L13.2222,-0.7778Q13.5389,-1.1133 14,-1.1Q14.4611,-1.1133 14.7778,-0.7778Q15.1133,-0.4611 15.1,0Q15.1133,0.4611 14.7778,0.7778L5.2778,10.2778Q4.9611,10.6133 4.5,10.6Q4.0389,10.6133 3.7222,10.2778L-0.7778,5.7778Q-1.1133,5.4611 -1.1,5Q-1.1133,4.5389 -0.7778,4.2222Q-0.4611,3.8867 0,3.9Q0.4611,3.8867 0.7778,4.2222Z" />
+    </group>
+</vector>

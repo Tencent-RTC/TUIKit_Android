@@ -19,10 +19,11 @@ import io.trtc.tuikit.chat.uikit.components.messagelist.config.MessageListConfig
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderer
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.RecyclableMessageRenderer
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.AudioMessagePayload
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import io.trtc.tuikit.atomicxcore.api.message.MessageStatus
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 class SoundMessageRenderer : MessageRenderer, RecyclableMessageRenderer {
     companion object {
@@ -69,7 +70,7 @@ class SoundMessageRenderer : MessageRenderer, RecyclableMessageRenderer {
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             gravity = Gravity.CENTER_VERTICAL
             val horizontalPadding = (12 * density).toInt()
-            val verticalPadding = (8 * density).toInt()
+            val verticalPadding = (9 * density).toInt()
             setPadding(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -83,13 +84,13 @@ class SoundMessageRenderer : MessageRenderer, RecyclableMessageRenderer {
         }
 
         val durationView = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.body.size)
             maxLines = 1
             isSingleLine = true
             ellipsize = android.text.TextUtils.TruncateAt.END
             tag = TAG_DURATION
         }
-        applyContentOrder(container, animIcon, durationView, isRtl = false)
+        applyContentOrder(container, animIcon, durationView, durationFirst = false)
 
         return container
     }
@@ -99,7 +100,7 @@ class SoundMessageRenderer : MessageRenderer, RecyclableMessageRenderer {
         message: MessageInfo,
         viewModel: MessageListViewModel,
         config: MessageListConfigProtocol,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
     ) {
         val container = view as LinearLayout
         val animIcon = view.findViewWithTag<ImageView>(TAG_ANIM_ICON)
@@ -130,7 +131,8 @@ class SoundMessageRenderer : MessageRenderer, RecyclableMessageRenderer {
         } else {
             Gravity.START or Gravity.CENTER_VERTICAL
         }
-        applyContentOrder(container, animIcon, durationView, isRtl)
+        // WeChat: own voice is "duration + icon"; received voice is "icon + duration".
+        applyContentOrder(container, animIcon, durationView, durationFirst = isRtl != message.isSentBySelf)
         animIcon.scaleX = if (isRtl) -1f else 1f
         animIcon.rotation = if (message.isSentBySelf) SELF_ICON_ROTATION_DEGREES else 0f
 
@@ -182,7 +184,7 @@ class SoundMessageRenderer : MessageRenderer, RecyclableMessageRenderer {
         container: LinearLayout,
         animIcon: ImageView,
         durationView: TextView,
-        isRtl: Boolean,
+        durationFirst: Boolean,
     ) {
         val density = container.resources.displayMetrics.density
         val spacing = (4 * density).toInt()
@@ -193,7 +195,7 @@ class SoundMessageRenderer : MessageRenderer, RecyclableMessageRenderer {
             ViewGroup.LayoutParams.WRAP_CONTENT,
         )
         container.removeAllViews()
-        if (isRtl) {
+        if (durationFirst) {
             container.addView(durationView, durationLp)
             iconLp.marginStart = spacing
             container.addView(animIcon, iconLp)

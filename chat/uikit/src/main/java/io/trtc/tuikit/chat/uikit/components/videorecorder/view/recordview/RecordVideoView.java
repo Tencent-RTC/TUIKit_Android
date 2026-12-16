@@ -13,7 +13,6 @@ import io.trtc.tuikit.chat.uikit.R;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.core.VideoRecordCoreConstant;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.core.VideoRecorderRecordCore;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.utils.VideoRecorderResourceUtils;
-import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.beauty.data.RecordInfo;
 
 @SuppressLint("ViewConstructor")
 public class RecordVideoView extends FrameLayout {

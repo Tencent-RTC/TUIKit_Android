@@ -16,13 +16,14 @@ import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderContext
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRendererResolver
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageListTouchTargetTags
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.NoOpMessageRenderActions
+import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListTimeGroupingPolicy
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
 import io.trtc.tuikit.chat.uikit.components.chatbot.ChatbotMessageProtocol
 import io.trtc.tuikit.chat.uikit.components.chatbot.ChatbotMessageSource
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import io.trtc.tuikit.atomicxcore.api.message.MessageQuoteInfo
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class MessageListAdapter internal constructor(
     private val context: Context,
@@ -39,18 +40,23 @@ class MessageListAdapter internal constructor(
     private val enableQuoteNavigation: Boolean = true,
     private val showMessageReadReceipt: Boolean = true,
     private val showInlineMessageTime: Boolean = false,
+    private val alwaysShowNickname: Boolean = false,
     private val fillAvailableWidth: Boolean = false,
+    private val isInMergedDetailView: Boolean = false,
     private val resolver: MessageRendererResolver = MessageRendererResolver(emptyList()),
     private val renderActions: MessageRenderActions = NoOpMessageRenderActions
 ) : ListAdapter<MessageInfo, RecyclerView.ViewHolder>(DIFF) {
 
-    private val themeStore = ThemeStore.shared(context)
-    private val colors: ColorTokens
-        get() = themeStore.themeState.value.currentTheme.tokens.color
+    private val themeStore = ChatThemeStore.shared(context)
+    private val colors: ChatColorTokens
+        get() = themeStore.themeState.value.colors
     private val density = context.resources.displayMetrics.density
     private val yesterdayLabel by lazy {
         context.getString(R.string.message_list_time_yesterday)
     }
+    private val timeGroupingPolicy = MessageListTimeGroupingPolicy(
+        localizedYesterdayProvider = { yesterdayLabel }
+    )
     private var highlightedMessageId: String? = null
     private var attachedRecyclerView: RecyclerView? = null
 
@@ -80,7 +86,7 @@ class MessageListAdapter internal constructor(
                 RecyclerView.LayoutParams.MATCH_PARENT,
                 RecyclerView.LayoutParams.WRAP_CONTENT
             )
-            return CustomCellViewHolder(view, renderer)
+            return BareMessageViewHolder(view, renderer)
         }
         val itemRoot = FrameLayout(parent.context).apply {
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
@@ -123,8 +129,8 @@ class MessageListAdapter internal constructor(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val message = getItem(position)
         when (holder) {
-            is MessageViewHolder -> holder.bind(message, position)
-            is CustomCellViewHolder -> holder.bind(message)
+            is MessageViewHolder -> holder.bind(message)
+            is BareMessageViewHolder -> holder.bind(message)
         }
     }
 
@@ -138,7 +144,7 @@ class MessageListAdapter internal constructor(
             // MessageViewHolder 的清理只能挂在 onViewRecycled 上。detach 在一次普通的布局
             // 重排里就会发生，RecyclerView 随后直接从 scrap 复用该 holder、不再走 bind，
             // 此时若已把内容清空，留在屏幕上的就是一个尺寸还在、内容为空的气泡。
-            is CustomCellViewHolder -> holder.detachFromWindow()
+            is BareMessageViewHolder -> holder.detachFromWindow()
         }
         super.onViewDetachedFromWindow(holder)
     }
@@ -146,7 +152,7 @@ class MessageListAdapter internal constructor(
     private fun recycleHolder(holder: RecyclerView.ViewHolder) {
         when (holder) {
             is MessageViewHolder -> holder.recycle()
-            is CustomCellViewHolder -> holder.recycle()
+            is BareMessageViewHolder -> holder.recycle()
         }
     }
 
@@ -158,13 +164,22 @@ class MessageListAdapter internal constructor(
 
     fun highlightMessage(messageId: String) {
         val previousMessageId = highlightedMessageId
+        val index = currentList.indexOfFirst { it.msgID == messageId }
+        val targetMessage = currentList.getOrNull(index)
+        if (targetMessage != null && !resolver.supportsHighlight(targetMessage)) {
+            if (previousMessageId != null) {
+                highlightedMessageId = null
+                notifyMessageChanged(previousMessageId)
+            }
+            return
+        }
+
         highlightedMessageId = messageId
         if (previousMessageId != null && previousMessageId != messageId) {
             notifyMessageChanged(previousMessageId)
         }
 
         val rv = attachedRecyclerView
-        val index = currentList.indexOfFirst { it.msgID == messageId }
         if (rv != null && index >= 0) {
             val viewHolder = rv.findViewHolderForAdapterPosition(index) as? MessageViewHolder
             if (viewHolder != null) {
@@ -189,6 +204,27 @@ class MessageListAdapter internal constructor(
         }
     }
 
+    private fun resolveMessageTimeString(message: MessageInfo): String? {
+        if (!config.isShowTimeMessage) {
+            return null
+        }
+        val messages = viewModel.messageList.value
+        val messageId = message.msgID
+        val currentIndex = if (!messageId.isNullOrEmpty()) {
+            messages.indexOfFirst { it.msgID == messageId }
+        } else {
+            messages.indexOf(message)
+        }
+        if (currentIndex < 0) {
+            return null
+        }
+        val previousMessage = messages.getOrNull(currentIndex + 1)
+        return timeGroupingPolicy.timeStringForMessage(
+            message = message,
+            previousMessage = previousMessage
+        )
+    }
+
     inner class MessageViewHolder(
         rootView: View,
         private val messageItemView: MessageItemView,
@@ -205,25 +241,12 @@ class MessageListAdapter internal constructor(
             )
         }
 
-        fun bind(message: MessageInfo, position: Int) {
+        fun bind(message: MessageInfo) {
             val colors = this@MessageListAdapter.colors
             val isMultiSelectMode = viewModel.isMultiSelectMode.value
             val selectedMessages = viewModel.selectedMessages.value
             val isInteractionEnabled = isMessageInteractionEnabled(message)
-            val placeholderOffset = if (
-                ChatbotMessageProtocol.parse(currentList.firstOrNull() ?: message)
-                    ?.isPlaceholder == true
-            ) {
-                1
-            } else {
-                0
-            }
-            val sourcePosition = position - placeholderOffset
-            val timeString = if (sourcePosition >= 0) {
-                viewModel.getMessageTimeString(sourcePosition)
-            } else {
-                null
-            }
+            val timeString = resolveMessageTimeString(message)
             val inlineTimeString = if (showInlineMessageTime) {
                 ChatDateTimeUtils.formatMessageListTime(
                     timestampMs = message.timestamp?.times(1000),
@@ -274,7 +297,9 @@ class MessageListAdapter internal constructor(
                 enableMessageInteraction = isInteractionEnabled,
                 enableQuoteNavigation = enableQuoteNavigation,
                 showMessageReadReceipt = showMessageReadReceipt,
-                inlineTimeString = inlineTimeString
+                inlineTimeString = inlineTimeString,
+                alwaysShowNickname = alwaysShowNickname,
+                isInMergedDetailView = isInMergedDetailView
             )
 
             if (isMultiSelectMode && isInteractionEnabled) {
@@ -306,7 +331,7 @@ class MessageListAdapter internal constructor(
         }
     }
 
-    inner class CustomCellViewHolder(
+    inner class BareMessageViewHolder(
         rootView: View,
         private val renderer: MessageCellRenderer
     ) : RecyclerView.ViewHolder(rootView) {

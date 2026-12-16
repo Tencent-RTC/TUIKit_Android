@@ -18,17 +18,16 @@ internal class MessageListTimeGroupingPolicy(
     }
 ) {
 
-    fun timeStringForMessageAt(index: Int, messages: List<MessageInfo>): String? {
-        val message = messages.getOrNull(index)
-        if (index == messages.lastIndex) {
-            return formatTime(message?.timestamp?.times(1000))
+    fun timeStringForMessage(
+        message: MessageInfo,
+        previousMessage: MessageInfo?
+    ): String? {
+        if (previousMessage == null) {
+            return formatTime(message.timestamp?.times(1000))
         }
-        val previousMessage = messages.getOrNull(index + 1)
-        if (message != null && previousMessage != null) {
-            val timeInterval = getIntervalSeconds(message.timestamp, previousMessage.timestamp)
-            if (timeInterval > aggregationSeconds) {
-                return formatTime(message.timestamp?.times(1000))
-            }
+        val timeInterval = getIntervalSeconds(message.timestamp, previousMessage.timestamp)
+        if (timeInterval > aggregationSeconds) {
+            return formatTime(message.timestamp?.times(1000))
         }
         return null
     }

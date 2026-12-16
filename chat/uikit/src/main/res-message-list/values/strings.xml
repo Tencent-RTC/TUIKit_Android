@@ -39,6 +39,7 @@
     <string name="message_list_message_tips_unsupport_custom_message">[Custom Messages]</string>
     <string name="message_list_unsupported_message">[Unsupported Message]</string>
     <string name="message_list_quote_deleted">Original message deleted</string>
+    <string name="message_list_quote_not_found">Quoted content unavailable</string>
     <string name="message_list_quote_revoked">Original message recalled</string>
     <string name="message_list_quote_sender_format">%1$s:</string>
     <string name="message_list_quote_accessibility_format">Quoted %1$s: %2$s</string>
@@ -101,7 +102,7 @@
     <string name="message_list_recent_conversations">Recent Chats</string>
     <string name="message_list_select_from_contacts">Select from Contacts</string>
     <string name="message_list_forward_compatible_text">Combined message forwarding is not supported. Please upgrade to the latest version.</string>
-    <string name="message_list_read_receipt_detail">Read Receipt</string>
+    <string name="message_list_read_receipt_detail">Read Receipts</string>
     <string name="message_list_read_receipt_read_by">Read</string>
     <string name="message_list_read_receipt_read_by_count">%d read</string>
     <string name="message_list_read_receipt_delivered_to">Unread</string>
@@ -115,11 +116,8 @@
         <item quantity="one">%d new message</item>
         <item quantity="other">%d new messages</item>
     </plurals>
-
-    <string name="message_list_reaction_detail_title">Reactions</string>
     <string name="message_list_reaction_recent_used">Recently Used</string>
     <string name="message_list_reaction_all_emojis">All</string>
-    <string name="message_list_reaction_tap_to_delete">Tap to remove</string>
     <string name="message_list_reaction_failed">Failed to add reaction</string>
     <string name="message_list_reaction_count_limit">This message has reached the reaction limit</string>
     <string name="message_list_reaction_user_count_limit">This reaction has reached the user limit</string>
@@ -136,7 +134,7 @@
 
     <string name="message_list_call_start">Call started</string>
     <string name="message_list_call_accept">Answered</string>
-    <string name="message_list_call_duration_format">%s Duration</string>
+    <string name="message_list_call_duration_format">Duration %s</string>
     <string name="message_list_call_invalid_command">Invalid call command</string>
     <string name="message_list_call_switch_to_audio">Switch to voice call</string>
     <string name="message_list_call_switch_to_audio_accept">Confirm video to voice</string>

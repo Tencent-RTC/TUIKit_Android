@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="chat_uikit_theme_page_background">#FFF6F6F6</color>
-    <color name="uikit_page_background">#FFFFFFFF</color>
+    <!-- Static fallbacks for XML layouts; runtime views read ChatThemeStore. Values follow 微信 Light tokens. -->
+    <color name="chat_uikit_theme_page_background">#FFEDEDED</color>
+    <color name="uikit_page_background">#FFEDEDED</color>
     <color name="uikit_surface_background">#FFFFFFFF</color>
-    <color name="uikit_nav_background">#FFFFFFFF</color>
-    <color name="uikit_search_bar_background">#FFF5F5F5</color>
-    <color name="uikit_text_primary">#FF000000</color>
-    <color name="uikit_text_secondary">#FF999999</color>
-    <color name="uikit_text_hint">#FF999999</color>
-    <color name="uikit_divider">#FFE5E5E5</color>
+    <color name="uikit_nav_background">#FFEDEDED</color>
+    <color name="uikit_search_bar_background">#FFFFFFFF</color>
+    <color name="uikit_text_primary">#FF191919</color>
+    <color name="uikit_text_secondary">#FF707070</color>
+    <color name="uikit_text_hint">#FFB2B2B2</color>
+    <color name="uikit_divider">#14000000</color>
+    <color name="chat_uikit_brand">#FF07C160</color>
 </resources>

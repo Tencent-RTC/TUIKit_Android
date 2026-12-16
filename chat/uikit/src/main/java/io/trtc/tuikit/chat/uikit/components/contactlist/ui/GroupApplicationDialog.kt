@@ -26,8 +26,6 @@ import io.trtc.tuikit.chat.uikit.components.contactlist.utils.isJoinRequest
 import io.trtc.tuikit.chat.uikit.components.contactlist.utils.toUserDisplayName
 import io.trtc.tuikit.chat.uikit.components.contactlist.viewmodel.GroupApplicationSubViewModel
 import io.trtc.tuikit.chat.uikit.components.contactlist.viewmodel.GroupApplicationSubViewModelFactory
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar.AvatarContent
 import io.trtc.tuikit.atomicxcore.api.group.GroupApplicationInfo
@@ -38,6 +36,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatMetrics
 
 internal class GroupApplicationDialog(
     context: Context,
@@ -139,8 +140,8 @@ internal class GroupApplicationDialog(
         }
 
         newScope.launch {
-            ThemeStore.shared(context).themeState.collectLatest {
-                val colors = it.currentTheme.tokens.color
+            ChatThemeStore.shared(context).themeState.collectLatest {
+                val colors = it.colors
                 refreshNavBarColors(colors)
                 emptyTextView.setTextColor(colors.textColorSecondary)
                 adapter.updateColors(colors)
@@ -174,14 +175,14 @@ private class GroupApplicationAdapter(
 ) : RecyclerView.Adapter<GroupApplicationAdapter.ViewHolder>() {
 
     private var items: List<GroupApplicationInfo> = emptyList()
-    private var colors: ColorTokens = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    private var colors: ChatColorTokens = ChatThemeStore.shared(context).themeState.value.colors
 
     fun submitList(newList: List<GroupApplicationInfo>) {
         items = newList
         notifyDataSetChanged()
     }
 
-    fun updateColors(newColors: ColorTokens) {
+    fun updateColors(newColors: ChatColorTokens) {
         colors = newColors
         notifyDataSetChanged()
     }
@@ -220,7 +221,7 @@ private class GroupApplicationAdapter(
         }
 
         val typeText = TextView(parent.context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.body.size)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
@@ -265,11 +266,11 @@ private class GroupApplicationAdapter(
 
         val buttonWidth = dp2px(60f, dm).toInt()
         val buttonHeight = dp2px(32f, dm).toInt()
-        val cornerRadius = dp2px(8f, dm)
+        val cornerRadius = dp2px(ChatMetrics.SMALL_BUTTON_RADIUS.toFloat(), dm)
 
         val agreeBtn = TextView(parent.context).apply {
             text = parent.context.getString(R.string.contact_list_agree)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.summary.size)
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(buttonWidth, buttonHeight).apply {
                 marginEnd = dp2px(8f, dm).toInt()
@@ -279,7 +280,7 @@ private class GroupApplicationAdapter(
 
         val refuseBtn = TextView(parent.context).apply {
             text = parent.context.getString(R.string.contact_list_refuse)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.summary.size)
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(buttonWidth, buttonHeight)
         }
@@ -288,7 +289,7 @@ private class GroupApplicationAdapter(
         actionContainer.addView(buttonRow)
 
         val statusText = TextView(parent.context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.summary.size)
             gravity = Gravity.CENTER
             visibility = View.GONE
         }
@@ -349,14 +350,10 @@ private class GroupApplicationAdapter(
 
             val refuseDrawable = GradientDrawable().apply {
                 cornerRadius = holder.cornerRadius
-                setStroke(
-                    context.resources.displayMetrics.density.toInt().coerceAtLeast(1),
-                    this@GroupApplicationAdapter.colors.strokeColorPrimary
-                )
-                setColor(0x00000000)
+                setColor(this@GroupApplicationAdapter.colors.buttonColorSecondaryDefault)
             }
             holder.refuseBtn.background = refuseDrawable
-            holder.refuseBtn.setTextColor(colors.textColorError)
+            holder.refuseBtn.setTextColor(colors.textColorPrimary)
             holder.refuseBtn.setOnClickListener { onRefuse(application) }
         } else {
             holder.buttonRow.visibility = View.GONE

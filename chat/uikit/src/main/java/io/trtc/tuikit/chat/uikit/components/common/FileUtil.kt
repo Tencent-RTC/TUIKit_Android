@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.text.TextUtils
+import android.util.Log
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -13,6 +14,8 @@ import java.util.Locale
 import kotlin.math.min
 
 object FileUtil {
+
+    private const val TAG = "FileUtil"
 
     fun formatFileSize(size: Long): String {
         if (size <= 0) return "0 B"
@@ -68,18 +71,22 @@ object FileUtil {
         var result: String? = null
 
         if (uri.scheme == ContentResolver.SCHEME_CONTENT) {
-            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (nameIndex != -1) {
-                        result = cursor.getString(nameIndex)
+            try {
+                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (nameIndex != -1 && !cursor.isNull(nameIndex)) {
+                            result = cursor.getString(nameIndex)
+                        }
                     }
                 }
+            } catch (e: Exception) {
+                runCatching { Log.w(TAG, "Failed to query display name for uri=$uri", e) }
             }
         }
 
-        if (result == null) {
-            result = uri.path
+        if (result.isNullOrBlank()) {
+            result = uri.lastPathSegment ?: uri.path
             val cut = result?.lastIndexOf('/')
             if (cut != -1 && cut != null) {
                 result = result?.substring(cut + 1)
@@ -93,13 +100,17 @@ object FileUtil {
         var fileSize = -1L
 
         if (uri.scheme == ContentResolver.SCHEME_CONTENT) {
-            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    if (sizeIndex != -1) {
-                        fileSize = cursor.getLong(sizeIndex)
+            try {
+                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (sizeIndex != -1 && !cursor.isNull(sizeIndex)) {
+                            fileSize = cursor.getLong(sizeIndex)
+                        }
                     }
                 }
+            } catch (e: Exception) {
+                runCatching { Log.w(TAG, "Failed to query file size for uri=$uri", e) }
             }
         }
 
@@ -109,7 +120,9 @@ object FileUtil {
                     fileSize = countBytes(inputStream)
                 }
             } catch (e: IOException) {
-                e.printStackTrace()
+                runCatching { Log.w(TAG, "Failed to count bytes for uri=$uri", e) }
+            } catch (e: SecurityException) {
+                runCatching { Log.w(TAG, "SecurityException counting bytes for uri=$uri", e) }
             }
         }
 

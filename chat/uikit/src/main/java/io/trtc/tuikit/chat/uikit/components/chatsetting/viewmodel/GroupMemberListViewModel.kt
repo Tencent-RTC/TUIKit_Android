@@ -18,7 +18,7 @@ class GroupMemberListViewModel(private val groupID: String) : ViewModel() {
     }
 
     fun loadMoreMembers() {
-        if (!GroupMemberPaginationPolicy.shouldLoadMore(isLoadingMore, state.hasMoreMembers.value)) {
+        if (isLoadingMore || !state.hasMoreMembers.value) {
             return
         }
         isLoadingMore = true

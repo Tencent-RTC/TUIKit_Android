@@ -23,9 +23,10 @@ import kotlinx.coroutines.launch
 
 internal class AlbumPickerMediaSendCoordinator(
     private val conversationID: String,
-    private val onSendMedia: (AlbumMedia, String) -> Unit,
+    private val onSendMedia: (AlbumMedia, String, AlbumPickerPlaceholderHandle) -> Unit,
     private val onSendText: (String) -> Unit,
-    private val onSendFailed: () -> Unit
+    private val onSendFailed: () -> Unit,
+    private val cleanupDelayMs: Long = PLACEHOLDER_CLEANUP_DELAY_MS
 ) : AlbumPickerListener {
 
     private data class PlaceholderState(
@@ -37,7 +38,9 @@ internal class AlbumPickerMediaSendCoordinator(
         var thumbnailWidth: Int,
         var thumbnailHeight: Int,
         var mediaPath: String?,
-        var progress: Int
+        var progress: Int,
+        var isDispatched: Boolean = false,
+        var isRemoved: Boolean = false
     )
 
     private val sessionID = UUID.randomUUID().toString()
@@ -94,6 +97,9 @@ internal class AlbumPickerMediaSendCoordinator(
             markSendFailed(albumMedia)
             return
         }
+        if (sentMediaIds.contains(albumMedia.id)) {
+            return
+        }
         refreshThumbnailIfNeeded(albumMedia)
         if (progress < COMPLETED_PROGRESS) {
             updatePlaceholderProgress(albumMedia, progress)
@@ -102,8 +108,9 @@ internal class AlbumPickerMediaSendCoordinator(
         val path = albumMedia.mediaPath
         if (!path.isNullOrEmpty()) {
             sendOnce(albumMedia) {
+                val placeholderID = makePlaceholderID(albumMedia.id)
                 markPlaceholderSending(albumMedia, path)
-                onSendMedia(albumMedia, path)
+                onSendMedia(albumMedia, path, createPlaceholderHandle(placeholderID))
             }
             return
         }
@@ -121,7 +128,7 @@ internal class AlbumPickerMediaSendCoordinator(
 
     private fun insertPlaceholder(media: AlbumMedia) {
         val placeholderID = makePlaceholderID(media.id)
-        placeholderStates[placeholderID] = PlaceholderState(
+        val state = PlaceholderState(
             placeholderID = placeholderID,
             mediaType = media.mediaType,
             videoDurationSeconds = (media.duration / MILLIS_PER_SECOND_FLOAT).roundToInt(),
@@ -132,7 +139,10 @@ internal class AlbumPickerMediaSendCoordinator(
             mediaPath = null,
             progress = 0
         )
-        applyPlaceholder(placeholderID)
+        placeholderStates[placeholderID] = state
+        synchronized(state) {
+            applyPlaceholderLocked(state)
+        }
         requestThumbnail(media)
     }
 
@@ -147,7 +157,7 @@ internal class AlbumPickerMediaSendCoordinator(
         val placeholderID = makePlaceholderID(media.id)
         val state = placeholderStates[placeholderID] ?: return
         synchronized(state) {
-            if (state.isThumbnailFinal) {
+            if (state.isRemoved || state.isThumbnailFinal) {
                 return
             }
         }
@@ -163,7 +173,7 @@ internal class AlbumPickerMediaSendCoordinator(
     private fun updateThumbnail(placeholderID: String, path: String?, width: Int, height: Int, isFinal: Boolean) {
         val state = placeholderStates[placeholderID] ?: return
         synchronized(state) {
-            if (state.isThumbnailFinal) {
+            if (state.isRemoved || state.isThumbnailFinal) {
                 return
             }
             if (path != null) {
@@ -174,8 +184,8 @@ internal class AlbumPickerMediaSendCoordinator(
                 state.thumbnailHeight = height
             }
             state.isThumbnailFinal = isFinal && path != null
+            applyPlaceholderLocked(state)
         }
-        applyPlaceholder(placeholderID)
     }
 
     private fun updatePlaceholderProgress(media: AlbumMedia, progress: Float) {
@@ -183,38 +193,71 @@ internal class AlbumPickerMediaSendCoordinator(
         val state = placeholderStates[placeholderID] ?: return
         val percent = (progress.coerceIn(0f, COMPLETED_PROGRESS) * PROGRESS_PERCENT_SCALE).roundToInt()
         synchronized(state) {
+            if (state.isRemoved || state.isDispatched) {
+                return
+            }
             if (percent - state.progress < PROGRESS_UPDATE_STEP) {
                 return
             }
             state.progress = percent
+            applyPlaceholderLocked(state)
         }
-        applyPlaceholder(placeholderID)
     }
 
     private fun markPlaceholderSending(media: AlbumMedia, path: String) {
         val placeholderID = makePlaceholderID(media.id)
         val state = placeholderStates[placeholderID] ?: return
         synchronized(state) {
+            if (state.isRemoved) {
+                return
+            }
             state.mediaPath = path
+            state.isDispatched = true
+            applyPlaceholderLocked(state)
         }
-        applyPlaceholder(placeholderID)
     }
 
-    private fun applyPlaceholder(placeholderID: String) {
-        val state = placeholderStates[placeholderID] ?: return
-        val info = synchronized(state) {
-            AlbumPickerPlaceholderInfo(
-                placeholderID = state.placeholderID,
-                mediaType = state.mediaType,
-                thumbnailPath = state.thumbnailPath,
-                thumbnailWidth = state.thumbnailWidth,
-                thumbnailHeight = state.thumbnailHeight,
-                mediaPath = state.mediaPath,
-                videoDurationSeconds = state.videoDurationSeconds,
-                progress = state.progress
-            )
+    private fun updatePlaceholderMediaPath(placeholderID: String, mediaPath: String) {
+        if (mediaPath.isEmpty()) {
+            return
         }
+        val state = placeholderStates[placeholderID] ?: return
+        synchronized(state) {
+            if (state.isRemoved || state.mediaPath == mediaPath) {
+                return
+            }
+            state.mediaPath = mediaPath
+            applyPlaceholderLocked(state)
+        }
+    }
+
+    private fun applyPlaceholderLocked(state: PlaceholderState) {
+        if (state.isRemoved) {
+            return
+        }
+        val info = AlbumPickerPlaceholderInfo(
+            placeholderID = state.placeholderID,
+            mediaType = state.mediaType,
+            thumbnailPath = state.thumbnailPath,
+            thumbnailWidth = state.thumbnailWidth,
+            thumbnailHeight = state.thumbnailHeight,
+            mediaPath = state.mediaPath,
+            videoDurationSeconds = state.videoDurationSeconds,
+            progress = state.progress
+        )
         AlbumPickerProcessingMessageStore.upsert(conversationID, info)
+    }
+
+    private fun createPlaceholderHandle(placeholderID: String): AlbumPickerPlaceholderHandle {
+        return object : AlbumPickerPlaceholderHandle {
+            override fun updateMediaPath(mediaPath: String) {
+                updatePlaceholderMediaPath(placeholderID, mediaPath)
+            }
+
+            override fun complete() {
+                removePlaceholder(placeholderID)
+            }
+        }
     }
 
     private fun sendOnce(media: AlbumMedia, action: () -> Unit) {
@@ -231,8 +274,20 @@ internal class AlbumPickerMediaSendCoordinator(
     }
 
     private fun removePlaceholder(media: AlbumMedia) {
-        val placeholderID = makePlaceholderID(media.id)
-        if (placeholderStates.remove(placeholderID) != null) {
+        removePlaceholder(makePlaceholderID(media.id))
+    }
+
+    private fun removePlaceholder(placeholderID: String) {
+        val state = placeholderStates.remove(placeholderID)
+        if (state != null) {
+            synchronized(state) {
+                if (state.isRemoved) {
+                    return
+                }
+                state.isRemoved = true
+                AlbumPickerProcessingMessageStore.remove(conversationID, placeholderID)
+            }
+        } else {
             AlbumPickerProcessingMessageStore.remove(conversationID, placeholderID)
         }
     }
@@ -254,28 +309,35 @@ internal class AlbumPickerMediaSendCoordinator(
 
     private fun cleanupPlaceholders() {
         val states = placeholderStates.values.toList()
-        placeholderStates.clear()
-        states.filter { state ->
-            synchronized(state) { state.mediaPath == null }
-        }.forEach { state ->
-            AlbumPickerProcessingMessageStore.remove(conversationID, state.placeholderID)
+        val unsentIDs = mutableListOf<String>()
+        val sendingIDs = mutableListOf<String>()
+        states.forEach { state ->
+            synchronized(state) {
+                if (!state.isRemoved) {
+                    if (state.isDispatched) {
+                        sendingIDs.add(state.placeholderID)
+                    } else {
+                        unsentIDs.add(state.placeholderID)
+                    }
+                }
+            }
         }
-        val sendingIDs = states.filter { state ->
-            synchronized(state) { state.mediaPath != null }
-        }.map { it.placeholderID }
+        unsentIDs.forEach { placeholderID ->
+            removePlaceholder(placeholderID)
+        }
         if (sendingIDs.isEmpty()) {
             return
         }
         scope.launch {
-            delay(PLACEHOLDER_CLEANUP_DELAY_MS)
+            delay(cleanupDelayMs)
             sendingIDs.forEach { placeholderID ->
-                AlbumPickerProcessingMessageStore.remove(conversationID, placeholderID)
+                removePlaceholder(placeholderID)
             }
         }
     }
 
     private fun makePlaceholderID(mediaID: ULong): String {
-        return "$PLACEHOLDER_ID_PREFIX${sessionID}_$mediaID"
+        return "${AlbumPickerProcessingMessageStore.PLACEHOLDER_ID_PREFIX}${sessionID}_$mediaID"
     }
 
     companion object {
@@ -289,8 +351,7 @@ internal class AlbumPickerMediaSendCoordinator(
         private const val COMPLETED_PROGRESS = 1.0f
         private const val PROGRESS_PERCENT_SCALE = 100f
         private const val PROGRESS_UPDATE_STEP = 5
-        private const val PLACEHOLDER_CLEANUP_DELAY_MS = 30000L
-        private const val PLACEHOLDER_ID_PREFIX = "album_picker_processing_"
+        private const val PLACEHOLDER_CLEANUP_DELAY_MS = 3000L
         private const val MILLIS_PER_SECOND_FLOAT = 1000f
     }
 }

@@ -14,9 +14,6 @@ internal class MessageListDialogStateStore {
     private val _readReceiptMessage = MutableStateFlow<MessageInfo?>(null)
     val readReceiptMessage: StateFlow<MessageInfo?> = _readReceiptMessage.asStateFlow()
 
-    private val _reactionDetailMessage = MutableStateFlow<MessageInfo?>(null)
-    val reactionDetailMessage: StateFlow<MessageInfo?> = _reactionDetailMessage.asStateFlow()
-
     private val _showEmojiPickerForMessage = MutableStateFlow<MessageInfo?>(null)
     val showEmojiPickerForMessage: StateFlow<MessageInfo?> = _showEmojiPickerForMessage.asStateFlow()
 
@@ -42,14 +39,6 @@ internal class MessageListDialogStateStore {
 
     fun clearReadReceipt() {
         _readReceiptMessage.value = null
-    }
-
-    fun showReactionDetail(message: MessageInfo) {
-        _reactionDetailMessage.value = message
-    }
-
-    fun clearReactionDetail() {
-        _reactionDetailMessage.value = null
     }
 
     fun showEmojiPicker(message: MessageInfo) {

@@ -3,10 +3,10 @@ package io.trtc.tuikit.chat.uikit.components.messagelist.ui.messagerenderers
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import io.trtc.tuikit.chat.uikit.components.chatbot.ChatbotMessageProtocol
 import io.trtc.tuikit.chat.uikit.components.chatbot.ChatbotMessageSource
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 import io.trtc.tuikit.chat.uikit.components.messagelist.config.MessageListConfigProtocol
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderer
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.RecyclableMessageRenderer
@@ -22,7 +22,7 @@ internal class ChatbotMessageRenderer : MessageRenderer, RecyclableMessageRender
         message: MessageInfo,
         viewModel: MessageListViewModel,
         config: MessageListConfigProtocol,
-        colors: ColorTokens
+        colors: ChatColorTokens
     ) {
         val contentView = view as StreamingTextContentView
         val data = ChatbotMessageProtocol.parse(message)

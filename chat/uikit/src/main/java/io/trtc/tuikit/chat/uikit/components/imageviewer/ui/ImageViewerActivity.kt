@@ -41,11 +41,11 @@ import io.trtc.tuikit.chat.uikit.components.imageviewer.ImageViewerSafeAreaInset
 import io.trtc.tuikit.chat.uikit.components.imageviewer.ImageViewerSessionState
 import io.trtc.tuikit.chat.uikit.components.imageviewer.ImageViewerVideoPageRefreshPolicy
 import io.trtc.tuikit.chat.uikit.components.imageviewer.ImageViewerVideoPageReleasePolicy
-import io.trtc.tuikit.atomicx.theme.ThemeStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.max
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 class ImageViewerActivity : AppCompatActivity() {
 
@@ -336,8 +336,8 @@ class ImageViewerActivity : AppCompatActivity() {
     private fun observeThemeChanges() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                ThemeStore.shared(this@ImageViewerActivity).themeState.collectLatest { state ->
-                    rootView.setBackgroundColor(state.currentTheme.tokens.color.bgColorMask)
+                ChatThemeStore.shared(this@ImageViewerActivity).themeState.collectLatest { state ->
+                    rootView.setBackgroundColor(state.colors.bgColorMask)
                     adapter.notifyDataSetChanged()
                 }
             }
@@ -796,8 +796,8 @@ class ImageViewerActivity : AppCompatActivity() {
         private const val LOAD_MORE_TIMEOUT_MS = 15000L
         private const val TOAST_DURATION_MS = 2000L
         private const val MEDIA_TYPE_VIDEO = 1
-        private const val SAVE_BUTTON_SIZE_DP = 25
-        private const val SAVE_BUTTON_BASE_END_MARGIN_DP = 16
+        private const val SAVE_BUTTON_SIZE_DP = 36
+        private const val SAVE_BUTTON_BASE_END_MARGIN_DP = 20
         private const val SAVE_BUTTON_BASE_BOTTOM_MARGIN_DP = 8
         private const val TOAST_BASE_BOTTOM_MARGIN_DP = 100
         private const val DIAG_TAG = "ImageViewerMediaDiag"

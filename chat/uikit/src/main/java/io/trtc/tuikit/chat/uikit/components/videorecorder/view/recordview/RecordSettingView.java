@@ -21,10 +21,6 @@ import io.trtc.tuikit.chat.uikit.components.videorecorder.core.VideoRecorderSign
 import io.trtc.tuikit.chat.uikit.components.videorecorder.core.VideoRecorderSignatureChecker.ResultCode;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.utils.VideoRecorderData.VideoRecorderDataObserver;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.utils.VideoRecorderResourceUtils;
-import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.beauty.BeautyFilterScrollView;
-import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.beauty.BeautyPanelView;
-import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.beauty.data.BeautyInfo;
-import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.beauty.data.RecordInfo;
 
 public class RecordSettingView extends RelativeLayout {
 
@@ -32,20 +28,15 @@ public class RecordSettingView extends RelativeLayout {
         return (context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
     }
 
-    private static final int SCROLL_FILTER_RIGHT_LEFT_MARGIN_SP = 15;
     private static final int SETTING_ITEM_VIEW_BOTTOM_MARGIN_SP = 24;
     private final String TAG = RecordSettingView.class.getSimpleName() + "_" + hashCode();
     private final Context mContext;
     private final VideoRecorderRecordCore mRecordCore;
 
     private RecordInfo mRecordInfo;
-    private BeautyPanelView mBeautyPanelView;
-    private BeautyFilterScrollView mBeautyFilterScrollView;
     private SettingItemViewHolder mSettingItemTorch;
     private RecordAspectView mAspectView;
     private LinearLayout mLayoutSetting;
-    private RelativeLayout mBeautyPanelViewContainer;
-    private RelativeLayout mScrollFilterViewContainer;
     
     private final VideoRecorderDataObserver<Boolean> flashStatusObserver = isOnAndFront -> {
         if (mSettingItemTorch == null) {
@@ -91,30 +82,15 @@ public class RecordSettingView extends RelativeLayout {
 
     @Override
     public void removeAllViews() {
-        if (mBeautyPanelViewContainer != null) {
-            mBeautyPanelViewContainer.removeAllViews();
-        }
-
-        if (mScrollFilterViewContainer != null) {
-            mScrollFilterViewContainer.removeAllViews();
-        }
-
         mLayoutSetting.removeAllViews();
         super.removeAllViews();
     }
 
     public void initView() {
-        View rootView = LayoutInflater.from(mContext).inflate(R.layout.video_recorder_setting_view, this, true);
-        rootView.setOnClickListener(v -> {
-            if (mBeautyPanelView != null) {
-                mBeautyPanelView.setVisibility(GONE);
-            }
-        });
+        LayoutInflater.from(mContext).inflate(R.layout.video_recorder_setting_view, this, true);
         mLayoutSetting = findViewById(R.id.video_recorder_layout_setting_item);
 
         initTorchView();
-        initBeautyView();
-        initScrollBeautyFilterView();
         initAspectView();
     }
 
@@ -127,62 +103,6 @@ public class RecordSettingView extends RelativeLayout {
         mSettingItemTorch.setOnClickListener(v -> {
             boolean isFlashOn = mRecordInfo.isFlashOn.get();
             mRecordCore.toggleTorch(!isFlashOn);
-        });
-    }
-
-    private void initBeautyView() {
-        if (!VideoRecorderConfigInternal.getInstance().isSupportRecordBeauty() || !isSupportAdvanceFunction()) {
-            return;
-        }
-
-        SettingItemViewHolder mBeautySetting = addSettingItem(R.drawable.video_recorder_beauty, R.string.video_recorder_beauty);
-        mBeautySetting.setOnClickListener(view -> {
-            createBeautyPanelViewIfNeed();
-            mBeautyPanelView.setVisibility(!mRecordInfo.isShowBeautyView.get() ? VISIBLE : INVISIBLE);
-        });
-
-        if (mRecordInfo.beautyInfo == null) {
-            mRecordInfo.beautyInfo = BeautyInfo.CreateDefaultBeautyInfo();
-        }
-
-        mBeautyPanelViewContainer = findViewById(R.id.video_recorder_beauty_panel_view_container);
-        mBeautyPanelViewContainer.removeAllViews();
-    }
-
-    private void createBeautyPanelViewIfNeed() {
-        if (mBeautyPanelView == null) {
-            mBeautyPanelView = new BeautyPanelView(getContext(), mRecordCore, mRecordInfo);
-        }
-        if (mBeautyPanelViewContainer.getChildCount() == 0) {
-            mBeautyPanelViewContainer.addView(mBeautyPanelView, new LayoutParams(MATCH_PARENT, WRAP_CONTENT));
-        }
-    }
-
-    private void initScrollBeautyFilterView() {
-        if (!VideoRecorderConfigInternal.getInstance().isSupportRecordScrollFilter() || !isSupportAdvanceFunction()) {
-            return;
-        }
-
-        if (mRecordInfo.beautyInfo == null) {
-            mRecordInfo.beautyInfo = BeautyInfo.CreateDefaultBeautyInfo();
-        }
-
-        if (mBeautyFilterScrollView == null) {
-            mBeautyFilterScrollView = new BeautyFilterScrollView(mContext, mRecordCore, mRecordInfo.beautyInfo);
-        }
-
-        mScrollFilterViewContainer = findViewById(R.id.video_recorder_beauty_filter_scroll_view_container);
-        mScrollFilterViewContainer.removeAllViews();
-        LayoutParams layoutParams =
-                new LayoutParams(MATCH_PARENT,
-                        MATCH_PARENT);
-        layoutParams.setMarginStart((int) VideoRecorderResourceUtils.spToPx(mContext, SCROLL_FILTER_RIGHT_LEFT_MARGIN_SP));
-        layoutParams.setMarginEnd((int) VideoRecorderResourceUtils.spToPx(mContext, SCROLL_FILTER_RIGHT_LEFT_MARGIN_SP));
-        mScrollFilterViewContainer.addView(mBeautyFilterScrollView, layoutParams);
-        mBeautyFilterScrollView.setOnClickListener(v -> {
-            if (mBeautyPanelView != null) {
-                mBeautyPanelView.setVisibility(GONE);
-            }
         });
     }
 

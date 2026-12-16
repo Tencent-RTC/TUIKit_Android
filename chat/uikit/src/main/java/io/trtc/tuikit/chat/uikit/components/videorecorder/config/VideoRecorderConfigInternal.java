@@ -55,13 +55,6 @@ public class VideoRecorderConfigInternal {
         mJsonObject = new Gson().fromJson(configJsonString, JsonObject.class);
     }
 
-    public boolean isSupportRecordBeauty() {
-        if (mConfig != null && mConfig.isSupportBeauty() != null) {
-            return mConfig.isSupportBeauty();
-        }
-        return getBoolFromJsonObject("support_record_beauty", true);
-    }
-
     public boolean isSupportRecordAspect() {
         if (mConfig != null && mConfig.isSupportAspect() != null) {
             return mConfig.isSupportAspect();
@@ -74,13 +67,6 @@ public class VideoRecorderConfigInternal {
             return mConfig.isSupportTorch();
         }
         return getBoolFromJsonObject("support_record_torch", true);
-    }
-
-    public boolean isSupportRecordScrollFilter() {
-        if (mConfig != null && mConfig.isSupportRecordScrollFilter() != null) {
-            return mConfig.isSupportRecordScrollFilter();
-        }
-        return getBoolFromJsonObject("support_record_scroll_filter", true);
     }
 
     public void setThemeColor(String color) {

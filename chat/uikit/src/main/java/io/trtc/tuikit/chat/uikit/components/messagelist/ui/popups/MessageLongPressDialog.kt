@@ -1,26 +1,23 @@
 package io.trtc.tuikit.chat.uikit.components.messagelist.ui.popups
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.drawable.ColorDrawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupWindow
+import androidx.core.graphics.ColorUtils
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.chat.uikit.components.emojipicker.EmojiManager
 import io.trtc.tuikit.chat.uikit.components.messagelist.config.MessageListConfigProtocol
 import io.trtc.tuikit.chat.uikit.components.messagelist.model.MessageCustomAction
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import io.trtc.tuikit.atomicxcore.api.message.MessageStatus
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 internal class MessageLongPressPopup(
     private val context: Context,
@@ -33,16 +30,14 @@ internal class MessageLongPressPopup(
 ) {
 
     private val density = context.resources.displayMetrics.density
-    private val colors: ColorTokens
-        get() = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    private val colors: ChatColorTokens
+        get() = ChatThemeStore.shared(context).themeState.value.colors
 
+    private var supportsQuickReaction: Boolean = false
     private val allActions = buildPopupActions(actions)
     private var popupWindow: PopupWindow? = null
 
     private var bubbleLayout: BubbleMenuLayout? = null
-    private var menuView: View? = null
-    private var expandedEmojiView: View? = null
-    private var switchContainer: FrameLayout? = null
     private var popupRoot: FrameLayout? = null
 
     private var showAbove: Boolean = true
@@ -50,8 +45,6 @@ internal class MessageLongPressPopup(
     private var popupY: Int = 0
 
     private var menuSwitchHeightPx: Int = 0
-    private var isEmojiExpanded: Boolean = false
-    private var expandAnimator: ValueAnimator? = null
 
     fun show() {
         if (allActions.isEmpty()) {
@@ -88,7 +81,7 @@ internal class MessageLongPressPopup(
         val screenMargin = LongPressDimens.screenMargin(density)
         val visualGap = LongPressDimens.visualGap(density)
 
-        val maxSwitchH = maxOf(menuSwitchHeightPx, emojiPanelTotalHeight())
+        val maxSwitchH = menuSwitchHeightPx
         val chromeH = arrowHeightPx + shadowPadTop + shadowPadBottom
         val maxBubbleH = maxSwitchH + chromeH
 
@@ -118,10 +111,9 @@ internal class MessageLongPressPopup(
         this.showAbove = position.showAbove
         this.popupX = position.popupX
         this.popupY = position.popupY
-        this.isEmojiExpanded = false
 
         bubbleLayout.setBubbleStyle(
-            bubbleColor = colors.dropdownColorDefault,
+            bubbleColor = colors.floatingColorDefault,
             isArrowOnTop = !position.showAbove,
             arrowCenterX = position.arrowCenterX
         )
@@ -184,14 +176,9 @@ internal class MessageLongPressPopup(
     }
 
     fun dismiss() {
-        expandAnimator?.cancel()
-        expandAnimator = null
         popupWindow?.dismiss()
         popupWindow = null
         bubbleLayout = null
-        menuView = null
-        expandedEmojiView = null
-        switchContainer = null
         popupRoot = null
     }
 
@@ -202,29 +189,22 @@ internal class MessageLongPressPopup(
             message.status == MessageStatus.SEND_SUCCESS &&
             EmojiManager.reactionEmojiListForPicker().isNotEmpty()
         ) {
-            popupActions += LongPressPopupAction(
-                title = context.getString(R.string.message_list_menu_reaction),
-                dangerousAction = false,
-                iconResId = R.drawable.message_list_menu_reaction_icon,
-                onClick = {},
-                isReactionEntry = true
-            )
+            supportsQuickReaction = true
         }
         return popupActions
     }
 
     private fun buildCard(): PopupCard {
-        val hasReactionEntry = allActions.any { it.isReactionEntry }
-        val menuContent = LongPressActionMenuBuilder(
+        val gridContent = LongPressActionMenuBuilder(
             context = context,
             density = density,
             colors = colors,
             message = message,
             actions = allActions,
             onDismiss = ::dismiss,
-            onReactionEntry = { handleExpandedToggle(true) }
-        ).build(forceFullColumns = hasReactionEntry)
-        menuView = menuContent.view
+            onReactionEntry = ::showAllEmojiPicker
+        ).build(forceFullColumns = supportsQuickReaction)
+        val menuContent = if (supportsQuickReaction) wrapWithQuickReactionRow(gridContent) else gridContent
         val cardWidth = menuContent.width
 
         val switchArea = FrameLayout(context).apply {
@@ -241,7 +221,6 @@ internal class MessageLongPressPopup(
                 )
             )
         }
-        switchContainer = switchArea
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -269,73 +248,39 @@ internal class MessageLongPressPopup(
         )
     }
 
-    private fun handleExpandedToggle(expanded: Boolean) {
-        val container = switchContainer ?: return
-        val menu = menuView ?: return
-        val cardWidth = container.layoutParams.width.takeIf { it > 0 }
-            ?: LongPressDimens.popupCardWidth(LongPressDimens.COLUMNS, density)
-
-        val emojiPanel = if (expanded) {
-            expandedEmojiView ?: emojiPanelBuilder().build(cardWidth).also { panel ->
-                expandedEmojiView = panel
-                container.addView(
-                    panel,
-                    FrameLayout.LayoutParams(
-                        cardWidth,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        Gravity.CENTER_HORIZONTAL
+    private fun wrapWithQuickReactionRow(grid: LongPressPopupContent): LongPressPopupContent {
+        val rowHeight = LongPressDimens.quickEmojiRowHeight(density)
+        val dividerHeight = maxOf(1, (QUICK_ROW_DIVIDER_HEIGHT_DP * density).toInt())
+        val horizontalPadding = LongPressDimens.popupCardHorizontalPadding(density)
+        val wrapper = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, (QUICK_ROW_TOP_PADDING_DP * density).toInt(), 0, 0)
+            addView(
+                emojiPanelBuilder().buildQuickRow(::showAllEmojiPicker, grid.contentWidth),
+                LinearLayout.LayoutParams(grid.contentWidth, rowHeight)
+            )
+            addView(
+                View(context).apply {
+                    setBackgroundColor(
+                        ColorUtils.setAlphaComponent(colors.textColorFloating, QUICK_ROW_DIVIDER_ALPHA)
                     )
-                )
-            }
-        } else {
-            expandedEmojiView
-        }
-
-        if (expanded) {
-            menu.visibility = View.GONE
-            emojiPanel?.visibility = View.VISIBLE
-        } else {
-            emojiPanel?.visibility = View.GONE
-            menu.visibility = View.VISIBLE
-        }
-
-        val currentExpanded = isEmojiExpanded
-        val startSwitchH = container.layoutParams.height.takeIf { it > 0 }
-            ?: if (currentExpanded) emojiPanelTotalHeight() else menuSwitchHeightPx
-        val targetSwitchH = if (expanded) emojiPanelTotalHeight() else menuSwitchHeightPx
-
-        isEmojiExpanded = expanded
-
-        val containerLp = container.layoutParams
-        containerLp.height = startSwitchH
-        container.layoutParams = containerLp
-
-        expandAnimator?.cancel()
-        expandAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = LongPressDimens.SWITCH_ANIMATION_DURATION
-            interpolator = AccelerateDecelerateInterpolator()
-            addUpdateListener { anim ->
-                val t = anim.animatedValue as Float
-                val curSwitchH = (startSwitchH + (targetSwitchH - startSwitchH) * t).toInt()
-                containerLp.height = curSwitchH
-                container.layoutParams = containerLp
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    if (expandAnimator !== animation) {
-                        return
-                    }
-                    containerLp.height = targetSwitchH
-                    container.layoutParams = containerLp
-                    expandAnimator = null
+                },
+                LinearLayout.LayoutParams(grid.contentWidth - horizontalPadding * 2, dividerHeight).apply {
+                    marginStart = horizontalPadding
                 }
-            })
-            start()
+            )
+            addView(grid.view, LinearLayout.LayoutParams(grid.contentWidth, grid.height))
         }
+        return grid.copy(
+            view = wrapper,
+            height = grid.height + rowHeight + dividerHeight + (QUICK_ROW_TOP_PADDING_DP * density).toInt()
+        )
     }
 
-    private fun emojiPanelTotalHeight(): Int {
-        return emojiPanelBuilder().totalHeight()
+    // 02-07: the quick row "more" opens the full emoji page directly; no secondary panel in the popup.
+    private fun showAllEmojiPicker() {
+        dismiss()
+        viewModel.showEmojiPicker(message)
     }
 
     private fun emojiPanelBuilder(): LongPressEmojiPanelBuilder {
@@ -346,12 +291,15 @@ internal class MessageLongPressPopup(
             message = message,
             viewModel = viewModel,
             onDismiss = ::dismiss,
-            onCollapse = { handleExpandedToggle(false) },
-            onShowAllEmoji = {
-                dismiss()
-                viewModel.showEmojiPicker(message)
-            }
+            onCollapse = {},
+            onShowAllEmoji = ::showAllEmojiPicker
         )
+    }
+
+    private companion object {
+        const val QUICK_ROW_TOP_PADDING_DP = 4
+        const val QUICK_ROW_DIVIDER_HEIGHT_DP = 0.5f
+        const val QUICK_ROW_DIVIDER_ALPHA = 20
     }
 
     private data class PopupCard(

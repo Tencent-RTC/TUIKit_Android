@@ -13,11 +13,12 @@ import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderConfig
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderer
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.getSystemInfoDisplayString
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.conversation.ConversationType
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import io.trtc.tuikit.atomicxcore.api.message.MessageStatus
 import io.trtc.tuikit.atomicxcore.api.message.TipsMessagePayload
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 class SystemMessageRenderer : MessageRenderer {
 
@@ -26,10 +27,11 @@ class SystemMessageRenderer : MessageRenderer {
 
     override fun createView(context: Context, parent: ViewGroup): View {
         return TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.tip.size)
+            setLineSpacing(0f, TIP_LINE_HEIGHT_MULTIPLIER)
             gravity = Gravity.CENTER
-            val pad = (10 * context.resources.displayMetrics.density).toInt()
-            setPadding(pad, pad, pad, pad)
+            val horizontalPad = (TIP_HORIZONTAL_PADDING_DP * context.resources.displayMetrics.density).toInt()
+            setPadding(horizontalPad, 0, horizontalPad, 0)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -42,7 +44,7 @@ class SystemMessageRenderer : MessageRenderer {
         message: MessageInfo,
         viewModel: MessageListViewModel,
         config: MessageListConfigProtocol,
-        colors: ColorTokens
+        colors: ChatColorTokens
     ) {
         val textView = view as TextView
         val displayText = RecalledMessageDisplayPolicy.format(textView.context, message) ?: run {
@@ -53,7 +55,13 @@ class SystemMessageRenderer : MessageRenderer {
             )
         }
         textView.text = displayText
-        textView.setTextColor(colors.textColorSecondary)
+        textView.setTextColor(colors.textColorTertiary)
+    }
+
+    private companion object {
+        // Ardot 02-01 系统提示：13 号、行高 138%、textColorTertiary
+        const val TIP_LINE_HEIGHT_MULTIPLIER = 1.1f
+        const val TIP_HORIZONTAL_PADDING_DP = 16
     }
 }
 

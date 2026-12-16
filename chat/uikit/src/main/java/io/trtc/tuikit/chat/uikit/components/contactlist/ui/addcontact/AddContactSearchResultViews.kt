@@ -13,13 +13,13 @@ import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
 import io.trtc.tuikit.chat.uikit.components.common.displayName
 import io.trtc.tuikit.chat.uikit.components.contactlist.viewmodel.AddType
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
 import io.trtc.tuikit.atomicxcore.api.contact.ContactInfo
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 internal fun buildAddContactSearchResultView(
     context: Context,
-    colors: ColorTokens,
+    colors: ChatColorTokens,
     addType: AddType,
     result: ContactInfo,
     isJoinGroupAlready: Boolean,
@@ -120,7 +120,7 @@ internal fun buildAddContactSearchResultView(
 
 internal fun buildAddContactSearchEmptyView(
     context: Context,
-    colors: ColorTokens
+    colors: ChatColorTokens
 ): View {
     val dm = context.resources.displayMetrics
     return TextView(context).apply {

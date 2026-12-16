@@ -5,7 +5,7 @@ import android.widget.ImageView
 import com.bumptech.glide.Glide
 import io.trtc.tuikit.chat.uikit.components.imageviewer.ImageElement
 import io.trtc.tuikit.chat.uikit.components.imageviewer.ui.photoview.PhotoView
-import io.trtc.tuikit.atomicx.theme.ThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 class ZoomableImagePageView(context: Context) : FrameLayout(context) {
 
@@ -22,7 +22,7 @@ class ZoomableImagePageView(context: Context) : FrameLayout(context) {
     }
 
     fun bind(item: ImageElement, onTap: () -> Unit) {
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
         setBackgroundColor(colors.bgColorMask)
         photoView.setOnPhotoTapListener { _, _, _ -> onTap() }
         Glide.with(context)

@@ -18,11 +18,11 @@ import io.trtc.tuikit.chat.uikit.components.emojipicker.EmojiManager
 import io.trtc.tuikit.chat.uikit.components.emojipicker.RecentEmojiManager
 import io.trtc.tuikit.chat.uikit.components.emojipicker.model.Emoji
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import io.trtc.tuikit.atomicxcore.api.message.MessageStatus
 import kotlin.math.roundToInt
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 private const val MAX_QUICK_EMOJI_COUNT = 6
 private const val QUICK_PICKER_HORIZONTAL_PADDING = 8
@@ -51,8 +51,8 @@ class ReactionQuickPickerView(
     }
 
     private val density = context.resources.displayMetrics.density
-    private val colors: ColorTokens
-        get() = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    private val colors: ChatColorTokens
+        get() = ChatThemeStore.shared(context).themeState.value.colors
 
     private var toggleIconView: ImageView? = null
     private var isExpanded: Boolean = false

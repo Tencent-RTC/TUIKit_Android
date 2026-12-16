@@ -17,33 +17,32 @@ import io.trtc.tuikit.chat.uikit.components.messagelist.ui.merged.MergedMessageD
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderConfig
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderer
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import io.trtc.tuikit.atomicxcore.api.message.MessageStatus
 import io.trtc.tuikit.atomicxcore.api.message.MergedMessagePayload
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 class MergeMessageRenderer : MessageRenderer {
 
     private companion object {
-        const val BUBBLE_WIDTH_DP = 238f
+        const val BUBBLE_WIDTH_DP = 236f
 
         const val PADDING_HORIZONTAL_DP = 12f
-        const val PADDING_TOP_DP = 10f
-        const val PADDING_BOTTOM_DP = 10f
+        const val PADDING_TOP_DP = 12f
+        const val PADDING_BOTTOM_DP = 0f
 
         const val TITLE_FONT_SIZE_SP = 16f
-        const val ABSTRACT_FONT_SIZE_SP = 12f
-        const val FOOTER_FONT_SIZE_SP = 9f
 
-        const val TITLE_LINE_HEIGHT_DP = 21f
+        const val TITLE_LINE_HEIGHT_DP = 22f
         const val ABSTRACT_LINE_HEIGHT_DP = 18f
-        const val FOOTER_LINE_HEIGHT_DP = 14f
+        const val FOOTER_LINE_HEIGHT_DP = 24f
 
-        const val TITLE_TO_ABSTRACT_MARGIN_DP = 5.5f
-        const val ABSTRACT_LINE_MARGIN_DP = 4f
+        const val TITLE_TO_ABSTRACT_MARGIN_DP = 6f
+        const val ABSTRACT_LINE_MARGIN_DP = 6f
 
-        const val DIVIDER_MARGIN_TOP_DP = 9.25f
-        const val DIVIDER_MARGIN_BOTTOM_DP = 5.75f
+        const val DIVIDER_MARGIN_TOP_DP = 10f
+        const val DIVIDER_MARGIN_BOTTOM_DP = 7f
         const val DIVIDER_HEIGHT_DP = 0.5f
 
         const val ABSTRACT_MAX_COUNT = 4
@@ -102,7 +101,7 @@ class MergeMessageRenderer : MessageRenderer {
 
         for (index in 0 until ABSTRACT_MAX_COUNT) {
             val abstractView = TextView(context).apply {
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, ABSTRACT_FONT_SIZE_SP)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.tip.size)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 TextViewCompat.setLineHeight(this, (ABSTRACT_LINE_HEIGHT_DP * density).toInt())
@@ -137,7 +136,7 @@ class MergeMessageRenderer : MessageRenderer {
         )
 
         val footerView = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, FOOTER_FONT_SIZE_SP)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.caption.size)
             TextViewCompat.setLineHeight(this, (FOOTER_LINE_HEIGHT_DP * density).toInt())
             applyLocaleTextAlignment()
             tag = TAG_FOOTER
@@ -158,7 +157,7 @@ class MergeMessageRenderer : MessageRenderer {
         message: MessageInfo,
         viewModel: MessageListViewModel,
         config: MessageListConfigProtocol,
-        colors: ColorTokens
+        colors: ChatColorTokens
     ) {
         val titleView = view.findViewWithTag<TextView>(TAG_TITLE)
         val divider = view.findViewWithTag<View>(TAG_DIVIDER)
@@ -182,7 +181,7 @@ class MergeMessageRenderer : MessageRenderer {
                         abstractView.text = spanned
                     }
                 }
-                abstractView.setTextColor(colors.textColorTertiary)
+                abstractView.setTextColor(colors.textColorSecondary)
             } else {
                 abstractView.visibility = View.GONE
             }

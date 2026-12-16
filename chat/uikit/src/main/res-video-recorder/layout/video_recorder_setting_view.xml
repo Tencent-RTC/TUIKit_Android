@@ -3,20 +3,6 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
-    <RelativeLayout
-            android:id="@+id/video_recorder_beauty_filter_scroll_view_container"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent">
-
-    </RelativeLayout>
-
-    <RelativeLayout
-            android:id="@+id/video_recorder_beauty_panel_view_container"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-
-    </RelativeLayout>
-
     <LinearLayout
             android:id="@+id/video_recorder_layout_setting_item"
             android:layout_width="40dp"

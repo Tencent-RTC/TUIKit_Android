@@ -9,14 +9,15 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatMetrics
 
 class SettingRowNavigate @JvmOverloads constructor(
     context: Context,
@@ -38,12 +39,12 @@ class SettingRowNavigate @JvmOverloads constructor(
         val horizontalPadding = dp2px(16f, resources.displayMetrics).toInt()
         val verticalPadding = dp2px(12f, resources.displayMetrics).toInt()
         setPadding(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding)
-        setMinimumHeight(dp2px(48f, resources.displayMetrics).toInt())
+        setMinimumHeight(dp2px(ChatMetrics.SETTING_CELL_HEIGHT.toFloat(), resources.displayMetrics).toInt())
         isClickable = true
         isFocusable = true
 
         titleTextView = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.body.size)
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             textDirection = View.TEXT_DIRECTION_LOCALE
             maxLines = 1
@@ -67,8 +68,8 @@ class SettingRowNavigate @JvmOverloads constructor(
             layoutDirection = LAYOUT_DIRECTION_LOCALE
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             layoutParams = LayoutParams(
-                dp2px(14f, resources.displayMetrics).toInt(),
-                dp2px(14f, resources.displayMetrics).toInt()
+                dp2px(ChatMetrics.ARROW_ICON_SIZE.toFloat(), resources.displayMetrics).toInt(),
+                dp2px(ChatMetrics.ARROW_ICON_SIZE.toFloat(), resources.displayMetrics).toInt()
             ).apply {
                 marginStart = dp2px(8f, resources.displayMetrics).toInt()
             }
@@ -94,14 +95,14 @@ class SettingRowNavigate @JvmOverloads constructor(
         applyAccessory(getColors())
     }
 
-    private fun applyThemeColors(colors: ColorTokens) {
-        setBackgroundColor(colors.bgColorOperate)
-        titleTextView.setTextColor(colors.textColorSecondary)
-        valueTextView.setTextColor(colors.textColorPrimary)
+    private fun applyThemeColors(colors: ChatColorTokens) {
+        setBackgroundColor(colors.listColorDefault)
+        titleTextView.setTextColor(colors.textColorPrimary)
+        valueTextView.setTextColor(colors.textColorSecondary)
         applyAccessory(colors)
     }
 
-    private fun applyAccessory(colors: ColorTokens) {
+    private fun applyAccessory(colors: ChatColorTokens) {
         val hasCustomAccessory = customAccessoryResId != null
         val drawableResId = customAccessoryResId ?: if (showArrow) R.drawable.uikit_ic_arrow_right else null
         if (drawableResId == null) {
@@ -120,8 +121,8 @@ class SettingRowNavigate @JvmOverloads constructor(
         super.onAttachedToWindow()
         viewScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         viewScope?.launch {
-            ThemeStore.shared(context).themeState.collectLatest {
-                applyThemeColors(it.currentTheme.tokens.color)
+            ChatThemeStore.shared(context).themeState.collectLatest {
+                applyThemeColors(it.colors)
             }
         }
     }
@@ -132,7 +133,7 @@ class SettingRowNavigate @JvmOverloads constructor(
         viewScope = null
     }
 
-    private fun getColors(): ColorTokens {
-        return ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    private fun getColors(): ChatColorTokens {
+        return ChatThemeStore.shared(context).themeState.value.colors
     }
 }

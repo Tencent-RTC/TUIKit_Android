@@ -21,7 +21,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
-            android:minHeight="56dp"
+            android:minHeight="@dimen/demo_tab_bar_height"
             android:orientation="horizontal">
 
             <LinearLayout
@@ -33,13 +33,13 @@
                 android:focusable="true"
                 android:gravity="center_horizontal"
                 android:orientation="vertical"
-                android:paddingTop="8dp"
-                android:paddingBottom="9dp">
+                android:paddingTop="6dp"
+                android:paddingBottom="1dp">
 
                 <ImageView
                     android:id="@+id/demo_tab_ai_icon"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/demo_ic_tab_ai" />
 
@@ -47,7 +47,7 @@
                     android:id="@+id/demo_tab_ai_text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
+                    android:layout_marginTop="2dp"
                     android:includeFontPadding="false"
                     android:text="@string/demo_tab_ai"
                     android:textSize="10sp" />
@@ -62,13 +62,13 @@
                 android:focusable="true"
                 android:gravity="center_horizontal"
                 android:orientation="vertical"
-                android:paddingTop="8dp"
-                android:paddingBottom="9dp">
+                android:paddingTop="6dp"
+                android:paddingBottom="1dp">
 
                 <ImageView
                     android:id="@+id/demo_tab_messages_icon"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/demo_ic_tab_messages" />
 
@@ -76,7 +76,7 @@
                     android:id="@+id/demo_tab_messages_text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
+                    android:layout_marginTop="2dp"
                     android:includeFontPadding="false"
                     android:text="@string/demo_tab_messages"
                     android:textSize="10sp" />
@@ -91,13 +91,13 @@
                 android:focusable="true"
                 android:gravity="center_horizontal"
                 android:orientation="vertical"
-                android:paddingTop="8dp"
-                android:paddingBottom="9dp">
+                android:paddingTop="6dp"
+                android:paddingBottom="1dp">
 
                 <ImageView
                     android:id="@+id/demo_tab_calls_icon"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/demo_ic_tab_calls" />
 
@@ -105,7 +105,7 @@
                     android:id="@+id/demo_tab_calls_text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
+                    android:layout_marginTop="2dp"
                     android:includeFontPadding="false"
                     android:text="@string/demo_tab_calls"
                     android:textSize="10sp" />
@@ -120,13 +120,13 @@
                 android:focusable="true"
                 android:gravity="center_horizontal"
                 android:orientation="vertical"
-                android:paddingTop="8dp"
-                android:paddingBottom="9dp">
+                android:paddingTop="6dp"
+                android:paddingBottom="1dp">
 
                 <ImageView
                     android:id="@+id/demo_tab_contacts_icon"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/demo_ic_tab_contacts" />
 
@@ -134,7 +134,7 @@
                     android:id="@+id/demo_tab_contacts_text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
+                    android:layout_marginTop="2dp"
                     android:includeFontPadding="false"
                     android:text="@string/demo_tab_contacts"
                     android:textSize="10sp" />
@@ -149,13 +149,13 @@
                 android:focusable="true"
                 android:gravity="center_horizontal"
                 android:orientation="vertical"
-                android:paddingTop="8dp"
-                android:paddingBottom="9dp">
+                android:paddingTop="6dp"
+                android:paddingBottom="1dp">
 
                 <ImageView
                     android:id="@+id/demo_tab_me_icon"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/demo_ic_tab_me" />
 
@@ -163,7 +163,7 @@
                     android:id="@+id/demo_tab_me_text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
+                    android:layout_marginTop="2dp"
                     android:includeFontPadding="false"
                     android:text="@string/demo_tab_me"
                     android:textSize="10sp" />
@@ -181,6 +181,12 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:visibility="invisible" />
+
+        <View
+            android:id="@+id/demo_bottomNavDivider"
+            android:layout_width="match_parent"
+            android:layout_height="0.5dp"
+            android:layout_gravity="top" />
     </FrameLayout>
 
 </LinearLayout>

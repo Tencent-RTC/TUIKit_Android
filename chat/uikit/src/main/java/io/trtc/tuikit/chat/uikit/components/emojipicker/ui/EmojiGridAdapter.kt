@@ -10,7 +10,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.chat.uikit.components.emojipicker.model.Emoji
-import io.trtc.tuikit.atomicx.theme.ThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 class EmojiGridAdapter(
     val spanCount: Int,
@@ -95,7 +95,7 @@ class EmojiGridAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val context = holder.itemView.context
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
 
         when (val item = items[position]) {
             is GridItem.Header -> {

@@ -5,7 +5,6 @@ import android.content.res.ColorStateList
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
-import android.util.Log
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -16,7 +15,8 @@ import com.tencent.mmkv.MMKV
 import com.tencent.qcloud.tuikit.tuicallkit.TUICallKit
 import io.trtc.tuikit.atomicx.theme.Theme
 import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
 import io.trtc.tuikit.chat.app.R
@@ -35,11 +35,20 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+internal object LoginButtonColors {
+    fun normal(isDark: Boolean): Int = if (isDark) 0xFF4086FF.toInt() else 0xFF1C66E5.toInt()
+
+    fun pressed(isDark: Boolean): Int = if (isDark) 0xFF5C9DFF.toInt() else 0xFF0D49BF.toInt()
+
+    fun disabled(isDark: Boolean): Int = if (isDark) 0xFF243047.toInt() else 0xFFCCE2FF.toInt()
+}
+
 abstract class BaseLoginActivity : BaseActivity() {
 
     override val requiresLogin: Boolean = false
 
     protected val themeStore by lazy { ThemeStore.shared(this) }
+    protected val chatThemeStore by lazy { ChatThemeStore.shared(this) }
     private var loginScope: CoroutineScope? = null
     protected var contentReady = false
 
@@ -77,8 +86,8 @@ abstract class BaseLoginActivity : BaseActivity() {
         }
         loginScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         loginScope?.launch {
-            themeStore.themeState.collectLatest { state ->
-                applyThemeColors(state.currentTheme.tokens.color)
+            chatThemeStore.themeState.collectLatest { state ->
+                applyThemeColors(state.colors)
             }
         }
     }
@@ -89,7 +98,7 @@ abstract class BaseLoginActivity : BaseActivity() {
         loginScope = null
     }
 
-    abstract fun applyThemeColors(colors: ColorTokens)
+    abstract fun applyThemeColors(colors: ChatColorTokens)
 
     protected fun performLogin(
         sdkAppId: Int,
@@ -134,17 +143,18 @@ abstract class BaseLoginActivity : BaseActivity() {
         )
     }
 
-    protected fun createButtonBackground(colors: ColorTokens): StateListDrawable {
+    protected fun createButtonBackground(): StateListDrawable {
+        val isDark = chatThemeStore.themeState.value.isDark
         return StateListDrawable().apply {
             addState(
                 intArrayOf(-android.R.attr.state_enabled),
-                createButtonShape(colors.buttonColorPrimaryDisabled)
+                createButtonShape(LoginButtonColors.disabled(isDark))
             )
             addState(
                 intArrayOf(android.R.attr.state_pressed),
-                createButtonShape(colors.buttonColorPrimaryActive)
+                createButtonShape(LoginButtonColors.pressed(isDark))
             )
-            addState(intArrayOf(), createButtonShape(colors.buttonColorPrimaryDefault))
+            addState(intArrayOf(), createButtonShape(LoginButtonColors.normal(isDark)))
         }
     }
 
@@ -156,7 +166,7 @@ abstract class BaseLoginActivity : BaseActivity() {
         }
     }
 
-    protected fun createButtonTextColors(colors: ColorTokens): ColorStateList {
+    protected fun createButtonTextColors(colors: ChatColorTokens): ColorStateList {
         return ColorStateList(
             arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
             intArrayOf(colors.textColorButtonDisabled, colors.textColorButton)
@@ -185,7 +195,9 @@ abstract class BaseLoginActivity : BaseActivity() {
             .put("api", "CallModule.callExperimentalAPI")
             .put("params", JSONObject().put("jsonStr", innerJson))
             .toString()
-        TUICallKit.createInstance(this).callExperimentalAPI(payload)
+        val callKit = TUICallKit.createInstance(this)
+        callKit.enableAITranscriber(true)
+        callKit.callExperimentalAPI(payload)
     }
 
     private fun showThemeSelector() {
@@ -253,9 +265,5 @@ abstract class BaseLoginActivity : BaseActivity() {
             normalizedTag.contains("zh-hk") ||
             normalizedTag.contains("zh-tw") ||
             normalizedTag.contains("zh-mo")
-    }
-
-    companion object {
-        private const val TAG = "BaseLoginActivity"
     }
 }

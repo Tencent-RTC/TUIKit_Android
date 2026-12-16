@@ -12,7 +12,6 @@ import io.trtc.tuikit.chat.uikit.components.videorecorder.core.VideoRecorderReco
 import io.trtc.tuikit.chat.uikit.components.videorecorder.core.VideoRecordCoreConstant;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.view.VideoRecorderAuthorizationPrompter;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.view.VideoRecorderAuthorizationPrompter.PrompterType;
-import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.beauty.data.RecordInfo;
 
 @SuppressLint("ViewConstructor")
 public class RecordAspectView extends RelativeLayout {

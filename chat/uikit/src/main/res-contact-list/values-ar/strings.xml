@@ -53,6 +53,7 @@
 
     <string name="contact_list_create_group">\u200Fإنشاء مجموعة\u200F</string>
     <string name="contact_list_create_c2c">\u200Fبدء محادثة\u200F</string>
+    <string name="contact_list_create_group_chat_title">\u200Fإنشاء دردشة جماعية\u200F</string>
     <string name="contact_list_create">\u200Fإنشاء\u200F</string>
     <string name="contact_list_contact_next_step">\u200Fالخطوة التالية\u200F</string>
     <string name="contact_list_contact_prev_step">\u200Fالخطوة السابقة\u200F</string>
@@ -62,13 +63,13 @@
     <string name="contact_list_group_type_select_text">\u200Fاختر نوع المجموعة\u200F</string>
     <string name="contact_list_group_avatar_text">\u200Fصورة رمزية للمجموعة\u200F</string>
     <string name="contact_list_group_work_type">\u200Fمجموعة عمل الأصدقاء (Work)\u200F</string>
-    <string name="contact_list_group_work_des">\u200Fمجموعة عمل الأصدقاء (Work): تشبه محادثات WeChat العادية، بعد الإنشاء، يمكن للأصدقاء الموجودين في المجموعة دعوة أصدقائهم للانضمام دون الحاجة إلى موافقة المضافين أو الموافقة من قبل مالك المجموعة.\u200F</string>
+    <string name="contact_list_group_work_des">\u200Fتشبه محادثات WeChat العادية، بعد الإنشاء، يمكن للأصدقاء الموجودين في المجموعة دعوة أصدقائهم للانضمام دون الحاجة إلى موافقة المضافين أو الموافقة من قبل مالك المجموعة.\u200F</string>
     <string name="contact_list_group_public_type">\u200Fمجموعة تواصل الغرباء (Public)\u200F</string>
-    <string name="contact_list_group_public_des">\u200Fمجموعة تواصل الغرباء (Public): تشبه مجموعات QQ، بعد الإنشاء، يمكن لمالك المجموعة تعيين مشرفين للمجموعة، عندما يبحث المستخدمون عن معرف المجموعة ويطلبون الانضمام، يجب عليهم الحصول على موافقة من مالك المجموعة أو المشرفين قبل الانضمام إلى المجموعة.\u200F</string>
+    <string name="contact_list_group_public_des">\u200Fتشبه مجموعات QQ، بعد الإنشاء، يمكن لمالك المجموعة تعيين مشرفين للمجموعة، عندما يبحث المستخدمون عن معرف المجموعة ويطلبون الانضمام، يجب عليهم الحصول على موافقة من مالك المجموعة أو المشرفين قبل الانضمام إلى المجموعة.\u200F</string>
     <string name="contact_list_group_meeting_type">\u200Fمجموعة اجتماعات مؤقتة (Meeting)\u200F</string>
-    <string name="contact_list_group_meeting_des">\u200Fمجموعة اجتماعات مؤقتة (Meeting): بعد الإنشاء، يمكن للمستخدمين الانضمام والخروج من المجموعة بحرية، ويمكنهم عرض الرسائل قبل الانضمام إلى المجموعة.\u200F</string>
+    <string name="contact_list_group_meeting_des">\u200Fبعد الإنشاء، يمكن للمستخدمين الانضمام والخروج من المجموعة بحرية، ويمكنهم عرض الرسائل قبل الانضمام إلى المجموعة.\u200F</string>
     <string name="contact_list_group_community_type">\u200Fمجتمع (Community)\u200F</string>
-    <string name="contact_list_group_community_des">\u200Fالمجتمع (Community): بعد الإنشاء يمكن الدخول والخروج بحرية، يدعم حتى 100000 شخص، يدعم تخزين الرسائل السابقة، بعد البحث عن معرف المجموعة وإرسال طلب الانضمام، يمكن الانضمام إلى المجموعة دون حاجة لموافقة المشرف.\u200F</string>
+    <string name="contact_list_group_community_des">\u200Fبعد الإنشاء يمكن الدخول والخروج بحرية، يدعم حتى 100000 شخص، يدعم تخزين الرسائل السابقة، بعد البحث عن معرف المجموعة وإرسال طلب الانضمام، يمكن الانضمام إلى المجموعة دون حاجة لموافقة المشرف.\u200F</string>
     <string name="contact_list_group_avchatroom_type">\u200Fمجموعة بث مباشر (AVChatRoom)\u200F</string>
     <string name="contact_list_group_avchatroom_des">\u200Fمجموعة البث المباشر (AVChatRoom): بعد الإنشاء، يمكن للأعضاء الانضمام والمغادرة بحرية، وتدعم ما يصل إلى 10 ملايين عضو. وهي مناسبة للبث التفاعلي وغرف الدردشة الصوتية واسعة النطاق وغيرها من السيناريوهات.\u200F</string>
     <string name="contact_list_group_name_separator">\u200F، \u200F</string>

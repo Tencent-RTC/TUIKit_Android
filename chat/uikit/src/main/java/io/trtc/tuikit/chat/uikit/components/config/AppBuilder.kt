@@ -7,6 +7,7 @@ import com.tencent.mmkv.MMKV
 import io.trtc.tuikit.atomicx.theme.Theme
 import io.trtc.tuikit.atomicx.theme.ThemeStore
 import io.trtc.tuikit.atomicxcore.impl.common.ContextProvider
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 import java.util.Locale
 
 enum class ThemeMode {
@@ -34,7 +35,7 @@ object AppBuilderConfig {
     private const val KEY_TRANSLATE_TARGET_LANGUAGE = "com.atomicx.translateTargetLanguage"
 
     var themeMode: ThemeMode = ThemeMode.SYSTEM
-    var primaryColor: String = "#1C66E5"
+    var primaryColor: String = "#07C160"
 
     var messageAlignment: MessageAlignment = MessageAlignment.TWO_SIDED
     var enableReadReceipt: Boolean = false
@@ -133,7 +134,9 @@ object AppBuilder {
                 }
             }
 
-            theme.get("primaryColor")?.asString?.let { primaryColor ->
+            theme.get("primaryColor")?.asString?.let { configured ->
+                // Legacy default #1C66E5 means "not customized": fall back to the WeChat default.
+                val primaryColor = ChatThemeStore.resolveDefaultPrimaryHex(configured)
                 config.primaryColor = primaryColor
                 ThemeStore.shared(context).setPrimaryColor(primaryColor)
             }

@@ -11,10 +11,10 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.chat.uikit.components.common.WindowThemeUtil
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 import io.trtc.tuikit.chat.uikit.components.widgets.DialogNavBar
 
 internal abstract class ContactSubPageDialog(context: Context) : Dialog(context, android.R.style.Theme_NoTitleBar) {
@@ -49,6 +49,8 @@ internal abstract class ContactSubPageDialog(context: Context) : Dialog(context,
         )
         navBar.titleView.textSize = 17f
         rootLayout.addView(navBar)
+        // 标题栏延伸到状态栏区域（Android 15+ 强制 edge-to-edge 时与标题栏同色）
+        WindowThemeUtil.extendHeaderUnderStatusBar(rootLayout, navBar)
 
         dividerView = View(context).apply {
             setBackgroundColor(colors.strokeColorSecondary)
@@ -85,14 +87,14 @@ internal abstract class ContactSubPageDialog(context: Context) : Dialog(context,
         navBar.setTitle(title)
     }
 
-    protected fun refreshNavBarColors(colors: ColorTokens) {
+    protected fun refreshNavBarColors(colors: ChatColorTokens) {
         rootLayout.setBackgroundColor(colors.bgColorOperate)
         navBar.applyColors(colors)
         dividerView.setBackgroundColor(colors.strokeColorSecondary)
         window?.let { WindowThemeUtil.applyDialogSystemBarStyle(it, colors) }
     }
 
-    protected fun getColors(): ColorTokens {
-        return ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    protected fun getColors(): ChatColorTokens {
+        return ChatThemeStore.shared(context).themeState.value.colors
     }
 }

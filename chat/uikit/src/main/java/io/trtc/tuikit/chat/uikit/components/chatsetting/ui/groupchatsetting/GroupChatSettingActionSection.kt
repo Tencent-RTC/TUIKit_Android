@@ -9,11 +9,13 @@ import io.trtc.tuikit.chat.uikit.components.chatsetting.model.GroupChatSettingIt
 import io.trtc.tuikit.chat.uikit.components.chatsetting.ui.GroupMemberPickerDialog
 import io.trtc.tuikit.chat.uikit.components.chatsetting.ui.SettingRowButton
 import io.trtc.tuikit.chat.uikit.components.chatsetting.viewmodel.GroupChatSettingViewModel
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.AtomicAlertDialog
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.cancelButton
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.confirmButton
-import io.trtc.tuikit.atomicx.widget.basicwidget.toast.AtomicToast
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatAlertDialog
+import io.trtc.tuikit.chat.uikit.components.widgets.cancelButton
+import io.trtc.tuikit.chat.uikit.components.widgets.confirmButton
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatToast
 import io.trtc.tuikit.atomicxcore.api.group.GroupMemberRole
+import io.trtc.tuikit.chat.uikit.components.widgets.ActionItem
+import io.trtc.tuikit.chat.uikit.components.widgets.ActionSheet
 
 internal class GroupChatSettingActionSection(
     private val context: Context,
@@ -55,12 +57,12 @@ internal class GroupChatSettingActionSection(
                         maxSelection = 1,
                         onConfirm = { selected ->
                             val member = selected.firstOrNull() ?: return@GroupMemberPickerDialog
-                            AtomicAlertDialog(context).apply {
+                            ChatAlertDialog(context).apply {
                                 init {
                                     content = context.getString(R.string.chat_setting_tansfer_owner_tips)
                                     confirmButton(
                                         context.getString(R.string.uikit_confirm),
-                                        type = AtomicAlertDialog.TextColorPreset.RED
+                                        type = ChatAlertDialog.TextColorPreset.RED
                                     ) { _ ->
                                         viewModel.changeOwner(member.userID)
                                     }
@@ -80,10 +82,14 @@ internal class GroupChatSettingActionSection(
             setTitle(context.getString(R.string.chat_setting_clear_history_messages))
             setDangerStyle(true)
             setOnClickListener {
-                AtomicAlertDialog(context).apply {
+                ChatAlertDialog(context).apply {
                     init {
                         content = context.getString(R.string.chat_setting_clear_group_history_messages_tips)
-                        confirmButton(context.getString(R.string.uikit_confirm)) { _ ->
+                        confirmButton(
+                            context.getString(R.string.chat_setting_clear),
+                            type = ChatAlertDialog.TextColorPreset.RED,
+                            isBold = true
+                        ) { _ ->
                             viewModel.clearChatHistory()
                         }
                         cancelButton(context.getString(R.string.uikit_cancel))
@@ -94,28 +100,25 @@ internal class GroupChatSettingActionSection(
         }
     }
 
+    // 04-03: leaving the group confirms through the WeChat bottom sheet.
     private fun createDeleteAndQuitRow(viewModel: GroupChatSettingViewModel): SettingRowButton {
         return SettingRowButton(context).apply {
             setTitle(context.getString(R.string.chat_setting_delete_and_quit))
             setDangerStyle(true)
             setOnClickListener {
-                AtomicAlertDialog(context).apply {
-                    init {
-                        content = context.getString(R.string.chat_setting_delete_and_quit_tips)
-                        confirmButton(
-                            context.getString(R.string.uikit_confirm),
-                            type = AtomicAlertDialog.TextColorPreset.RED
-                        ) { _ ->
-                            viewModel.quitGroup(
-                                onSuccess = { onGroupDeletedProvider()?.invoke() },
-                                onFailure = { _, desc ->
-                                    AtomicToast.show(context, desc, style = AtomicToast.Style.ERROR)
-                                }
-                            )
+                ActionSheet.show(
+                    context = context,
+                    options = listOf(
+                        ActionItem(text = context.getString(R.string.chat_setting_delete_and_quit), isDestructive = true)
+                    ),
+                    title = context.getString(R.string.chat_setting_quit_group_sheet_desc)
+                ) {
+                    viewModel.quitGroup(
+                        onSuccess = { onGroupDeletedProvider()?.invoke() },
+                        onFailure = { _, desc ->
+                            ChatToast.show(context, desc, style = ChatToast.Style.ERROR)
                         }
-                        cancelButton(context.getString(R.string.uikit_cancel))
-                    }
-                    show()
+                    )
                 }
             }
         }
@@ -125,24 +128,21 @@ internal class GroupChatSettingActionSection(
         return SettingRowButton(context).apply {
             setTitle(context.getString(R.string.chat_setting_dismiss_group))
             setDangerStyle(true)
+            // 04-03: dismissing the group confirms through the same WeChat bottom sheet as leaving.
             setOnClickListener {
-                AtomicAlertDialog(context).apply {
-                    init {
-                        content = context.getString(R.string.chat_setting_dismiss_group_tips)
-                        confirmButton(
-                            context.getString(R.string.uikit_confirm),
-                            type = AtomicAlertDialog.TextColorPreset.RED
-                        ) { _ ->
-                            viewModel.dismissGroup(
-                                onSuccess = { onGroupDeletedProvider()?.invoke() },
-                                onFailure = { _, desc ->
-                                    AtomicToast.show(context, desc, style = AtomicToast.Style.ERROR)
-                                }
-                            )
+                ActionSheet.show(
+                    context = context,
+                    options = listOf(
+                        ActionItem(text = context.getString(R.string.chat_setting_dismiss_group), isDestructive = true)
+                    ),
+                    title = context.getString(R.string.chat_setting_dismiss_group_tips)
+                ) {
+                    viewModel.dismissGroup(
+                        onSuccess = { onGroupDeletedProvider()?.invoke() },
+                        onFailure = { _, desc ->
+                            ChatToast.show(context, desc, style = ChatToast.Style.ERROR)
                         }
-                        cancelButton(context.getString(R.string.uikit_cancel))
-                    }
-                    show()
+                    )
                 }
             }
         }

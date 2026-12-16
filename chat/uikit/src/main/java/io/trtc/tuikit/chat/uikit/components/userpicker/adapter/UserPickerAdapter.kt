@@ -10,13 +10,13 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 import io.trtc.tuikit.chat.uikit.components.userpicker.model.UserPickerData
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
 
 internal sealed class FlatItem {
-    data class SectionHeader(val letter: String) : FlatItem()
+    data class SectionHeader(val letter: String, val title: String = letter) : FlatItem()
     data class UserItem(val letter: String, val data: UserPickerData<Any?>) : FlatItem()
 }
 
@@ -46,6 +46,7 @@ internal class UserPickerAdapter(
     }
 
     var items: List<FlatItem> = emptyList()
+    var allowsItemInteraction = true
 
     fun getSelectionPayload(): Any {
         return PAYLOAD_SELECTION_STATE
@@ -74,7 +75,7 @@ internal class UserPickerAdapter(
 
         when {
             holder is SectionHeaderViewHolder && item is FlatItem.SectionHeader -> {
-                holder.textView.text = item.letter
+                holder.textView.text = item.title
                 holder.textView.setTextColor(colors.textColorPrimary)
                 holder.itemView.setBackgroundColor(colors.bgColorDialog)
             }
@@ -103,10 +104,8 @@ internal class UserPickerAdapter(
     private fun bindUserItem(
         holder: UserItemViewHolder,
         data: UserPickerData<Any?>,
-        colors: ColorTokens
+        colors: ChatColorTokens
     ) {
-        val isLocked = lockedKeys.contains(data.key)
-
         holder.textView.text = data.label
         holder.textView.setTextColor(colors.textColorPrimary)
         holder.itemView.setBackgroundColor(colors.bgColorOperate)
@@ -115,7 +114,7 @@ internal class UserPickerAdapter(
         )
         bindSelectionState(holder, data, colors)
         val clickListener = View.OnClickListener {
-            if (!isLocked) onItemClick(data)
+            if (allowsItemInteraction && data.key !in lockedKeys) onItemClick(data)
         }
         holder.itemView.setOnClickListener(clickListener)
         holder.rowLayout.setOnClickListener(clickListener)
@@ -125,7 +124,7 @@ internal class UserPickerAdapter(
     private fun bindSelectionState(
         holder: UserItemViewHolder,
         data: UserPickerData<Any?>,
-        colors: ColorTokens
+        colors: ChatColorTokens
     ) {
         val isSelected = selectedKeys.contains(data.key)
         val isLocked = lockedKeys.contains(data.key)
@@ -137,7 +136,8 @@ internal class UserPickerAdapter(
             holder.checkBox.visibility = View.GONE
         }
 
-        val isEnabled = !isLocked
+        val isEnabled = allowsItemInteraction && !isLocked
+        holder.itemView.isSelected = isSelected
         holder.itemView.isEnabled = isEnabled
         holder.rowLayout.isEnabled = isEnabled
         holder.checkBox.isEnabled = isEnabled
@@ -270,7 +270,7 @@ internal class UserPickerAdapter(
         val checkBox: SelectionCheckBoxView = view.findViewWithTag("checkBox")
     }
 
-    private fun getColors(): ColorTokens {
-        return ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    private fun getColors(): ChatColorTokens {
+        return ChatThemeStore.shared(context).themeState.value.colors
     }
 }

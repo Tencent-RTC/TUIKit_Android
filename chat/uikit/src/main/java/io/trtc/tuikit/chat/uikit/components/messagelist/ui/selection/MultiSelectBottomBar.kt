@@ -7,11 +7,11 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import io.trtc.tuikit.chat.uikit.R
-import io.trtc.tuikit.atomicx.theme.ThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 class MultiSelectBottomBar(context: Context) : LinearLayout(context) {
 
-    private val themeStore = ThemeStore.shared(context)
+    private val themeStore = ChatThemeStore.shared(context)
     private val density = context.resources.displayMetrics.density
 
     private val separateForwardItem: ActionItemView
@@ -25,11 +25,12 @@ class MultiSelectBottomBar(context: Context) : LinearLayout(context) {
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        val verticalPad = (12 * density).toInt()
+        // Ardot 02-09 #275:91：图标 28、间距 4、11 号次要色
+        val verticalPad = (6 * density).toInt()
         val horizontalPad = (16 * density).toInt()
         setPadding(horizontalPad, verticalPad, horizontalPad, verticalPad)
 
-        val colors = themeStore.themeState.value.currentTheme.tokens.color
+        val colors = themeStore.themeState.value.colors
         setBackgroundColor(colors.bgColorBottomBar)
 
         separateForwardItem = ActionItemView(
@@ -77,25 +78,25 @@ class MultiSelectBottomBar(context: Context) : LinearLayout(context) {
             isClickable = true
             isFocusable = true
 
-            val colors = themeStore.themeState.value.currentTheme.tokens.color
+            val colors = themeStore.themeState.value.colors
             val iconTint = colors.textColorSecondary
 
             iconView = ImageView(context).apply {
                 setImageResource(iconRes)
                 imageTintList = ColorStateList.valueOf(iconTint)
             }
-            val iconSize = (40 * density).toInt()
+            val iconSize = (28 * density).toInt()
             addView(iconView, LayoutParams(iconSize, iconSize))
 
             labelView = TextView(context).apply {
                 setText(labelRes)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.tag.size)
                 setTextColor(iconTint)
                 gravity = Gravity.CENTER
                 maxLines = 1
             }
             addView(labelView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                topMargin = (6 * density).toInt()
+                topMargin = (4 * density).toInt()
             })
         }
 

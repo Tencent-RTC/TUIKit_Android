@@ -39,13 +39,15 @@ internal object MessageItemDisplayPolicy {
         screenWidth: Int,
         maxRowWidth: Int,
         extraWidth: Int = 0,
-        fillAvailableWidth: Boolean = false
+        fillAvailableWidth: Boolean = false,
+        designMaxWidth: Int = Int.MAX_VALUE
     ): Int {
         if (fillAvailableWidth) {
             return maxRowWidth.coerceAtLeast(0)
         }
         // 关掉头像时把原先留给头像的宽度加回气泡上限，否则仍被 72% 屏幕宽卡住
-        val upperBound = (screenWidth * BUBBLE_SCREEN_WIDTH_RATIO).toInt() + extraWidth.coerceAtLeast(0)
+        val ratioBound = (screenWidth * BUBBLE_SCREEN_WIDTH_RATIO).toInt()
+        val upperBound = minOf(ratioBound, designMaxWidth) + extraWidth.coerceAtLeast(0)
         return minOf(maxRowWidth, upperBound).coerceAtLeast(0)
     }
 
@@ -55,14 +57,13 @@ internal object MessageItemDisplayPolicy {
         checkBoxVisible: Boolean,
         statusReserveWidth: Int,
         density: Float,
-        inlineTimeReserveWidth: Int = 0,
         fillAvailableWidth: Boolean = false
     ): MessageItemMaxWidths {
-        val offset = (if (checkBoxVisible) {
+        val offset = if (checkBoxVisible) {
             resolveMultiSelectCheckBoxArea(density)
         } else {
             0
-        }) + inlineTimeReserveWidth.coerceAtLeast(0)
+        }
         val rowWidth = (maxRowWidth - offset).coerceAtLeast(0)
         val preferredBubbleWidth = (preferredBubbleMaxWidth - offset).coerceAtLeast(0)
         val bubbleWidth = MessageStatusLayoutPolicy.resolveBubbleMaxWidth(
@@ -93,14 +94,13 @@ internal object MessageItemDisplayPolicy {
         maxRowWidth: Int,
         preferredBubbleMaxWidth: Int,
         checkBoxVisible: Boolean,
-        density: Float,
-        inlineTimeReserveWidth: Int = 0
+        density: Float
     ): Int {
-        val offset = (if (checkBoxVisible) {
+        val offset = if (checkBoxVisible) {
             resolveMultiSelectCheckBoxArea(density)
         } else {
             0
-        }) + inlineTimeReserveWidth.coerceAtLeast(0)
+        }
         val rowWidth = (maxRowWidth - offset).coerceAtLeast(0)
         val preferredBubbleWidth = (preferredBubbleMaxWidth - offset).coerceAtLeast(0)
         return minOf(rowWidth, preferredBubbleWidth).coerceAtLeast(0)

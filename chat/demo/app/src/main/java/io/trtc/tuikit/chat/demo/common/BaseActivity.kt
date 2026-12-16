@@ -8,11 +8,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.login.LoginStatus
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
 import io.trtc.tuikit.chat.demo.login.LocalLoginActivity
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 
 abstract class BaseActivity : AppCompatActivity() {
 
-    private val themeStore by lazy { ThemeStore.shared(this) }
+    private val themeStore by lazy { ChatThemeStore.shared(this) }
     private var themeScope: CoroutineScope? = null
 
     protected open val requiresLogin: Boolean = true
@@ -36,7 +36,7 @@ abstract class BaseActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
-        updateWindowAppearance(themeStore.themeState.value.currentTheme.tokens.color)
+        updateWindowAppearance(themeStore.themeState.value.colors)
     }
 
     private fun redirectToLoginIfNeeded(): Boolean {
@@ -58,7 +58,7 @@ abstract class BaseActivity : AppCompatActivity() {
         themeScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         themeScope?.launch {
             themeStore.themeState.collectLatest { state ->
-                updateWindowAppearance(state.currentTheme.tokens.color)
+                updateWindowAppearance(state.colors)
             }
         }
     }
@@ -71,7 +71,7 @@ abstract class BaseActivity : AppCompatActivity() {
 
     protected open fun appearanceLightStatusBarsOverride(): Boolean? = null
 
-    private fun updateWindowAppearance(colors: ColorTokens) {
+    private fun updateWindowAppearance(colors: ChatColorTokens) {
         window.setBackgroundDrawable(ColorDrawable(colors.bgColorDefault))
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         val isLight = isColorLight(colors.bgColorOperate)

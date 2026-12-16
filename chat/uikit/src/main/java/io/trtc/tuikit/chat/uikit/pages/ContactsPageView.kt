@@ -7,8 +7,6 @@ import android.widget.LinearLayout
 import io.trtc.tuikit.chat.uikit.components.contactlist.config.ChatContactListConfig
 import io.trtc.tuikit.chat.uikit.components.contactlist.config.ContactListConfigProtocol
 import io.trtc.tuikit.chat.uikit.components.contactlist.ui.ContactListView
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.contact.ContactInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +14,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class ContactsPageView @JvmOverloads constructor(
     context: Context,
@@ -26,7 +26,7 @@ class ContactsPageView @JvmOverloads constructor(
     private val pageHeader: PageHeaderView
     private val contactListView: ContactListView
 
-    private val themeStore = ThemeStore.shared(context)
+    private val themeStore = ChatThemeStore.shared(context)
     private var viewScope: CoroutineScope? = null
 
     init {
@@ -39,7 +39,7 @@ class ContactsPageView @JvmOverloads constructor(
         contactListView = ContactListView(context)
         addView(contactListView, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
 
-        applyColors(themeStore.themeState.value.currentTheme.tokens.color)
+        applyColors(themeStore.themeState.value.colors)
     }
 
     override fun onAttachedToWindow() {
@@ -47,7 +47,7 @@ class ContactsPageView @JvmOverloads constructor(
         viewScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         viewScope?.launch {
             themeStore.themeState.collectLatest { state ->
-                applyColors(state.currentTheme.tokens.color)
+                applyColors(state.colors)
             }
         }
     }
@@ -58,8 +58,8 @@ class ContactsPageView @JvmOverloads constructor(
         viewScope = null
     }
 
-    private fun applyColors(colors: ColorTokens) {
-        setBackgroundColor(colors.bgColorOperate)
+    private fun applyColors(colors: ChatColorTokens) {
+        setBackgroundColor(colors.listColorDefault)
     }
 
     @JvmOverloads

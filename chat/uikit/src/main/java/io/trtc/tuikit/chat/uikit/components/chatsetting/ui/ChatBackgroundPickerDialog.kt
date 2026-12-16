@@ -20,8 +20,8 @@ import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.chat.uikit.components.chatsetting.background.ChatBackgroundPresetItem
 import io.trtc.tuikit.chat.uikit.components.chatsetting.background.ChatBackgroundPresetProvider
 import io.trtc.tuikit.chat.uikit.components.common.expandTouchTarget
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class ChatBackgroundPickerDialog(
     private val context: Context,
@@ -32,7 +32,7 @@ class ChatBackgroundPickerDialog(
     private val density = context.resources.displayMetrics.density
 
     fun show() {
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
         dialog.setContentView(buildRootView(colors))
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -50,7 +50,7 @@ class ChatBackgroundPickerDialog(
         }
     }
 
-    private fun buildRootView(colors: ColorTokens): View {
+    private fun buildRootView(colors: ChatColorTokens): View {
         val overlay = FrameLayout(context).apply {
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
             setBackgroundColor(colors.bgColorMask)
@@ -84,7 +84,7 @@ class ChatBackgroundPickerDialog(
         return overlay
     }
 
-    private fun buildHeader(colors: ColorTokens): View {
+    private fun buildHeader(colors: ChatColorTokens): View {
         val header = FrameLayout(context).apply {
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
             setPadding(dp(16f).toInt(), dp(14f).toInt(), dp(16f).toInt(), dp(14f).toInt())
@@ -123,7 +123,7 @@ class ChatBackgroundPickerDialog(
         return header
     }
 
-    private fun buildGrid(colors: ColorTokens): View {
+    private fun buildGrid(colors: ChatColorTokens): View {
         return RecyclerView(context).apply {
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
             layoutManager = GridLayoutManager(context, COLUMN_COUNT)
@@ -148,7 +148,7 @@ class ChatBackgroundPickerDialog(
     private class ChatBackgroundAdapter(
         private val items: List<ChatBackgroundPresetItem>,
         private val selectedImageUri: String?,
-        private val colors: ColorTokens,
+        private val colors: ChatColorTokens,
         private val onClick: (ChatBackgroundPresetItem) -> Unit
     ) : RecyclerView.Adapter<ChatBackgroundAdapter.ViewHolder>() {
 

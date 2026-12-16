@@ -1,4 +1,8 @@
+package io.trtc.tuikit.chat.demo.customMessages
+
+import androidx.annotation.Keep
 import com.google.gson.Gson
+import com.google.gson.annotations.SerializedName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -14,9 +18,13 @@ import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderContext
 import io.trtc.tuikit.atomicxcore.api.message.CustomMessagePayload
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.MessageListMessageSummaryRegistry
 
+@Keep
 data class CustomLinkMessage(
+    @SerializedName("businessID")
     val businessID: String? = null,
+    @SerializedName("text")
     val text: String? = null,
+    @SerializedName("link")
     val link: String? = null,
 ) {
     companion object {

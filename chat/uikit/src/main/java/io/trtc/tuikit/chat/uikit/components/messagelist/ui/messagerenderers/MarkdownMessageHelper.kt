@@ -17,29 +17,32 @@ import java.util.WeakHashMap
  * CommonMark 侧翼规则不会开强调。
  */
 internal object MarkdownMessageHelper {
-    private val cache = WeakHashMap<Context, Markwon>()
+    // Markwon 的链接色默认取应用主题，会跟着品牌色跑；这里按 token 里的链接色分别缓存。
+    private val cache = WeakHashMap<Context, MutableMap<Int, Markwon>>()
 
-    fun render(textView: TextView, markdown: String, isStreaming: Boolean, textColor: Int) {
+    fun render(textView: TextView, markdown: String, isStreaming: Boolean, textColor: Int, linkColor: Int) {
         textView.setTextColor(textColor)
         if (markdown.isEmpty()) {
             textView.text = null
             return
         }
         val source = prepareMarkdown(markdown, isStreaming)
-        val markwon = markwon(textView.context)
+        val markwon = markwon(textView.context, linkColor)
         runCatching { markwon.setMarkdown(textView, source) }
             .onFailure { textView.text = markdown }
     }
 
-    private fun markwon(context: Context): Markwon {
+    private fun markwon(context: Context, linkColor: Int): Markwon {
         val app = context.applicationContext
-        return cache.getOrPut(app) {
+        return cache.getOrPut(app) { mutableMapOf() }.getOrPut(linkColor) {
             Markwon.builder(app)
                 .usePlugin(TablePlugin.create(app))
                 .usePlugin(StrikethroughPlugin.create())
                 .usePlugin(object : AbstractMarkwonPlugin() {
                     override fun configureTheme(builder: MarkwonTheme.Builder) {
                         builder.headingBreakHeight(0)
+                        // 参考资料等超链接用固定的链接色，不跟随主题品牌色
+                        builder.linkColor(linkColor)
                     }
 
                     override fun afterSetText(textView: TextView) {

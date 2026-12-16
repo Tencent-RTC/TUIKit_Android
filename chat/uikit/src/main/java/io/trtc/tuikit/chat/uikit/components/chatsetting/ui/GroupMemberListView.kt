@@ -21,10 +21,8 @@ import io.trtc.tuikit.chat.uikit.components.chatsetting.viewmodel.GroupMemberLis
 import io.trtc.tuikit.chat.uikit.components.common.displayName
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
 import io.trtc.tuikit.chat.uikit.components.common.WindowThemeUtil
-import io.trtc.tuikit.atomicx.theme.ThemeStore
 import io.trtc.tuikit.chat.uikit.components.widgets.ActionItem
 import io.trtc.tuikit.chat.uikit.components.widgets.ActionSheet
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
 import io.trtc.tuikit.chat.uikit.components.widgets.DialogNavBar
 import io.trtc.tuikit.atomicxcore.api.group.GroupMember
@@ -35,6 +33,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class GroupMemberListView(
     private val context: android.content.Context,
@@ -70,7 +70,7 @@ class GroupMemberListView(
         selectedMemberIds.clear()
         selectedMemberIds.addAll(preSelectedMembers)
 
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
         val dm = context.resources.displayMetrics
 
         dialog = Dialog(context, android.R.style.Theme_NoTitleBar).apply {
@@ -111,6 +111,8 @@ class GroupMemberListView(
             )
         )
         rootLayout.addView(navBar)
+        // 标题栏延伸到状态栏区域（Android 15+ 强制 edge-to-edge 时与标题栏同色）
+        WindowThemeUtil.extendHeaderUnderStatusBar(rootLayout, navBar)
 
         rootLayout.addView(
             View(context).apply {
@@ -177,7 +179,7 @@ class GroupMemberListView(
         dialog?.dismiss()
     }
 
-    private fun handleMemberClick(member: GroupMember, colors: ColorTokens) {
+    private fun handleMemberClick(member: GroupMember, colors: ChatColorTokens) {
         if (isSelectionMode) {
             toggleSelection(member)
             updateConfirmState(colors)
@@ -206,7 +208,7 @@ class GroupMemberListView(
         adapter?.notifyDataSetChanged()
     }
 
-    private fun updateConfirmState(colors: ColorTokens) {
+    private fun updateConfirmState(colors: ChatColorTokens) {
         if (!isSelectionMode) return
         navBar.setConfirmEnabled(selectedMemberIds.isNotEmpty(), colors)
     }
@@ -240,7 +242,7 @@ class GroupMemberListView(
 
     private class MemberAdapter(
         private val context: android.content.Context,
-        private val colors: ColorTokens,
+        private val colors: ChatColorTokens,
         private val isSelectionMode: Boolean,
         private val selectedMemberIds: Set<String>,
         private val onItemClick: (GroupMember) -> Unit
@@ -335,11 +337,24 @@ class GroupMemberListView(
                 visibility = if (isSelectionMode) View.VISIBLE else View.GONE
                 isClickable = false
                 isFocusable = false
-                buttonTintList = android.content.res.ColorStateList.valueOf(colors.textColorLink)
+                buttonTintList = android.content.res.ColorStateList.valueOf(colors.checkboxColorSelected)
             }
             itemLayout.addView(checkBox)
 
             return MemberViewHolder(itemLayout, avatar, nameText, roleTag, checkBox)
+        }
+
+        private fun applyRoleTagColor(tag: TextView, color: Int) {
+            tag.setTextColor(color)
+            val background = tag.background
+            if (background is GradientDrawable) {
+                background.setColor(android.graphics.Color.argb(
+                    0x1F,
+                    android.graphics.Color.red(color),
+                    android.graphics.Color.green(color),
+                    android.graphics.Color.blue(color)
+                ))
+            }
         }
 
         override fun onBindViewHolder(holder: MemberViewHolder, position: Int) {
@@ -354,11 +369,13 @@ class GroupMemberListView(
             when (member.role) {
                 GroupMemberRole.OWNER -> {
                     holder.roleTag.text = context.getString(R.string.chat_setting_member_type_owner)
+                    applyRoleTagColor(holder.roleTag, this@MemberAdapter.colors.tagColorLevel2)
                     holder.roleTag.visibility = View.VISIBLE
                 }
 
                 GroupMemberRole.ADMIN -> {
                     holder.roleTag.text = context.getString(R.string.chat_setting_member_type_administrator)
+                    applyRoleTagColor(holder.roleTag, this@MemberAdapter.colors.tagColorLevel1)
                     holder.roleTag.visibility = View.VISIBLE
                 }
 

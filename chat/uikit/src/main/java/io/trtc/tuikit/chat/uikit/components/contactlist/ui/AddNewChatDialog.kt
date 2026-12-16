@@ -1,6 +1,7 @@
 package io.trtc.tuikit.chat.uikit.components.contactlist.ui
 import android.app.Dialog
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -17,6 +18,7 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -30,7 +32,6 @@ import io.trtc.tuikit.chat.uikit.components.common.ConversationIDUtil
 import io.trtc.tuikit.chat.uikit.components.common.WindowThemeUtil
 import io.trtc.tuikit.chat.uikit.components.contactlist.ui.addchat.ContactSelectionStateMerger
 import io.trtc.tuikit.chat.uikit.components.contactlist.ui.addchat.CreateGroupSubmissionPolicy
-import io.trtc.tuikit.chat.uikit.components.contactlist.ui.addchat.GroupAvatarSelectorView
 import io.trtc.tuikit.chat.uikit.components.contactlist.ui.addchat.GroupTypeSelectionStepView
 import io.trtc.tuikit.chat.uikit.components.contactlist.ui.addchat.SelectedContactsBottomBar
 import io.trtc.tuikit.chat.uikit.components.contactlist.ui.addchat.SelectedMembersPreviewView
@@ -42,10 +43,10 @@ import io.trtc.tuikit.chat.uikit.components.contactlist.viewmodel.AddNewChatView
 import io.trtc.tuikit.chat.uikit.components.contactlist.viewmodel.ChatType
 import io.trtc.tuikit.chat.uikit.components.contactlist.viewmodel.GroupFlowStep
 import io.trtc.tuikit.chat.uikit.components.contactlist.viewmodel.GroupTypeOption
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.userpicker.model.UserPickerData
 import io.trtc.tuikit.chat.uikit.components.userpicker.ui.UserPickerView
+import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
+import io.trtc.tuikit.chat.uikit.components.widgets.AvatarPickerDialog
 import io.trtc.tuikit.chat.uikit.components.widgets.DialogNavBar
 import io.trtc.tuikit.atomicxcore.api.contact.ContactInfo
 import io.trtc.tuikit.atomicxcore.api.contact.ContactStore
@@ -56,6 +57,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatMetrics
+import io.trtc.tuikit.chat.uikit.components.common.theme.applyChatFont
 
 internal class AddNewChatDialog(
     context: Context,
@@ -103,6 +108,8 @@ internal class AddNewChatDialog(
             )
         )
         rootLayout.addView(navBar)
+        // 标题栏延伸到状态栏区域（Android 15+ 强制 edge-to-edge 时与标题栏同色）
+        WindowThemeUtil.extendHeaderUnderStatusBar(rootLayout, navBar)
 
         divider = View(context).apply {
             setBackgroundColor(colors.strokeColorSecondary)
@@ -172,7 +179,7 @@ internal class AddNewChatDialog(
         }
 
         scope.launch {
-            ThemeStore.shared(context).themeState.collectLatest {
+            ChatThemeStore.shared(context).themeState.collectLatest {
                 refreshCurrentStepForTheme()
             }
         }
@@ -230,7 +237,7 @@ internal class AddNewChatDialog(
 
         navBar.setTitle(
             if (chatType == ChatType.GROUP) {
-                context.getString(R.string.contact_list_create_group)
+                context.getString(R.string.contact_list_create_group_chat_title)
             } else {
                 context.getString(R.string.contact_list_create_c2c)
             }
@@ -390,8 +397,7 @@ internal class AddNewChatDialog(
     }
 
     private var groupTypeValueView: TextView? = null
-    private var groupTypeDescView: TextView? = null
-    private var groupAvatarSelectorView: GroupAvatarSelectorView? = null
+    private var groupAvatarThumbView: Avatar? = null
     private var createButtonView: TextView? = null
     private var selectedMembersPreviewView: SelectedMembersPreviewView? = null
 
@@ -404,8 +410,7 @@ internal class AddNewChatDialog(
         }
 
         groupTypeValueView = null
-        groupTypeDescView = null
-        groupAvatarSelectorView = null
+        groupAvatarThumbView = null
         createButtonView = null
         selectedMembersPreviewView = null
 
@@ -419,7 +424,7 @@ internal class AddNewChatDialog(
             viewModel.generateGroupName(state.selectedContacts)
         }
 
-        navBar.setTitle(context.getString(R.string.contact_list_create_group))
+        navBar.setTitle(context.getString(R.string.contact_list_create_group_chat_title))
         applyWindowTheme()
 
         val rootContainer = LinearLayout(context).apply {
@@ -445,17 +450,23 @@ internal class AddNewChatDialog(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
+            setPadding(0, dp2px(ChatMetrics.GROUP_GAP.toFloat(), dm).toInt(), 0, 0)
         }
 
-        container.addView(
+        // Ardot 01-09：白色分组 —— 群名称 / 群 ID（选填）/ 群头像（缩略图 + 箭头）/ 群类型（当前类型 + 箭头）
+        val settingsGroup = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(colors.listColorDefault)
+        }
+        settingsGroup.addView(
             createEditableSettingRow(
                 title = context.getString(R.string.contact_list_group_name),
                 initialValue = displayedGroupName,
                 onValueChange = { viewModel.updateGroupName(it) }
             )
         )
-        container.addView(createSettingsDivider())
-        container.addView(
+        settingsGroup.addView(createSettingsDivider())
+        settingsGroup.addView(
             createEditableSettingRow(
                 title = context.getString(R.string.contact_list_group_id),
                 initialValue = state.groupID.orEmpty(),
@@ -463,34 +474,17 @@ internal class AddNewChatDialog(
                 onValueChange = { viewModel.updateGroupID(it.ifBlank { null }) }
             )
         )
-        container.addView(createSettingsDivider())
-        container.addView(createGroupTypeRow(selectedType))
-
+        settingsGroup.addView(createSettingsDivider())
+        settingsGroup.addView(createGroupAvatarRow(displayedGroupName, state.groupAvatarUrl))
+        settingsGroup.addView(createSettingsDivider())
+        settingsGroup.addView(createGroupTypeRow(selectedType))
         container.addView(
-            TextView(context).apply {
-                text = context.getString(selectedType.descriptionResID)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setTextColor(colors.textColorSecondary)
-                setLineSpacing(0f, 1.25f)
-                setPadding(
-                    dp2px(16f, dm).toInt(),
-                    dp2px(8f, dm).toInt(),
-                    dp2px(16f, dm).toInt(),
-                    0
-                )
-                groupTypeDescView = this
-            }
+            settingsGroup,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
         )
-
-        val avatarSelector = GroupAvatarSelectorView(
-            context = context,
-            displayedGroupName = displayedGroupName,
-            selectedAvatarUrl = state.groupAvatarUrl,
-            avatarUrls = AddNewChatViewModel.getGroupAvatarUrls(),
-            onAvatarSelected = { viewModel.updateGroupAvatarUrl(it) }
-        )
-        groupAvatarSelectorView = avatarSelector
-        container.addView(avatarSelector)
 
         container.addView(SelectedMembersPreviewView(context, state.selectedContacts).also { selectedMembersPreviewView = it })
 
@@ -504,58 +498,134 @@ internal class AddNewChatDialog(
         val state = viewModel.uiState.value
         val selectedType = viewModel.currentSelectedGroupType.value
         groupTypeValueView?.text = context.getString(selectedType.displayNameResID)
-        groupTypeDescView?.text = context.getString(selectedType.descriptionResID)
-        groupAvatarSelectorView?.updateSelection(state.groupAvatarUrl)
+        groupAvatarThumbView?.let { thumb ->
+            bindGroupAvatarThumb(
+                thumb,
+                state.groupName.ifBlank { viewModel.generateGroupName(state.selectedContacts) },
+                state.groupAvatarUrl
+            )
+        }
         createButtonView?.let { applyCreateButtonState(it, state.isCreating) }
         selectedMembersPreviewView?.update(state.selectedContacts)
     }
 
     private fun createGroupTypeRow(selectedType: GroupTypeOption): View {
         val colors = getColors()
+        val fonts = ChatThemeStore.shared(context).themeState.value.fonts
+        return createSettingRowContainer().apply {
+            setOnClickListener { viewModel.showGroupTypeSelectionScreen() }
+            addView(createRowTitleView(context.getString(R.string.contact_list_group_type_text)))
+            addView(TextView(context).apply {
+                text = context.getString(selectedType.displayNameResID)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, fonts.subBody.size)
+                setTextColor(colors.textColorSecondary)
+                ellipsize = TextUtils.TruncateAt.END
+                maxLines = 1
+                gravity = Gravity.END
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_END
+                layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    1f
+                ).apply {
+                    marginStart = dp2px(ROW_ITEM_GAP_DP, context.resources.displayMetrics).toInt()
+                }
+                groupTypeValueView = this
+            })
+            addView(createRowArrowView())
+        }
+    }
+
+    // Ardot 01-09 #265:39：群头像行 —— 右侧 36 当前群头像缩略图（圆角 4）+ 箭头，点击打开已有的群头像选择器
+    private fun createGroupAvatarRow(displayedGroupName: String, avatarUrl: String?): View {
         val dm = context.resources.displayMetrics
-        val rowHeight = dp2px(48f, dm).toInt()
+        val thumbSize = dp2px(GROUP_AVATAR_THUMB_SIZE_DP, dm).toInt()
+        return createSettingRowContainer().apply {
+            setOnClickListener { showGroupAvatarPicker() }
+            addView(
+                createRowTitleView(context.getString(R.string.contact_list_group_avatar_text)),
+                LinearLayout.LayoutParams(
+                    0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    1f
+                )
+            )
+            addView(
+                Avatar(context).apply {
+                    setSize(Avatar.AvatarSize.S)
+                    setShape(Avatar.AvatarShape.RoundRectangle)
+                    bindGroupAvatarThumb(this, displayedGroupName, avatarUrl)
+                    groupAvatarThumbView = this
+                },
+                LinearLayout.LayoutParams(thumbSize, thumbSize).apply {
+                    marginStart = dp2px(ROW_ITEM_GAP_DP, dm).toInt()
+                }
+            )
+            addView(createRowArrowView())
+        }
+    }
+
+    private fun bindGroupAvatarThumb(thumb: Avatar, displayedGroupName: String, avatarUrl: String?) {
+        val fallbackName = displayedGroupName.ifBlank { context.getString(R.string.contact_list_group_name) }
+        if (avatarUrl.isNullOrEmpty()) {
+            thumb.setContent(Avatar.AvatarContent.Text(fallbackName))
+        } else {
+            thumb.setContent(Avatar.AvatarContent.Image(avatarUrl, fallbackName))
+        }
+    }
+
+    private fun showGroupAvatarPicker() {
+        val state = viewModel.uiState.value
+        AvatarPickerDialog(
+            context = context,
+            title = context.getString(R.string.contact_list_group_avatar_text),
+            imageUrls = AddNewChatViewModel.getGroupAvatarUrls(),
+            selectedUrl = state.groupAvatarUrl,
+            onImageSelected = { _, url -> viewModel.updateGroupAvatarUrl(url.ifEmpty { null }) }
+        ).show()
+    }
+
+    private fun createSettingRowContainer(): LinearLayout {
+        val colors = getColors()
+        val dm = context.resources.displayMetrics
+        val horizontalPadding = dp2px(ChatMetrics.SCREEN_PADDING_H.toFloat(), dm).toInt()
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                rowHeight
+                dp2px(ChatMetrics.SETTING_CELL_HEIGHT.toFloat(), dm).toInt()
             )
-            setBackgroundColor(colors.bgColorTopBar)
-            setPadding(dp2px(16f, dm).toInt(), 0, dp2px(16f, dm).toInt(), 0)
-            setOnClickListener { viewModel.showGroupTypeSelectionScreen() }
+            setBackgroundColor(colors.listColorDefault)
+            setPaddingRelative(horizontalPadding, 0, horizontalPadding, 0)
+        }
+    }
 
-            addView(TextView(context).apply {
-                text = context.getString(R.string.contact_list_group_type_text)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                setTextColor(colors.textColorPrimary)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-            })
+    private fun createRowTitleView(title: String): TextView {
+        val colors = getColors()
+        val fonts = ChatThemeStore.shared(context).themeState.value.fonts
+        return TextView(context).apply {
+            text = title
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, fonts.body.size)
+            setTextColor(colors.textColorPrimary)
+            maxLines = 1
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+    }
 
-            addView(TextView(context).apply {
-                text = context.getString(selectedType.displayNameResID)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                setTextColor(colors.textColorPrimary)
-                ellipsize = TextUtils.TruncateAt.END
-                maxLines = 1
-                gravity = Gravity.END
-                layoutParams = LinearLayout.LayoutParams(
-                    0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    1f
-                )
-                groupTypeValueView = this
-            })
-
-            addView(TextView(context).apply {
-                text = if (resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) "‹" else "›"
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-                setTextColor(colors.textColorSecondary)
-                setPaddingRelative(dp2px(8f, dm).toInt(), 0, 0, 0)
-            })
+    private fun createRowArrowView(): View {
+        val colors = getColors()
+        val dm = context.resources.displayMetrics
+        val arrowSize = dp2px(ChatMetrics.ARROW_ICON_SIZE.toFloat(), dm).toInt()
+        return ImageView(context).apply {
+            setImageResource(R.drawable.chat_ic_arrow_right)
+            imageTintList = ColorStateList.valueOf(colors.textColorTertiary)
+            layoutParams = LinearLayout.LayoutParams(arrowSize, arrowSize).apply {
+                marginStart = dp2px(ROW_ITEM_GAP_DP, dm).toInt()
+            }
         }
     }
 
@@ -566,34 +636,17 @@ internal class AddNewChatDialog(
         onValueChange: (String) -> Unit
     ): View {
         val colors = getColors()
+        val fonts = ChatThemeStore.shared(context).themeState.value.fonts
         val dm = context.resources.displayMetrics
-        val rowHeight = dp2px(48f, dm).toInt()
-        return LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                rowHeight
-            )
-            setBackgroundColor(colors.bgColorTopBar)
-            setPadding(dp2px(16f, dm).toInt(), 0, dp2px(16f, dm).toInt(), 0)
-
-            addView(TextView(context).apply {
-                text = title
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                setTextColor(colors.textColorPrimary)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-            })
+        return createSettingRowContainer().apply {
+            addView(createRowTitleView(title))
 
             addView(EditText(context).apply {
                 setText(initialValue)
                 if (hint.isNotEmpty()) this.hint = hint
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, fonts.subBody.size)
                 setTextColor(colors.textColorPrimary)
-                setHintTextColor(colors.textColorSecondary)
+                setHintTextColor(colors.textColorTertiary)
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
                 textAlignment = View.TEXT_ALIGNMENT_VIEW_END
                 setSingleLine(true)
@@ -601,7 +654,7 @@ internal class AddNewChatDialog(
                 background = null
                 inputType = InputType.TYPE_CLASS_TEXT
                 imeOptions = EditorInfo.IME_ACTION_DONE
-                setPaddingRelative(dp2px(8f, dm).toInt(), 0, 0, 0)
+                setPaddingRelative(dp2px(ROW_ITEM_GAP_DP, dm).toInt(), 0, 0, 0)
                 layoutParams = LinearLayout.LayoutParams(
                     0,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -639,8 +692,10 @@ internal class AddNewChatDialog(
         )
     }
 
+    // Ardot 01-09 #265:89：底部居中绿色主按钮「创建」184x48 圆角 8，17 Semibold
     private fun createCreateButton(isCreating: Boolean): View {
         val colors = getColors()
+        val fonts = ChatThemeStore.shared(context).themeState.value.fonts
         val dm = context.resources.displayMetrics
         return FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -648,23 +703,21 @@ internal class AddNewChatDialog(
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
             setPadding(
-                dp2px(16f, dm).toInt(),
-                dp2px(12f, dm).toInt(),
-                dp2px(16f, dm).toInt(),
-                dp2px(20f, dm).toInt()
+                0,
+                dp2px(CREATE_BUTTON_TOP_PADDING_DP, dm).toInt(),
+                0,
+                dp2px(CREATE_BUTTON_BOTTOM_PADDING_DP, dm).toInt()
             )
-            setBackgroundColor(colors.bgColorOperate)
+            setBackgroundColor(colors.bgColorDefault)
             val button = TextView(context).apply {
                 text = context.getString(R.string.contact_list_create)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                applyChatFont(fonts.semibold17)
                 setTextColor(colors.textColorButton)
                 gravity = Gravity.CENTER
-                val btnWidth = dp2px(76f, dm).toInt()
-                val btnHeight = dp2px(30f, dm).toInt()
                 layoutParams = FrameLayout.LayoutParams(
-                    btnWidth,
-                    btnHeight,
-                    Gravity.END or Gravity.CENTER_VERTICAL
+                    dp2px(ChatMetrics.BUTTON_WIDTH.toFloat(), dm).toInt(),
+                    dp2px(ChatMetrics.BUTTON_HEIGHT.toFloat(), dm).toInt(),
+                    Gravity.CENTER
                 )
                 setOnClickListener {
                     if (!viewModel.uiState.value.isCreating) {
@@ -682,8 +735,8 @@ internal class AddNewChatDialog(
         val colors = getColors()
         val dm = context.resources.displayMetrics
         button.background = GradientDrawable().apply {
-            setColor(if (isCreating) colors.textColorDisable else colors.textColorLink)
-            cornerRadius = dp2px(6f, dm)
+            setColor(if (isCreating) colors.buttonColorPrimaryDisabled else colors.buttonColorPrimaryDefault)
+            cornerRadius = dp2px(ChatMetrics.BUTTON_RADIUS.toFloat(), dm)
         }
         button.isEnabled = !isCreating
     }
@@ -724,33 +777,57 @@ internal class AddNewChatDialog(
         )
     }
 
+    // 分组内分割线：0.5 strokeColorPrimary，左侧内缩 16（Ardot 01-09 #265:29），底色与行一致
     private fun createSettingsDivider(): View {
         val dm = context.resources.displayMetrics
         val colors = getColors()
-        return View(context).apply {
-            setBackgroundColor(colors.strokeColorPrimary)
+        return FrameLayout(context).apply {
+            setBackgroundColor(colors.listColorDefault)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 dp2px(0.5f, dm).toInt().coerceAtLeast(1)
             )
+            addView(
+                View(context).apply { setBackgroundColor(colors.strokeColorPrimary) },
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                ).apply {
+                    marginStart = dp2px(ChatMetrics.DIVIDER_INSET.toFloat(), dm).toInt()
+                }
+            )
         }
     }
 
-    private fun getColors(): ColorTokens {
-        return ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    private companion object {
+        const val ROW_ITEM_GAP_DP = 12f
+        const val GROUP_AVATAR_THUMB_SIZE_DP = 36f
+        const val CREATE_BUTTON_TOP_PADDING_DP = 16f
+        const val CREATE_BUTTON_BOTTOM_PADDING_DP = 32f
+    }
+
+    private fun getColors(): ChatColorTokens {
+        return ChatThemeStore.shared(context).themeState.value.colors
     }
 
     private fun applyWindowTheme() {
         val colors = getColors()
+        // 01-09 / 01-10：灰底页面（bgColorDefault）+ 白色分组，导航栏下无分割线；选人页保持原样
+        val isGroupInfoStep = currentDisplayedStep == GroupFlowStep.GROUP_SETTINGS ||
+            currentDisplayedStep == GroupFlowStep.GROUP_TYPE_SELECTION
+        val pageBackground = if (isGroupInfoStep) colors.bgColorDefault else colors.bgColorOperate
         if (::rootLayout.isInitialized) {
-            rootLayout.setBackgroundColor(colors.bgColorOperate)
+            rootLayout.setBackgroundColor(pageBackground)
         }
         if (::navBar.isInitialized) {
             navBar.applyColors(colors)
         }
         if (::divider.isInitialized) {
             divider.setBackgroundColor(colors.strokeColorSecondary)
+            divider.visibility = if (isGroupInfoStep) View.GONE else View.VISIBLE
         }
-        window?.let { WindowThemeUtil.applyDialogSystemBarStyle(it, colors) }
+        window?.let {
+            WindowThemeUtil.applyDialogSystemBarStyle(it, colors, backgroundColor = pageBackground)
+        }
     }
 }

@@ -11,9 +11,9 @@ import androidx.constraintlayout.widget.ConstraintLayout
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.chat.uikit.components.chatsetting.ui.TextInputDialog
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 internal class GroupChatSettingHeaderSection(
     private val context: Context
@@ -68,7 +68,7 @@ internal class GroupChatSettingHeaderSection(
 
         nameView = TextView(context).apply {
             id = View.generateViewId()
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.profileName.size)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
@@ -108,7 +108,7 @@ internal class GroupChatSettingHeaderSection(
         textInfoLayout.addView(nameRow)
 
         idView = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.summary.size)
             val topMargin = dp2px(4f, dm).toInt()
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -171,14 +171,14 @@ internal class GroupChatSettingHeaderSection(
         idView.setOnClickListener { onGroupIdClick() }
     }
 
-    fun applyThemeColors(colors: ColorTokens) {
+    fun applyThemeColors(colors: ChatColorTokens) {
         rootView.setBackgroundColor(colors.bgColorOperate)
         nameView.setTextColor(colors.textColorPrimary)
         nameEditView.setColorFilter(colors.textColorPrimary)
         idView.setTextColor(colors.textColorTertiary)
     }
 
-    private fun getColors(): ColorTokens {
-        return ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    private fun getColors(): ChatColorTokens {
+        return ChatThemeStore.shared(context).themeState.value.colors
     }
 }

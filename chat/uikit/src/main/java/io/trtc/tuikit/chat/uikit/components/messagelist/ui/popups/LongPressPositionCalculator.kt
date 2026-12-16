@@ -43,7 +43,12 @@ internal object LongPressPositionCalculator {
         val popupWidth = contentWidth + chrome.shadowPadH * 2
         val preferredX = (anchor.centerX - popupWidth / 2f).toInt()
         val maxX = screenWidth - popupWidth - screenMargin
-        val popupX = preferredX.coerceIn(screenMargin, maxX)
+        // 窄屏时卡片 + 两侧边距可能超过屏宽（maxX < screenMargin），此时居中且不越界，不能 coerceIn 空区间。
+        val popupX = if (maxX >= screenMargin) {
+            preferredX.coerceIn(screenMargin, maxX)
+        } else {
+            ((screenWidth - popupWidth) / 2).coerceAtLeast(0)
+        }
 
         val abovePopupY = anchor.screenY - maxBubbleHeight - visualGap + chrome.shadowPadBottom
         val belowPopupY = anchor.screenY + anchor.height + visualGap - chrome.shadowPadTop

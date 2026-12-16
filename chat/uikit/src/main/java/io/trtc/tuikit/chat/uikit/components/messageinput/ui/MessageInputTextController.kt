@@ -20,6 +20,7 @@ internal class MessageInputTextController(
     private val clearQuote: () -> Unit,
     private val onMentionTrigger: () -> Unit,
     private val onTypingContentChanged: (Boolean) -> Unit = {},
+    private val onUserClearedText: () -> Unit = {},
     initialInputText: String = ""
 ) {
     var inputText: String = initialInputText
@@ -31,16 +32,6 @@ internal class MessageInputTextController(
     private var isProgrammaticInsert = false
 
     fun setupTextWatcher() {
-        editText.onEmptyDeleteKey = {
-            val shouldClearQuote = MessageInputQuoteEditingPolicy.shouldClearQuoteOnEmptyDelete(
-                hasQuote = currentState().overlay.quoteMessage != null,
-                inputText = inputText
-            )
-            if (shouldClearQuote) {
-                clearQuote()
-            }
-            shouldClearQuote
-        }
         editText.addTextChangedListener(object : TextWatcher {
             private var previousText = ""
 
@@ -58,6 +49,9 @@ internal class MessageInputTextController(
                 if (!isProgrammaticInsert) {
                     hasUserEditedText = true
                     onTypingContentChanged(newText.isNotEmpty())
+                    if (previousText.isNotEmpty() && newText.isEmpty()) {
+                        onUserClearedText()
+                    }
                 }
                 inputText = newText
                 refreshSendButtonIfReady()

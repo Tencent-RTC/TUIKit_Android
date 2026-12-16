@@ -22,10 +22,10 @@ import io.trtc.tuikit.chat.uikit.components.videorecorder.utils.VideoRecorderDat
 import io.trtc.tuikit.chat.uikit.components.videorecorder.view.preview.PicturePreviewFragment;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.view.preview.VideoPreviewFragment;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.RecordFunctionView;
+import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.RecordInfo;
+import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.RecordInfo.RecordResult;
+import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.RecordInfo.RecordStatus;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.RecordVideoView;
-import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.beauty.data.RecordInfo;
-import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.beauty.data.RecordInfo.RecordResult;
-import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.beauty.data.RecordInfo.RecordStatus;
 
 public class VideoRecorderFragment extends Fragment {
 

@@ -13,8 +13,8 @@ import android.graphics.SweepGradient
 import android.util.AttributeSet
 import android.view.View
 import android.view.animation.LinearInterpolator
-import io.trtc.tuikit.atomicx.theme.ThemeStore
 import io.trtc.tuikit.chat.uikit.components.aiassistant.call.AICallState
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 import kotlin.math.min
 
 /**
@@ -109,7 +109,7 @@ class VoiceOrbView @JvmOverloads constructor(
     }
 
     private fun applyThemeColors() {
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
         colorLight = colors.buttonColorPrimaryHover
         colorCore = colors.buttonColorPrimaryDefault
         colorDark = colors.buttonColorPrimaryActive

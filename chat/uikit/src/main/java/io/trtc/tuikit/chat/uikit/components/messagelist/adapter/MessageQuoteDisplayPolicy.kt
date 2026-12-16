@@ -25,6 +25,13 @@ internal object MessageQuoteDisplayPolicy {
                 isStatusText = true
             )
         }
+        if (quoteInfo.status == MessageStatus.DELETED && payload == null) {
+            return MessageQuoteDisplayData(
+                senderName = senderName,
+                contentText = labels.notFound,
+                isStatusText = true
+            )
+        }
         if (payload == null) {
             return MessageQuoteDisplayData(
                 senderName = senderName,
@@ -112,6 +119,7 @@ internal object MessageQuoteDisplayPolicy {
 
 internal data class MessageQuoteLabels(
     val deleted: String,
+    val notFound: String,
     val revoked: String,
     val image: String,
     val video: String,

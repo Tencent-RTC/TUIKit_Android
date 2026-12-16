@@ -23,14 +23,15 @@ import io.trtc.tuikit.chat.uikit.components.emojipicker.EmojiManager
 import io.trtc.tuikit.chat.uikit.components.emojipicker.RecentEmojiManager
 import io.trtc.tuikit.chat.uikit.components.emojipicker.model.Emoji
 import io.trtc.tuikit.chat.uikit.components.emojipicker.model.EmojiGroup
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatFont
 
 class EmojiPickerView @JvmOverloads constructor(
     context: Context,
@@ -38,7 +39,7 @@ class EmojiPickerView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
-    private val themeStore = ThemeStore.shared(context)
+    private val themeStore = ChatThemeStore.shared(context)
     private var viewScope: CoroutineScope? = null
 
     private val tabRecyclerView: RecyclerView
@@ -106,13 +107,14 @@ class EmojiPickerView @JvmOverloads constructor(
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
             gravity = Gravity.CENTER_VERTICAL
-            val dp16 = dpToPx(16f).toInt()
-            setPadding(dp16, dp16, dp16, dp16)
+            // Ardot 02-15 #281:144：右下角 56x40 删除/发送，圆角 6、间距 8
+            val dp12 = dpToPx(12f).toInt()
+            setPadding(dp12, dp12, dp12, dp12)
             visibility = View.GONE
         }
 
         deleteButton = ImageView(context).apply {
-            val lp = LinearLayout.LayoutParams(dpToPx(40f).toInt(), dpToPx(30f).toInt())
+            val lp = LinearLayout.LayoutParams(dpToPx(56f).toInt(), dpToPx(40f).toInt())
             layoutParams = lp
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             setPadding(dpToPx(6f).toInt(), dpToPx(6f).toInt(), dpToPx(6f).toInt(), dpToPx(6f).toInt())
@@ -122,13 +124,14 @@ class EmojiPickerView @JvmOverloads constructor(
         bottomBar.addView(deleteButton)
 
         val spacer = View(context)
-        bottomBar.addView(spacer, LinearLayout.LayoutParams(dpToPx(10f).toInt(), 0))
+        bottomBar.addView(spacer, LinearLayout.LayoutParams(dpToPx(8f).toInt(), 0))
 
         sendButton = TextView(context).apply {
-            val lp = LinearLayout.LayoutParams(dpToPx(50f).toInt(), dpToPx(30f).toInt())
+            val lp = LinearLayout.LayoutParams(dpToPx(56f).toInt(), dpToPx(40f).toInt())
             layoutParams = lp
             gravity = Gravity.CENTER
-            textSize = 14f
+            textSize = ChatThemeStore.shared(context).themeState.value.fonts.action.size
+            typeface = ChatFont.typefaceFor(ChatFont.WEIGHT_SEMIBOLD)
             setText(R.string.emoji_picker_send)
             setOnClickListener { onSendClick() }
         }
@@ -234,6 +237,10 @@ class EmojiPickerView @JvmOverloads constructor(
         val pickerGroups = EmojiManager.filterEmojiGroupsForPicker(groups)
         emojiGroupList = pickerGroups
         tabAdapter.submitGroups(pickerGroups)
+        // 只有一组表情时，顶部那排分类 tab 只有一个图标，白占一行，直接收起（连同分隔线）
+        val showTabs = pickerGroups.size > 1
+        tabRecyclerView.visibility = if (showTabs) View.VISIBLE else View.GONE
+        dividerView.visibility = if (showTabs) View.VISIBLE else View.GONE
         gridAdaptersByGroupId.keys.retainAll(pickerGroups.map { it.id }.toSet())
         pagerAdapter.submitPageCount(pickerGroups.size)
         pagerAdapter.notifyDataSetChanged()
@@ -292,7 +299,7 @@ class EmojiPickerView @JvmOverloads constructor(
         val previewView = LayoutInflater.from(context)
             .inflate(R.layout.emoji_picker_popup_preview, null)
         val previewImage = previewView.findViewById<ImageView>(R.id.emoji_picker_preview_image)
-        val colors = themeStore.themeState.value.currentTheme.tokens.color
+        val colors = themeStore.themeState.value.colors
 
         Glide.with(context)
             .load(emoji.emojiUrl)
@@ -332,7 +339,7 @@ class EmojiPickerView @JvmOverloads constructor(
 
         scope.launch {
             themeStore.themeState.collectLatest {
-                applyThemeColors(it.currentTheme.tokens.color)
+                applyThemeColors(it.colors)
             }
         }
 
@@ -356,20 +363,20 @@ class EmojiPickerView @JvmOverloads constructor(
         dismissEmojiPreview()
     }
 
-    private fun applyThemeColors(colors: ColorTokens) {
-        setBackgroundColor(colors.bgColorOperate)
-        dividerView.setBackgroundColor(colors.bgColorBubbleReciprocal)
+    private fun applyThemeColors(colors: ChatColorTokens) {
+        setBackgroundColor(colors.bgColorEmojiPanel)
+        dividerView.setBackgroundColor(colors.strokeColorPrimary)
 
         val deleteBg = GradientDrawable().apply {
-            setColor(colors.buttonColorSecondaryDefault)
-            cornerRadius = dpToPx(15f)
+            setColor(colors.listColorDefault)
+            cornerRadius = dpToPx(6f)
         }
         deleteButton.background = deleteBg
         deleteButton.setColorFilter(colors.textColorPrimary)
 
         val sendBg = GradientDrawable().apply {
             setColor(colors.buttonColorPrimaryDefault)
-            cornerRadius = dpToPx(15f)
+            cornerRadius = dpToPx(6f)
         }
         sendButton.background = sendBg
         sendButton.setTextColor(colors.textColorButton)

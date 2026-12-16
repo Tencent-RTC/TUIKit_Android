@@ -10,17 +10,17 @@
     <LinearLayout
         android:id="@+id/message_list_merged_top_bar"
         android:layout_width="match_parent"
-        android:layout_height="56dp"
+        android:layout_height="44dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp">
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp">
 
         <ImageView
             android:id="@+id/message_list_merged_back_button"
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:src="@drawable/uikit_ic_back"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:src="@drawable/chat_ic_nav_back"
             android:contentDescription="@string/uikit_back"
             android:scaleType="centerInside" />
 
@@ -35,15 +35,15 @@
             android:ellipsize="end" />
 
         <View
-            android:layout_width="16dp"
-            android:layout_height="16dp" />
+            android:layout_width="24dp"
+            android:layout_height="24dp" />
 
     </LinearLayout>
 
     <View
         android:id="@+id/message_list_merged_divider"
         android:layout_width="match_parent"
-        android:layout_height="1dp" />
+        android:layout_height="0.5dp" />
 
     <ProgressBar
         android:id="@+id/message_list_merged_loading"

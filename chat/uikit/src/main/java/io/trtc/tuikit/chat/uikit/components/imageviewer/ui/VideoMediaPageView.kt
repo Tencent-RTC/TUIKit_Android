@@ -19,9 +19,9 @@ import io.trtc.tuikit.chat.uikit.components.imageviewer.ImageViewerVideoCloseAct
 import io.trtc.tuikit.chat.uikit.components.imageviewer.ImageViewerVideoPlaybackPolicy
 import io.trtc.tuikit.chat.uikit.components.imageviewer.ImageViewerVideoTapAction
 import io.trtc.tuikit.chat.uikit.components.imageviewer.ui.photoview.PhotoView
-import io.trtc.tuikit.atomicx.theme.ThemeStore
 import io.trtc.tuikit.chat.uikit.components.videoplayer.ui.VideoPlayerView
 import java.io.File
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 class VideoMediaPageView(context: Context) : FrameLayout(context) {
 
@@ -222,7 +222,7 @@ class VideoMediaPageView(context: Context) : FrameLayout(context) {
     }
 
     private fun applyThemeColors() {
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
         setBackgroundColor(colors.bgColorMask)
         loadingView.indeterminateTintList = ColorStateList.valueOf(colors.textColorAntiPrimary)
         overlayButton.background = GradientDrawable().apply {

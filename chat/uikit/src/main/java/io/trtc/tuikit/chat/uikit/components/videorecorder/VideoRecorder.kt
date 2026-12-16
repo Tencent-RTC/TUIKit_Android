@@ -16,10 +16,8 @@ data class VideoRecorderConfig(
     var maxDurationMs: Int? = null,
     var isDefaultFrontCamera: Boolean? = null,
     var isSupportEdit: Boolean? = null,
-    var isSupportBeauty: Boolean? = null,
-    var isSupportRecordScrollFilter: Boolean? = null,
     var isSupportTorch: Boolean? = null,
-    var isSupportAspect:Boolean? = null
+    var isSupportAspect: Boolean? = null
 )
 
 enum class RecordMode(val value: Int) {

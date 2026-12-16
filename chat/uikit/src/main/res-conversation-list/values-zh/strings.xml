@@ -14,4 +14,7 @@
     <string name="conversation_list_draft_prefix">[草稿]</string>
     <string name="conversation_list_at_all_prefix">[@所有人]</string>
     <string name="conversation_list_at_me_prefix">[有人@我]</string>
+    <string name="conversation_list_delete_sheet_title">删除该聊天？</string>
+    <string name="conversation_list_delete_sheet_desc">此会话及聊天记录将全部被删除</string>
+    <string name="conversation_list_delete_sheet_action">删除</string>
 </resources>

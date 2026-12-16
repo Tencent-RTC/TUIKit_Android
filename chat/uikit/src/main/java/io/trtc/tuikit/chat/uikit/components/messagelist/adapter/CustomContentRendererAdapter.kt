@@ -10,8 +10,8 @@ import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderContext
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderer
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.RecyclableMessageRenderer
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 internal class CustomContentRendererAdapter(
     private val renderer: MessageContentRenderer
@@ -28,7 +28,7 @@ internal class CustomContentRendererAdapter(
         message: MessageInfo,
         viewModel: MessageListViewModel,
         config: MessageListConfigProtocol,
-        colors: ColorTokens
+        colors: ChatColorTokens
     ) {
         val context = view.getTag(R.id.message_list_render_context_tag) as? MessageRenderContext
             ?: return

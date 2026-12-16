@@ -2,8 +2,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/uikit_ai_call_window"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="#121417">
+    android:layout_height="match_parent">
 
     <LinearLayout
         android:id="@+id/uikit_ai_call_root"
@@ -15,17 +14,15 @@
             android:layout_width="match_parent"
             android:layout_height="56dp">
 
+            <!-- Ardot 07-03：模式标签 25 高、圆角 12、左右 10；颜色与字号在 AICallActivity.applyCallStyle 设置 -->
             <TextView
                 android:id="@+id/uikit_ai_call_mode_pill"
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
+                android:layout_height="25dp"
                 android:layout_gravity="center"
-                android:background="@drawable/uikit_ai_bg_call_mode_pill"
                 android:gravity="center"
-                android:paddingHorizontal="14dp"
-                android:text="@string/uikit_ai_call_mode_free"
-                android:textColor="#FFFFFF"
-                android:textSize="14sp" />
+                android:paddingHorizontal="10dp"
+                android:text="@string/uikit_ai_call_mode_free" />
 
             <TextView
                 android:id="@+id/uikit_ai_call_debug"
@@ -70,9 +67,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="32dp"
-            android:gravity="center"
-            android:textColor="#B8BDC4"
-            android:textSize="14sp" />
+            android:gravity="center" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -81,52 +76,50 @@
             android:orientation="horizontal"
             android:paddingHorizontal="24dp">
 
+            <!-- Ardot 07-03：按钮 68 圆、图标 30、间距 40；圆底颜色在 AICallActivity.applyCallStyle 设置 -->
+
             <ImageView
                 android:id="@+id/uikit_ai_call_mic"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="@drawable/uikit_ai_bg_call_button"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
                 android:contentDescription="@null"
-                android:padding="16dp"
+                android:padding="19dp"
                 android:src="@drawable/uikit_ai_ic_call_mic" />
 
             <Space
-                android:layout_width="16dp"
+                android:layout_width="40dp"
                 android:layout_height="1dp" />
 
             <ImageView
                 android:id="@+id/uikit_ai_call_subtitle"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="@drawable/uikit_ai_bg_call_button"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
                 android:contentDescription="@null"
-                android:padding="16dp"
+                android:padding="19dp"
                 android:src="@drawable/uikit_ai_ic_call_subtitle" />
 
             <Space
-                android:layout_width="16dp"
+                android:layout_width="40dp"
                 android:layout_height="1dp" />
 
             <ImageView
                 android:id="@+id/uikit_ai_call_hangup"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="@drawable/uikit_ai_bg_call_hangup"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
                 android:contentDescription="@null"
-                android:padding="16dp"
+                android:padding="19dp"
                 android:src="@drawable/uikit_ai_ic_call_hangup" />
 
         </LinearLayout>
 
         <TextView
+            android:id="@+id/uikit_ai_call_disclaimer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:layout_marginBottom="16dp"
             android:gravity="center"
-            android:text="@string/uikit_ai_call_disclaimer"
-            android:textColor="#6E747C"
-            android:textSize="11sp" />
+            android:text="@string/uikit_ai_call_disclaimer" />
 
     </LinearLayout>
 

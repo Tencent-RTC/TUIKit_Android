@@ -13,9 +13,9 @@ import android.view.ViewGroup
 import android.view.Window
 import android.widget.LinearLayout
 import android.widget.TextView
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.app.R
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 /**
  * 从 GitHub 下载源码并填入自己 SDKAppID 的客户，还没有可对话的助手。
@@ -37,7 +37,7 @@ object QuickStartGuideDialog {
     }
 
     private fun show(context: Context) {
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
         fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
 
         val dialog = Dialog(context)
@@ -167,7 +167,7 @@ object QuickStartGuideDialog {
     /** 序号圆点 + 步骤说明。 */
     private fun stepRow(
         context: Context,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         number: Int,
         text: String,
         dp: (Int) -> Int,

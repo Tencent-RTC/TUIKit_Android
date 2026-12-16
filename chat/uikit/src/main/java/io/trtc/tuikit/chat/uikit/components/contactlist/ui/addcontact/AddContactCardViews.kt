@@ -13,13 +13,13 @@ import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
 import io.trtc.tuikit.chat.uikit.components.common.displayName
 import io.trtc.tuikit.chat.uikit.components.contactlist.viewmodel.AddType
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
 import io.trtc.tuikit.atomicxcore.api.contact.ContactInfo
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 internal fun buildAddContactCardRow(
     context: Context,
-    colors: ColorTokens,
+    colors: ChatColorTokens,
     label: String,
     defaultValue: String,
     editable: Boolean = false
@@ -69,7 +69,7 @@ internal fun buildAddContactCardRow(
 
 internal fun buildAddContactInfoCard(
     context: Context,
-    colors: ColorTokens,
+    colors: ChatColorTokens,
     addType: AddType,
     result: ContactInfo
 ): View {
@@ -164,7 +164,7 @@ internal fun buildAddContactInfoCard(
 
 internal fun buildAddContactSectionTitle(
     context: Context,
-    colors: ColorTokens,
+    colors: ChatColorTokens,
     text: String
 ): View {
     val dm = context.resources.displayMetrics
@@ -187,7 +187,7 @@ internal fun buildAddContactSectionTitle(
 
 internal fun buildAddContactSectionSpacer(
     context: Context,
-    colors: ColorTokens
+    colors: ChatColorTokens
 ): View {
     val dm = context.resources.displayMetrics
     return View(context).apply {
@@ -201,7 +201,7 @@ internal fun buildAddContactSectionSpacer(
 
 internal fun buildAddContactActionCard(
     context: Context,
-    colors: ColorTokens,
+    colors: ChatColorTokens,
     text: String,
     textColor: Int,
     onClick: () -> Unit
@@ -227,7 +227,7 @@ internal fun buildAddContactActionCard(
 
 internal fun buildAddContactMultilineInputCard(
     context: Context,
-    colors: ColorTokens,
+    colors: ChatColorTokens,
     defaultValue: String,
     minHeightDp: Float
 ): Pair<View, EditText> {

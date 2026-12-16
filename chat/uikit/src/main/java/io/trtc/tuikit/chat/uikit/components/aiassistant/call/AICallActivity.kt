@@ -15,7 +15,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.util.TypedValue
 import android.view.Gravity
 import android.widget.Space
 import android.transition.AutoTransition
@@ -40,14 +39,17 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.AtomicAlertDialog
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.confirmButton
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatAlertDialog
+import io.trtc.tuikit.chat.uikit.components.widgets.confirmButton
 import io.trtc.tuikit.chat.uikit.BuildConfig
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.chat.uikit.components.aiassistant.call.ui.DebugOverlayView
 import io.trtc.tuikit.chat.uikit.components.aiassistant.call.ui.TranscriptView
 import io.trtc.tuikit.chat.uikit.components.aiassistant.call.ui.VoiceOrbView
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.applyChatFont
+import androidx.core.graphics.ColorUtils
 
 /**
  * AI 语音通话页。
@@ -56,7 +58,7 @@ import io.trtc.tuikit.chat.uikit.components.aiassistant.call.ui.VoiceOrbView
  */
 class AICallActivity : AppCompatActivity() {
 
-    private val themeStore by lazy { ThemeStore.shared(this) }
+    private val themeStore by lazy { ChatThemeStore.shared(this) }
     private lateinit var orb: VoiceOrbView
     private lateinit var statusText: TextView
     private lateinit var btnMic: ImageView
@@ -155,7 +157,7 @@ class AICallActivity : AppCompatActivity() {
 
     private var controller: AICallController? = null
 
-    private var asrUnavailableDialog: AtomicAlertDialog? = null
+    private var asrUnavailableDialog: ChatAlertDialog? = null
 
     private val audioManager: AudioManager by lazy {
         getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -208,11 +210,11 @@ class AICallActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
-        val colors = themeStore.themeState.value.currentTheme.tokens.color
-        window.setBackgroundDrawable(ColorDrawable(colors.bgColorDefault))
+        // Ardot 07-03：固定深色通话面，浅色/深色模式一致
+        window.setBackgroundDrawable(ColorDrawable(ChatColorTokens.AI_CALL_BG_GRADIENT_END))
         WindowInsetsControllerCompat(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = isColorLight(colors.bgColorOperate)
+            isAppearanceLightNavigationBars = false
         }
         setContentView(R.layout.uikit_ai_activity_call)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -224,6 +226,11 @@ class AICallActivity : AppCompatActivity() {
             view.updatePadding(top = bars.top, bottom = bars.bottom)
             insets
         }
+
+        windowRoot.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(ChatColorTokens.AI_CALL_BG_GRADIENT_START, ChatColorTokens.AI_CALL_BG_GRADIENT_END),
+        )
 
         orb = findViewById(R.id.uikit_ai_call_orb)
         modePill = findViewById(R.id.uikit_ai_call_mode_pill)
@@ -246,6 +253,7 @@ class AICallActivity : AppCompatActivity() {
         transcriptContainer = findViewById(R.id.uikit_ai_transcript_container)
         debugOverlay = findViewById(R.id.uikit_ai_call_debug_overlay)
 
+        applyCallStyle()
         applyUiOptions()
         btnHangup.setOnClickListener { finish() }
         btnSubtitle.setOnClickListener { toggleSubtitle() }
@@ -258,11 +266,33 @@ class AICallActivity : AppCompatActivity() {
         ensureMicrophonePermission()
     }
 
-    private fun isColorLight(color: Int): Boolean {
-        val red = (color shr 16) and 0xFF
-        val green = (color shr 8) and 0xFF
-        val blue = color and 0xFF
-        return (0.299 * red + 0.587 * green + 0.114 * blue) / 255 > 0.5
+    /**
+     * Ardot 07-03：模式标签 12 号白 60% + 白 8% 底，状态 16 号白 85%，免责声明 12 号白 40%，
+     * 按钮白 15% 圆底、挂断 buttonColorHangupDefault。通话页恒为深色，白色取 textColorButton。
+     */
+    private fun applyCallStyle() {
+        val colors = themeStore.themeState.value.colors
+        val fonts = themeStore.themeState.value.fonts
+        val white = colors.textColorButton
+        modePill.applyChatFont(fonts.caption)
+        modePill.setTextColor(ColorUtils.setAlphaComponent(white, MODE_TEXT_ALPHA))
+        modePill.background = GradientDrawable().apply {
+            cornerRadius = dp(MODE_PILL_RADIUS_DP).toFloat()
+            setColor(ColorUtils.setAlphaComponent(white, MODE_PILL_BG_ALPHA))
+        }
+        statusText.applyChatFont(fonts.subBody)
+        statusText.setTextColor(ColorUtils.setAlphaComponent(white, STATUS_TEXT_ALPHA))
+        findViewById<TextView>(R.id.uikit_ai_call_disclaimer).apply {
+            applyChatFont(fonts.caption)
+            setTextColor(ColorUtils.setAlphaComponent(white, DISCLAIMER_TEXT_ALPHA))
+        }
+        fun circle(color: Int) = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(color)
+        }
+        btnMic.background = circle(ColorUtils.setAlphaComponent(white, CALL_BUTTON_BG_ALPHA))
+        btnSubtitle.background = circle(ColorUtils.setAlphaComponent(white, CALL_BUTTON_BG_ALPHA))
+        btnHangup.background = circle(colors.buttonColorHangupDefault)
     }
 
     private fun ensureMicrophonePermission() {
@@ -324,6 +354,11 @@ class AICallActivity : AppCompatActivity() {
                 showAsrServiceUnavailableDialog()
             }
 
+            override fun onVoiceprintEnrolled() {
+                Toast.makeText(this@AICallActivity, R.string.uikit_ai_call_voiceprint_enrolled, Toast.LENGTH_SHORT)
+                    .show()
+            }
+
             override fun onDebugLog(line: String) {
                 // 浮层在 release 打不开，这里再攒行就是纯浪费
                 if (BuildConfig.DEBUG) {
@@ -367,7 +402,7 @@ class AICallActivity : AppCompatActivity() {
         if (isFinishing || isDestroyed || asrUnavailableDialog?.isShowing() == true) {
             return
         }
-        asrUnavailableDialog = AtomicAlertDialog(this).apply {
+        asrUnavailableDialog = ChatAlertDialog(this).apply {
             init {
                 title = getString(R.string.uikit_ai_call_asr_unavailable_title)
                 content = getString(R.string.uikit_ai_call_asr_unavailable_content)
@@ -412,23 +447,28 @@ class AICallActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
                 setPadding(buttonRow.paddingLeft, 0, buttonRow.paddingRight, 0)
             }
+            // Ardot 07-03：按钮下方 13 号白 80% 文字，间距 10，与 68 圆按钮等宽、同 40 间距对齐
+            val themeState = themeStore.themeState.value
             fun label(@StringRes res: Int) = TextView(this).apply {
                 setText(res)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setTextColor(LABEL_COLOR)
+                applyChatFont(themeState.fonts.tip)
+                setTextColor(ColorUtils.setAlphaComponent(themeState.colors.textColorButton, LABEL_TEXT_ALPHA))
                 gravity = Gravity.CENTER
                 maxLines = 1
             }
-            val width = dp(72)
+            val width = dp(CALL_BUTTON_SIZE_DP)
+            fun labelParams(first: Boolean) = LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                if (!first) marginStart = dp(CALL_BUTTON_GAP_DP)
+            }
             micLabel = label(R.string.uikit_ai_call_label_mute)
-            labels.addView(micLabel, LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT))
-            labels.addView(label(R.string.uikit_ai_call_label_subtitle), LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT))
-            labels.addView(label(R.string.uikit_ai_call_label_hangup), LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT))
+            labels.addView(micLabel, labelParams(first = true))
+            labels.addView(label(R.string.uikit_ai_call_label_subtitle), labelParams(first = false))
+            labels.addView(label(R.string.uikit_ai_call_label_hangup), labelParams(first = false))
             column.addView(
                 labels,
                 column.indexOfChild(buttonRow) + 1,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(8)
+                    topMargin = dp(LABEL_TOP_GAP_DP)
                 },
             )
         }
@@ -440,8 +480,9 @@ class AICallActivity : AppCompatActivity() {
             }
             hintText = TextView(this).apply {
                 text = getString(R.string.uikit_ai_call_try_saying, hints.first())
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                setTextColor(HINT_COLOR)
+                // Ardot 07-03：示例话术 16 号白 60%
+                applyChatFont(themeStore.themeState.value.fonts.subBody)
+                setTextColor(ColorUtils.setAlphaComponent(themeStore.themeState.value.colors.textColorButton, HINT_TEXT_ALPHA))
                 gravity = Gravity.CENTER
                 maxLines = 2
                 setPadding(dp(32), 0, dp(32), 0)
@@ -662,8 +703,8 @@ class AICallActivity : AppCompatActivity() {
      * 退到后台：暂停整次通话。
      *
      * 按 Home 键不触发 AUDIOFOCUS_LOSS，所以不能只靠音频焦点回调。targetSdk 35 下 Activity
-     * 不可见之后系统就收走麦克风，`AudioRecord.read()` 开始返回全零，而全零帧会被 VAD 判成
-     * 静音——用户在说了半句的情况下退到后台，那半句会在 800ms 后被自动发出去，AI 的回答
+     * 不可见之后系统就收走麦克风，`AudioRecord.read()` 开始返回全零。会话若继续开着，
+     * 用户说了半句就退到后台，那半句会被定稿自动发出去，AI 的回答
      * 接着在后台大声外放。设计文档的非目标里写明了不做后台播放。
      */
     override fun onStop() {
@@ -701,8 +742,18 @@ class AICallActivity : AppCompatActivity() {
         private const val EXTRA_ROBOT_USER_ID = "robot_user_id"
         private const val EXTRA_UI_OPTIONS = "ui_options"
         private const val HINT_INTERVAL_MS = 3200L
-        private const val LABEL_COLOR = 0xFFB8BDC4.toInt()
-        private const val HINT_COLOR = 0xFF9FA6FF.toInt()
+        private const val CALL_BUTTON_SIZE_DP = 68
+        private const val CALL_BUTTON_GAP_DP = 40
+        private const val LABEL_TOP_GAP_DP = 10
+        private const val MODE_PILL_RADIUS_DP = 12
+        // 07-03 白色叠加透明度（0~255）：模式标签字 60% / 底 8%，状态 85%，按钮底 15%，标签 80%，话术 60%，免责 40%
+        private const val MODE_TEXT_ALPHA = 153
+        private const val MODE_PILL_BG_ALPHA = 20
+        private const val STATUS_TEXT_ALPHA = 217
+        private const val CALL_BUTTON_BG_ALPHA = 38
+        private const val LABEL_TEXT_ALPHA = 204
+        private const val HINT_TEXT_ALPHA = 153
+        private const val DISCLAIMER_TEXT_ALPHA = 102
 
         /** [uiOptions] 控制通话页的可选外观与引导，不传时保持原样。 */
         @JvmOverloads

@@ -9,10 +9,10 @@ enum class AICallState {
     /** 未开始或已结束 */
     IDLE,
 
-    /** 聆听中：ASR 上行，用静音断句 */
+    /** 聆听中：ASR 上行，按 sliceType 稳态断句 */
     LISTENING,
 
-    /** 已发出文本，等待 AI 的流式回复 */
+    /** 已发出文本，等待 AI 的流式回复；用户开口即打断。ASR 会话重建期间也暂用此态 */
     THINKING,
 
     /** TTS 播放中，ASR 仍在上行，可用识别文本打断 */

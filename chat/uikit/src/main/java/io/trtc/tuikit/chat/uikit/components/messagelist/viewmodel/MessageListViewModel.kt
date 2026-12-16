@@ -27,21 +27,23 @@ import io.trtc.tuikit.chat.uikit.components.messagelist.model.MessageCustomActio
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListActionCallbacks
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListActionFactory
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageQuoteLocatePolicy
-import io.trtc.tuikit.chat.uikit.components.messagelist.ui.reactions.MessageReactionErrorPolicy
+import io.trtc.tuikit.chat.uikit.components.messagelist.ui.reactions.MessageReactionPanelPolicy
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.messagerenderers.CallMessageDisplayPolicy
+import io.trtc.tuikit.chat.uikit.components.messagelist.ui.messagerenderers.MediaBubbleSizeResolver
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.AuxiliaryTextVisibilityStore
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.CallMessageParser
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.CallMessageReadState
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.MessageListMessageSummaryFormatter
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.TranslationTextParser
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.senderDisplayName
-import io.trtc.tuikit.atomicx.widget.basicwidget.toast.AtomicToast
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatToast
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.conversation.ConversationInfo
 import io.trtc.tuikit.atomicxcore.api.conversation.ConversationListStore
 import io.trtc.tuikit.atomicxcore.api.conversation.ConversationMarkType
 import io.trtc.tuikit.atomicxcore.api.conversation.GetConversationInfoCompletionHandler
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
+import io.trtc.tuikit.atomicxcore.api.login.UserProfile
 import io.trtc.tuikit.atomicxcore.api.message.AudioMessagePayload
 import io.trtc.tuikit.atomicxcore.api.message.CustomMessagePayload
 import io.trtc.tuikit.atomicxcore.api.message.FaceMessagePayload
@@ -59,6 +61,7 @@ import io.trtc.tuikit.atomicxcore.api.message.MessageListStore
 import io.trtc.tuikit.atomicxcore.api.message.MessageLoadDirection
 import io.trtc.tuikit.atomicxcore.api.message.MessageLoadOption
 import io.trtc.tuikit.atomicxcore.api.message.MessageQuoteInfo
+import io.trtc.tuikit.atomicxcore.api.message.MessageReaction
 import io.trtc.tuikit.atomicxcore.api.message.MessageType
 import io.trtc.tuikit.atomicxcore.api.message.OfflinePushInfo
 import io.trtc.tuikit.atomicxcore.api.message.SendMessageOption
@@ -107,6 +110,10 @@ class MessageListViewModel(
         private const val SYNC_REPAIR_SETTLE_MS = 600L
         private const val SYNC_REPAIR_WINDOW_MS = 30_000L
         private const val SYNC_REPAIR_HOLD_TIMEOUT_MS = 5_000L
+        private const val REACTION_USERS_PAGE_SIZE = 100
+        private const val MAX_REACTION_USER_PAGES = 5
+        private const val ERR_SVR_MSG_REACTION_COUNT_LIMIT = 23005
+        private const val ERR_SVR_MSG_REACTION_USER_COUNT_LIMIT = 23006
     }
     private val conversationListStore = ConversationListStore.create()
     val conversationListState = conversationListStore.state
@@ -124,7 +131,6 @@ class MessageListViewModel(
     private val messageSummaryFormatter = MessageListMessageSummaryFormatter(messageListConfig)
     private val visibilityPolicy = MessageListVisibilityPolicy(messageListConfig)
     private val displayMapper = MessageListDisplayMapper(shouldDisplayMessage = ::shouldDisplayMessage)
-    private val timeGroupingPolicy = MessageListTimeGroupingPolicy()
     private val syncRepairPolicy = MessageListSyncRepairPolicy()
     private val createdAtMs = SystemClock.elapsedRealtime()
     private val syncRepairHoldReleased = MutableStateFlow(false)
@@ -176,19 +182,14 @@ class MessageListViewModel(
         hiddenResendingMessageIds
     ) { list, processingMessagesByConversation, hiddenMessageIds ->
         val processingMessages = processingMessagesByConversation[conversationID].orEmpty()
-        val sentMediaPaths = list.mapNotNull { AlbumPickerProcessingMessageStore.localMediaPath(it) }.toSet()
+        val sentMediaPaths = AlbumPickerProcessingMessageStore.sentMediaPaths(list)
         val visibleProcessingMessages = if (sentMediaPaths.isEmpty()) {
             processingMessages
         } else {
             processingMessages.filter { placeholder ->
                 val mediaPath = AlbumPickerProcessingMessageStore.localMediaPath(placeholder)
-                val visible = mediaPath == null || mediaPath !in sentMediaPaths
-                if (!visible) {
-                }
-                visible
+                mediaPath == null || mediaPath !in sentMediaPaths
             }
-        }
-        if (processingMessages.isNotEmpty()) {
         }
         val visibleMessages = (list + visibleProcessingMessages).filterNot { message ->
             message.msgID in hiddenMessageIds
@@ -293,10 +294,16 @@ class MessageListViewModel(
     private val _translationAtUserNameMessageIds = MutableSharedFlow<String>(extraBufferCapacity = 64)
     val translationAtUserNameMessageIds: SharedFlow<String> = _translationAtUserNameMessageIds.asSharedFlow()
 
+    private val reactionUsersBySnapshotKey = mutableMapOf<String, List<UserProfile>>()
+    private val loadingReactionUserSnapshotKeys = mutableSetOf<String>()
+    private val _reactionUsersUpdatedMessageIds = MutableSharedFlow<String>(extraBufferCapacity = 64)
+    val reactionUsersUpdatedMessageIds: SharedFlow<String> = _reactionUsersUpdatedMessageIds.asSharedFlow()
+
+    private val _callReadUpdatedMessageIds = MutableSharedFlow<List<String>>(extraBufferCapacity = 64)
+    val callReadUpdatedMessageIds: SharedFlow<List<String>> = _callReadUpdatedMessageIds.asSharedFlow()
+
     private val _auxiliaryTextForwardContent = MutableStateFlow<String?>(null)
     val auxiliaryTextForwardContent: StateFlow<String?> = _auxiliaryTextForwardContent.asStateFlow()
-
-    val reactionDetailMessage: StateFlow<MessageInfo?> = dialogStateStore.reactionDetailMessage
 
     val showEmojiPickerForMessage: StateFlow<MessageInfo?> = dialogStateStore.showEmojiPickerForMessage
 
@@ -315,6 +322,14 @@ class MessageListViewModel(
         viewModelScope.launch {
             messageList.collect { messages ->
                 syncPendingAuxiliaryTextProcessing(messages)
+            }
+        }
+        viewModelScope.launch {
+            messageListState.messageList.collect { messages ->
+                val sentMediaPaths = AlbumPickerProcessingMessageStore.sentMediaPaths(messages)
+                if (sentMediaPaths.isNotEmpty()) {
+                    AlbumPickerProcessingMessageStore.removeByMediaPaths(conversationID, sentMediaPaths)
+                }
             }
         }
         viewModelScope.launch {
@@ -369,7 +384,10 @@ class MessageListViewModel(
      */
     private fun scheduleSyncRepairIfNeeded(messages: List<MessageInfo>) {
         if (syncRepairHoldReleased.value) return
-        if (!syncRepairPolicy.isCorrupted(messages)) return
+        if (!syncRepairPolicy.isCorrupted(messages)) {
+            cancelPendingSyncRepair()
+            return
+        }
 
         val exhausted = syncRepairAttempts >= MAX_SYNC_REPAIR_ATTEMPTS ||
             SystemClock.elapsedRealtime() - createdAtMs > SYNC_REPAIR_WINDOW_MS
@@ -387,6 +405,13 @@ class MessageListViewModel(
         }
     }
 
+    private fun cancelPendingSyncRepair() {
+        syncRepairJob?.cancel()
+        syncRepairJob = null
+        syncRepairHoldTimeoutJob?.cancel()
+        syncRepairHoldTimeoutJob = null
+    }
+
     /** 兜底：无论修复结果如何，都不允许长时间遮着不放。 */
     private fun startSyncRepairHoldTimeout() {
         if (syncRepairHoldTimeoutJob != null) return
@@ -397,8 +422,7 @@ class MessageListViewModel(
     }
 
     private fun releaseSyncRepairHold() {
-        syncRepairJob?.cancel()
-        syncRepairHoldTimeoutJob?.cancel()
+        cancelPendingSyncRepair()
         syncRepairHoldReleased.value = true
     }
 
@@ -508,10 +532,6 @@ class MessageListViewModel(
         completion: CompletionHandler? = null
     ) {
         pagingController.loadMoreMessages(direction, completion)
-    }
-
-    fun getMessageTimeString(index: Int): String? {
-        return timeGroupingPolicy.timeStringForMessageAt(index, messageList.value)
     }
 
     fun getActions(
@@ -653,23 +673,37 @@ class MessageListViewModel(
 
             is ImageMessagePayload -> {
                 val imagePath = payload.originalImagePath?.takeIf { it.isNotBlank() } ?: return null
+                val resolvedSize = MediaBubbleSizeResolver.resolveDimensions(
+                    explicitWidth = payload.originalImageWidth,
+                    explicitHeight = payload.originalImageHeight,
+                    candidatePaths = listOf(
+                        imagePath,
+                        payload.largeImagePath,
+                        payload.thumbImagePath
+                    )
+                )
                 SendMessagePayload.ImageSendMessagePayload(
                     imagePath = imagePath,
-                    imageWidth = payload.originalImageWidth,
-                    imageHeight = payload.originalImageHeight
+                    imageWidth = resolvedSize?.width ?: payload.originalImageWidth,
+                    imageHeight = resolvedSize?.height ?: payload.originalImageHeight
                 )
             }
 
             is VideoMessagePayload -> {
                 val videoPath = payload.videoPath?.takeIf { it.isNotBlank() } ?: return null
                 val snapshotPath = payload.videoSnapshotPath.orEmpty()
+                val resolvedSize = MediaBubbleSizeResolver.resolveDimensions(
+                    explicitWidth = payload.videoSnapshotWidth,
+                    explicitHeight = payload.videoSnapshotHeight,
+                    candidatePaths = listOf(snapshotPath)
+                )
                 SendMessagePayload.VideoSendMessagePayload(
                     videoFilePath = videoPath,
                     videoType = payload.videoType.orEmpty(),
                     duration = payload.videoDuration,
                     snapshotPath = snapshotPath,
-                    snapshotWidth = payload.videoSnapshotWidth,
-                    snapshotHeight = payload.videoSnapshotHeight
+                    snapshotWidth = resolvedSize?.width ?: payload.videoSnapshotWidth,
+                    snapshotHeight = resolvedSize?.height ?: payload.videoSnapshotHeight
                 )
             }
 
@@ -731,7 +765,10 @@ class MessageListViewModel(
     }
 
     fun markVisibleCallMessagesRead(messages: List<MessageInfo>): List<String> {
-        return messages.mapNotNull { message ->
+        val markedMessageIds = messages.mapNotNull { message ->
+            if (message.messageType != MessageType.CUSTOM || CallMessageReadState.isRead(message.msgID)) {
+                return@mapNotNull null
+            }
             val callModel = CallMessageParser.parse(message) ?: return@mapNotNull null
             val shouldMarkRead = CallMessageDisplayPolicy.shouldShowOutsideUnreadDot(
                 isSelf = message.isSentBySelf,
@@ -743,6 +780,10 @@ class MessageListViewModel(
             CallMessageReadState.markRead(message.msgID)
             message.msgID
         }
+        if (markedMessageIds.isNotEmpty()) {
+            _callReadUpdatedMessageIds.tryEmit(markedMessageIds)
+        }
+        return markedMessageIds
     }
 
     fun downloadFile(messageInfo: MessageInfo) {
@@ -822,7 +863,10 @@ class MessageListViewModel(
             object : CompletionHandler {
                 override fun onSuccess() {
                     viewModelScope.launch {
-                        pendingAudioPlaybackMessageIds.remove(messageId)
+                        // Playback was cancelled (e.g. the chat page was left) while downloading.
+                        if (!pendingAudioPlaybackMessageIds.remove(messageId)) {
+                            return@launch
+                        }
                         val downloadedPath = resolvePlayableAudioPath(message)
                         if (downloadedPath == null) {
                             Log.e(TAG, "play audio failed: no playable path after download, msgID=$messageId")
@@ -844,6 +888,13 @@ class MessageListViewModel(
 
     fun initializeAudioPlayer() {
         audioController.ensureStarted()
+    }
+
+    // Stops the playing voice message and drops pending download-then-play requests.
+    // The player is lazily recreated on the next playback / bind.
+    fun stopAudioPlayback() {
+        pendingAudioPlaybackMessageIds.clear()
+        audioController.release()
     }
 
     private fun resolvePlayableAudioPath(message: MessageInfo): String? {
@@ -932,10 +983,10 @@ class MessageListViewModel(
                     _processingAuxiliaryTextMessageIds.value =
                         _processingAuxiliaryTextMessageIds.value - msgId
                     val appContext = ContextProvider.getApplicationContext() ?: return
-                    AtomicToast.show(
+                    ChatToast.show(
                         appContext,
                         appContext.getString(R.string.message_list_convert_to_text_failed),
-                        style = AtomicToast.Style.WARNING
+                        style = ChatToast.Style.ERROR
                     )
                 }
             })
@@ -950,10 +1001,10 @@ class MessageListViewModel(
         val asrText = (message.messagePayload as? AudioMessagePayload)?.asrText ?: return
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ASR Text", asrText))
-        AtomicToast.show(
+        ChatToast.show(
             context,
             context.getString(R.string.uikit_copied),
-            style = AtomicToast.Style.WARNING
+            style = ChatToast.Style.WARNING
         )
     }
 
@@ -1008,10 +1059,10 @@ class MessageListViewModel(
                         _processingAuxiliaryTextMessageIds.value =
                             _processingAuxiliaryTextMessageIds.value - msgId
                         val appContext = ContextProvider.getApplicationContext() ?: return
-                        AtomicToast.show(
+                        ChatToast.show(
                             appContext,
                             appContext.getString(R.string.message_list_translate_failed),
-                            style = AtomicToast.Style.WARNING
+                            style = ChatToast.Style.WARNING
                         )
                     }
                 }
@@ -1106,10 +1157,10 @@ class MessageListViewModel(
         val translatedText = getTranslatedDisplayText(message) ?: return
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Translated Text", translatedText))
-        AtomicToast.show(
+        ChatToast.show(
             context,
             context.getString(R.string.uikit_copied),
-            style = AtomicToast.Style.WARNING
+            style = ChatToast.Style.WARNING
         )
     }
 
@@ -1226,14 +1277,6 @@ class MessageListViewModel(
                 }
             )
         }
-    }
-
-    fun showReactionDetail(message: MessageInfo) {
-        dialogStateStore.showReactionDetail(message)
-    }
-
-    fun clearReactionDetail() {
-        dialogStateStore.clearReactionDetail()
     }
 
     fun showEmojiPicker(message: MessageInfo) {
@@ -1400,11 +1443,14 @@ class MessageListViewModel(
 
     private fun showReactionFailureToast(code: Int, desc: String) {
         val appContext = ContextProvider.getApplicationContext() ?: return
-        val message = appContext.getString(
-            MessageReactionErrorPolicy.resolveAddFailureMessageResId(code)
-        )
+        val messageResId = when (code) {
+            ERR_SVR_MSG_REACTION_COUNT_LIMIT -> R.string.message_list_reaction_count_limit
+            ERR_SVR_MSG_REACTION_USER_COUNT_LIMIT -> R.string.message_list_reaction_user_count_limit
+            else -> R.string.message_list_reaction_failed
+        }
+        val message = appContext.getString(messageResId)
         Log.i(TAG, "add reaction failed. code:$code desc:$desc")
-        AtomicToast.show(appContext, message, style = AtomicToast.Style.WARNING)
+        ChatToast.show(appContext, message, style = ChatToast.Style.WARNING)
     }
 
     fun removeMessageReaction(message: MessageInfo, reactionID: String) {
@@ -1414,6 +1460,84 @@ class MessageListViewModel(
                 override fun onSuccess() {}
                 override fun onFailure(code: Int, desc: String) {}
             })
+        }
+    }
+
+    fun resolveReactionUsers(message: MessageInfo, reaction: MessageReaction): List<UserProfile> {
+        if (!MessageReactionPanelPolicy.needsFullUserFetch(reaction)) {
+            return reaction.partialUserList
+        }
+        val msgId = message.msgID.takeIf { it.isNotBlank() } ?: return reaction.partialUserList
+        val snapshotKey = MessageReactionPanelPolicy.reactionSnapshotKey(msgId, reaction)
+        reactionUsersBySnapshotKey[snapshotKey]?.let { return it }
+        requestAllReactionUsers(message, msgId, reaction.reactionID, snapshotKey)
+        return reaction.partialUserList
+    }
+
+    private fun requestAllReactionUsers(
+        message: MessageInfo,
+        msgId: String,
+        reactionID: String,
+        snapshotKey: String
+    ) {
+        if (!loadingReactionUserSnapshotKeys.add(snapshotKey)) {
+            return
+        }
+        val actionStore = MessageActionStore.create(message)
+        actionStore.loadReactionUsers(
+            reactionID = reactionID,
+            count = REACTION_USERS_PAGE_SIZE,
+            completion = object : CompletionHandler {
+                override fun onSuccess() {
+                    loadRemainingReactionUsers(actionStore, msgId, reactionID, snapshotKey, page = 1)
+                }
+
+                override fun onFailure(code: Int, desc: String) {
+                    viewModelScope.launch {
+                        loadingReactionUserSnapshotKeys.remove(snapshotKey)
+                    }
+                }
+            }
+        )
+    }
+
+    private fun loadRemainingReactionUsers(
+        actionStore: MessageActionStore,
+        msgId: String,
+        reactionID: String,
+        snapshotKey: String,
+        page: Int
+    ) {
+        if (actionStore.state.hasMoreReactionUsers.value && page < MAX_REACTION_USER_PAGES) {
+            actionStore.loadMoreReactionUsers(object : CompletionHandler {
+                override fun onSuccess() {
+                    loadRemainingReactionUsers(actionStore, msgId, reactionID, snapshotKey, page + 1)
+                }
+
+                override fun onFailure(code: Int, desc: String) {
+                    finishReactionUsersLoad(msgId, reactionID, snapshotKey, actionStore.state.reactionUserList.value)
+                }
+            })
+        } else {
+            finishReactionUsersLoad(msgId, reactionID, snapshotKey, actionStore.state.reactionUserList.value)
+        }
+    }
+
+    private fun finishReactionUsersLoad(
+        msgId: String,
+        reactionID: String,
+        snapshotKey: String,
+        users: List<UserProfile>
+    ) {
+        viewModelScope.launch {
+            loadingReactionUserSnapshotKeys.remove(snapshotKey)
+            if (users.isEmpty()) {
+                return@launch
+            }
+            val prefix = MessageReactionPanelPolicy.reactionKeyPrefix(msgId, reactionID)
+            reactionUsersBySnapshotKey.keys.removeAll { it.startsWith(prefix) }
+            reactionUsersBySnapshotKey[snapshotKey] = users
+            _reactionUsersUpdatedMessageIds.tryEmit(msgId)
         }
     }
 
@@ -1510,5 +1634,4 @@ internal object AuxiliaryTextProcessingStatePolicy {
         )
     }
 }
-
 

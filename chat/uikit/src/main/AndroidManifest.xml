@@ -4,11 +4,21 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
     <application>
+
+        <service
+            android:name=".components.room.ChatMeetingForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|camera"
+            android:stopWithTask="false" />
 
         <provider
             android:name=".components.messagelist.utils.FileProvider"
@@ -66,6 +76,21 @@
             android:screenOrientation="portrait"
             android:theme="@style/Chat_UIKit_Theme"
             android:windowSoftInputMode="adjustNothing" />
+        <activity
+            android:name="io.trtc.tuikit.chat.uikit.components.room.ChatMeetingActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.meeting"
+            android:excludeFromRecents="true"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|screenLayout|uiMode|fontScale|locale|layoutDirection|density|colorMode"
+            android:theme="@style/Chat_Room_Theme" />
+
+        <activity
+            android:name="io.trtc.tuikit.chat.uikit.components.room.ChatMeetingInviteActivity"
+            android:exported="false"
+            android:theme="@style/Chat_UIKit_Theme"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>

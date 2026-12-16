@@ -23,8 +23,9 @@ import com.tencent.mmkv.MMKV
 import io.trtc.tuikit.chat.uikit.components.config.AppBuilderConfig
 import io.trtc.tuikit.atomicx.theme.Theme
 import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicx.theme.utils.ThemePersistUtil
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 import io.trtc.tuikit.chat.uikit.components.widgets.ActionItem
 import io.trtc.tuikit.chat.uikit.components.widgets.ActionSheet
 import io.trtc.tuikit.chat.uikit.components.widgets.Switch
@@ -33,6 +34,7 @@ import io.trtc.tuikit.atomicxcore.api.login.AllowType
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
 import io.trtc.tuikit.atomicxcore.api.login.UserProfile
 import io.trtc.tuikit.chat.app.R
+import io.trtc.tuikit.chat.demo.common.SelfProfileStore
 import io.trtc.tuikit.chat.demo.login.LocalLoginActivity
 import io.trtc.tuikit.chat.uikit.pages.PageHeaderView
 import kotlinx.coroutines.CoroutineScope
@@ -85,6 +87,7 @@ class SettingsPageView @JvmOverloads constructor(
     private var userInfoJob: Job? = null
     private var themeScope: CoroutineScope? = null
     private val themeStore = ThemeStore.shared(context)
+    private val chatThemeStore = ChatThemeStore.shared(context)
     private val themePersistUtil = ThemePersistUtil(context)
 
     private val translateLanguageOptions = listOf(
@@ -124,7 +127,7 @@ class SettingsPageView @JvmOverloads constructor(
         tvUserId = findViewById(R.id.demo_tvUserId)
         tvUserStatus = findViewById(R.id.demo_tvUserStatus)
         userAvatar = findViewById<Avatar>(R.id.demo_userAvatar).apply {
-            setSize(Avatar.AvatarSize.L)
+            setSize(Avatar.AvatarSize.XL)
         }
 
         itemTheme = findViewById(R.id.demo_itemTheme)
@@ -159,7 +162,6 @@ class SettingsPageView @JvmOverloads constructor(
             findViewById(R.id.demo_spacer1),
             findViewById(R.id.demo_spacer2),
             findViewById(R.id.demo_spacerVoice),
-            findViewById(R.id.demo_spacer3),
             findViewById(R.id.demo_spacer4)
         ))
 
@@ -169,7 +171,7 @@ class SettingsPageView @JvmOverloads constructor(
         setupLogout()
         setupUserProfileClick()
         observeUserInfo()
-        applyThemeColors(themeStore.themeState.value.currentTheme.tokens.color)
+        applyThemeColors(chatThemeStore.themeState.value.colors)
     }
 
     private fun setupUserProfileClick() {
@@ -185,8 +187,8 @@ class SettingsPageView @JvmOverloads constructor(
         super.onAttachedToWindow()
         themeScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         themeScope?.launch {
-            themeStore.themeState.collectLatest { state ->
-                applyThemeColors(state.currentTheme.tokens.color)
+            chatThemeStore.themeState.collectLatest { state ->
+                applyThemeColors(state.colors)
             }
         }
     }
@@ -197,25 +199,27 @@ class SettingsPageView @JvmOverloads constructor(
         themeScope = null
     }
 
-    private fun applyThemeColors(colors: ColorTokens) {
-        setBackgroundColor(colors.bgColorTopBar)
-        scrollContent.setBackgroundColor(colors.bgColorTopBar)
+    private fun applyThemeColors(colors: ChatColorTokens) {
+        setBackgroundColor(colors.bgColorDefault)
+        scrollContent.setBackgroundColor(colors.bgColorDefault)
 
-        findViewById<View>(R.id.demo_userProfileSection)?.setBackgroundColor(colors.bgColorOperate)
+        findViewById<View>(R.id.demo_userProfileSection)?.setBackgroundColor(colors.listColorDefault)
         tvUserName.setTextColor(colors.textColorPrimary)
-        tvUserId.setTextColor(colors.textColorTertiary)
-        tvUserStatus.setTextColor(colors.textColorTertiary)
+        tvUserName.typeface = chatThemeStore.themeState.value.fonts.pageTitle.typeface
+        tvUserId.setTextColor(colors.textColorSecondary)
+        tvUserStatus.setTextColor(colors.textColorSecondary)
+        findViewById<ImageView>(R.id.demo_ivProfileArrow)?.setColorFilter(colors.textColorTertiary)
 
-        settingsGroup1.setBackgroundColor(colors.bgColorOperate)
-        settingsGroup2.setBackgroundColor(colors.bgColorOperate)
-        settingsGroupVoice.setBackgroundColor(colors.bgColorOperate)
+        settingsGroup1.setBackgroundColor(colors.listColorDefault)
+        settingsGroup2.setBackgroundColor(colors.listColorDefault)
+        settingsGroupVoice.setBackgroundColor(colors.listColorDefault)
 
         for (divider in allDividers) {
             divider.setBackgroundColor(colors.strokeColorPrimary)
         }
 
         for (spacer in allSpacers) {
-            spacer.setBackgroundColor(colors.bgColorTopBar)
+            spacer.setBackgroundColor(colors.bgColorDefault)
         }
 
         val entryItems = listOf(
@@ -224,25 +228,28 @@ class SettingsPageView @JvmOverloads constructor(
             itemLanguage,
             itemAddRule,
             itemTranslateLanguage,
-            itemVoiceMessage,
+            itemVoiceMessage
         )
         for (item in entryItems) {
-            item.findViewById<TextView>(R.id.demo_tvSettingsTitle)?.setTextColor(colors.textColorSecondary)
-            item.findViewById<TextView>(R.id.demo_tvSettingsValue)?.setTextColor(colors.textColorPrimary)
+            item.findViewById<TextView>(R.id.demo_tvSettingsTitle)?.setTextColor(colors.textColorPrimary)
+            item.findViewById<TextView>(R.id.demo_tvSettingsValue)?.setTextColor(colors.textColorSecondary)
             item.findViewById<ImageView>(R.id.demo_ivArrow)?.setColorFilter(colors.textColorTertiary)
         }
         updatePrimaryColorPreview(currentPrimaryColorHex(), colors.strokeColorPrimary)
 
-        tvReadReceiptTitle.setTextColor(colors.textColorSecondary)
-        tvReadReceiptDesc.setTextColor(colors.textColorTertiary)
-        tvCallsTabTitle.setTextColor(colors.textColorSecondary)
+        // Brand-colored entry icons (green in the WeChat palette) follow the primary color.
+        for (item in listOf(itemPrimaryColor, itemVoiceMessage)) {
+            item.findViewById<ImageView>(R.id.demo_ivSettingsIcon)?.setColorFilter(colors.buttonColorPrimaryDefault)
+        }
+        findViewById<ImageView>(R.id.demo_ivReadReceiptIcon)?.setColorFilter(colors.buttonColorPrimaryDefault)
+
+        tvReadReceiptTitle.setTextColor(colors.textColorPrimary)
+        tvReadReceiptDesc.setTextColor(colors.textColorSecondary)
+        tvCallsTabTitle.setTextColor(colors.textColorPrimary)
 
         btnLogout.setTextColor(colors.textColorError)
-        val logoutBg = GradientDrawable().apply {
-            setColor(colors.bgColorInput)
-            cornerRadius = 8f * resources.displayMetrics.density
-        }
-        btnLogout.background = logoutBg
+        btnLogout.typeface = chatThemeStore.themeState.value.fonts.navTitle.typeface
+        btnLogout.setBackgroundColor(colors.listColorDefault)
     }
 
     fun setHeaderTitle(title: String) {
@@ -253,7 +260,8 @@ class SettingsPageView @JvmOverloads constructor(
         setupEntryItem(
             itemTheme,
             context.getString(R.string.demo_settings_theme),
-            currentThemeDisplayName()
+            currentThemeDisplayName(),
+            R.drawable.demo_ic_settings_theme
         ) {
             showThemeSelector()
         }
@@ -261,7 +269,8 @@ class SettingsPageView @JvmOverloads constructor(
         setupEntryItem(
             itemPrimaryColor,
             context.getString(R.string.demo_settings_primary_color),
-            ""
+            "",
+            R.drawable.demo_ic_settings_primary_color
         ) {
             showPrimaryColorPicker()
         }
@@ -272,7 +281,8 @@ class SettingsPageView @JvmOverloads constructor(
         setupEntryItem(
             itemLanguage,
             context.getString(R.string.demo_settings_language),
-            getCurrentLanguageDisplayName()
+            getCurrentLanguageDisplayName(),
+            R.drawable.demo_ic_settings_language
         ) {
             showLanguageSelector()
         }
@@ -280,7 +290,8 @@ class SettingsPageView @JvmOverloads constructor(
         setupEntryItem(
             itemAddRule,
             context.getString(R.string.demo_settings_add_rule),
-            context.getString(R.string.demo_settings_allow_type_need_confirm)
+            context.getString(R.string.demo_settings_allow_type_need_confirm),
+            R.drawable.demo_ic_settings_add_rule
         ) {
             showFriendAddRuleSelector()
         }
@@ -288,7 +299,8 @@ class SettingsPageView @JvmOverloads constructor(
         setupEntryItem(
             itemTranslateLanguage,
             context.getString(R.string.demo_settings_translate_target_language),
-            getTranslateLanguageDisplayName(translateTargetLanguage)
+            getTranslateLanguageDisplayName(translateTargetLanguage),
+            R.drawable.demo_ic_settings_translate
         ) {
             showTranslateLanguageSelector()
         }
@@ -296,7 +308,8 @@ class SettingsPageView @JvmOverloads constructor(
         setupEntryItem(
             itemVoiceMessage,
             context.getString(R.string.demo_voice_message_settings),
-            ""
+            "",
+            R.drawable.demo_ic_settings_voice
         ) {
             VoiceMessageSettingActivity.start(context)
         }
@@ -306,8 +319,13 @@ class SettingsPageView @JvmOverloads constructor(
         view: View,
         title: String,
         value: String,
+        iconResId: Int,
         onClick: () -> Unit
     ) {
+        view.findViewById<ImageView>(R.id.demo_ivSettingsIcon)?.apply {
+            setImageResource(iconResId)
+            visibility = View.VISIBLE
+        }
         view.findViewById<TextView>(R.id.demo_tvSettingsTitle).text = title
         view.findViewById<TextView>(R.id.demo_tvSettingsValue).text = value
         view.setOnClickListener { onClick() }
@@ -348,25 +366,46 @@ class SettingsPageView @JvmOverloads constructor(
     }
 
     private fun setupLogout() {
-        btnLogout.setOnClickListener {
-            LoginStore.shared.logout(object : CompletionHandler {
-                override fun onSuccess() {
-                    MMKV.defaultMMKV().encode(AppConstants.KEY_LOGIN_USER, "")
-                    MMKV.defaultMMKV().encode(AppConstants.KEY_LOGIN_USER_SIG, "")
-                    MMKV.defaultMMKV().encode(AppConstants.KEY_LOGIN_TOKEN, "")
-                    MMKV.defaultMMKV().encode(AppConstants.KEY_LOGIN_TYPE, "")
-                    val activity = context
-                    if (activity is AppCompatActivity) {
-                        activity.startActivity(Intent(activity, LocalLoginActivity::class.java).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                        })
-                    }
-                }
+        btnLogout.setOnClickListener { showLogoutConfirmSheet() }
+    }
 
-                override fun onFailure(code: Int, desc: String) {
-                }
-            })
+    /** 06-14：退出登录二次确认，样式同 04-03 退出群聊确认（底部 ActionSheet）。 */
+    private fun showLogoutConfirmSheet() {
+        ActionSheet.show(
+            context = context,
+            options = listOf(
+                ActionItem(text = context.getString(R.string.demo_logout), isDestructive = true)
+            ),
+            title = context.getString(R.string.demo_logout_confirm_desc)
+        ) {
+            performLogout()
         }
+    }
+
+    private fun performLogout() {
+        io.trtc.tuikit.chat.uikit.components.room.ChatRoomModule.prepareForLogout { success ->
+            if (success) finishLogout()
+        }
+    }
+
+    private fun finishLogout() {
+        LoginStore.shared.logout(object : CompletionHandler {
+            override fun onSuccess() {
+                MMKV.defaultMMKV().encode(AppConstants.KEY_LOGIN_USER, "")
+                MMKV.defaultMMKV().encode(AppConstants.KEY_LOGIN_USER_SIG, "")
+                MMKV.defaultMMKV().encode(AppConstants.KEY_LOGIN_TOKEN, "")
+                MMKV.defaultMMKV().encode(AppConstants.KEY_LOGIN_TYPE, "")
+                val activity = context
+                if (activity is AppCompatActivity) {
+                    activity.startActivity(Intent(activity, LocalLoginActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    })
+                }
+            }
+
+            override fun onFailure(code: Int, desc: String) {
+            }
+        })
     }
 
     private fun observeUserInfo() {
@@ -389,7 +428,7 @@ class SettingsPageView @JvmOverloads constructor(
     private fun startObserving() {
         coroutineScope = CoroutineScope(Dispatchers.Main)
         userInfoJob = coroutineScope?.launch {
-            LoginStore.shared.loginState.loginUserInfo.collectLatest { userInfo ->
+            SelfProfileStore.profile.collectLatest { userInfo ->
                 updateUserProfile(userInfo)
             }
         }
@@ -409,7 +448,11 @@ class SettingsPageView @JvmOverloads constructor(
 
         tvUserName.text = displayName
         tvUserId.text = "ID：${userInfo?.userID ?: ""}"
-        tvUserStatus.text = "${context.getString(R.string.demo_settings_self_detail_status)}：${userInfo?.selfSignature ?: ""}"
+        val signature = userInfo?.selfSignature.orEmpty()
+        val signatureDisplay = signature.ifEmpty {
+            context.getString(R.string.demo_settings_no_self_signature)
+        }
+        tvUserStatus.text = "${context.getString(R.string.demo_settings_self_detail_status)}：$signatureDisplay"
         userAvatar.setContent(
             Avatar.AvatarContent.Image(
                 url = userInfo?.avatarURL,
@@ -461,7 +504,7 @@ class SettingsPageView @JvmOverloads constructor(
             context = context,
             selectedHex = currentPrimaryColorHex()
         ) { hex ->
-            themeStore.setPrimaryColor(hex)
+            chatThemeStore.setPrimaryColor(hex)
             AppBuilderConfig.primaryColor = hex
             updatePrimaryColorPreview(hex)
         }
@@ -469,7 +512,7 @@ class SettingsPageView @JvmOverloads constructor(
 
     private fun updatePrimaryColorPreview(
         hex: String,
-        strokeColor: Int = themeStore.themeState.value.currentTheme.tokens.color.strokeColorPrimary
+        strokeColor: Int = chatThemeStore.themeState.value.colors.strokeColorPrimary
     ) {
         val preview = itemPrimaryColor.findViewById<View>(R.id.demo_vSettingsColorPreview) ?: return
         val color = try {
@@ -477,18 +520,16 @@ class SettingsPageView @JvmOverloads constructor(
         } catch (_: IllegalArgumentException) {
             android.graphics.Color.parseColor(DEFAULT_PRIMARY_COLOR)
         }
-        val density = resources.displayMetrics.density
         preview.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(color)
-            setStroke((1.5f * density).toInt(), strokeColor)
         }
     }
 
     private fun currentPrimaryColorHex(): String {
         val persisted = themePersistUtil.getCustomPrimaryColor()
-        val fallback = AppBuilderConfig.primaryColor
-        return PrimaryColorPickerDialog.normalizeHex(persisted ?: fallback)
+            ?: return PrimaryColorPickerDialog.toHexColor(chatThemeStore.themeState.value.colors.buttonColorPrimaryDefault)
+        return PrimaryColorPickerDialog.normalizeHex(ChatThemeStore.resolveDefaultPrimaryHex(persisted))
     }
 
     private fun showLanguageSelector() {
@@ -515,7 +556,7 @@ class SettingsPageView @JvmOverloads constructor(
             val userProfile = UserProfile().apply {
                 this.allowType = allowType
             }
-            LoginStore.shared.setSelfInfo(userProfile, object : CompletionHandler {
+            SelfProfileStore.setSelfInfo(userProfile, object : CompletionHandler {
                 override fun onSuccess() {
                     updateEntryValue(itemAddRule, selected.text)
                 }
@@ -570,6 +611,6 @@ class SettingsPageView @JvmOverloads constructor(
     companion object {
         private const val KEY_ENABLE_READ_RECEIPT = AppConstants.KEY_ENABLE_READ_RECEIPT
         private const val KEY_APP_LANGUAGE = AppConstants.KEY_APP_LANGUAGE
-        private const val DEFAULT_PRIMARY_COLOR = "#1C66E5"
+        private const val DEFAULT_PRIMARY_COLOR = ChatThemeStore.WECHAT_PRIMARY_HEX
     }
 }

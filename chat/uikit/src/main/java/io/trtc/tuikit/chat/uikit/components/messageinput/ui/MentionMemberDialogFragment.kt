@@ -17,8 +17,6 @@ import io.trtc.tuikit.chat.uikit.components.common.expandTouchTarget
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
 import io.trtc.tuikit.chat.uikit.components.common.WindowThemeUtil
 import io.trtc.tuikit.chat.uikit.components.messageinput.model.MentionInfo
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.userpicker.adapter.SelectionCheckBoxView
 import io.trtc.tuikit.chat.uikit.components.userpicker.model.UserPickerData
 import io.trtc.tuikit.chat.uikit.components.userpicker.ui.UserPickerView
@@ -27,6 +25,9 @@ import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.group.GroupMember
 import io.trtc.tuikit.atomicxcore.api.group.GroupMemberFilterRole
 import io.trtc.tuikit.atomicxcore.api.group.GroupMemberStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatMetrics
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 private fun GroupMember.toUserPickerData(): UserPickerData<GroupMember> {
     return UserPickerData(
@@ -93,7 +94,9 @@ class MentionMemberDialogFragment : DialogFragment() {
                 WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
                     or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
             )
-            WindowThemeUtil.applyDialogSystemBarStyle(this, getColors())
+            val colors = getColors()
+            // @成员页顶部是白色标题栏（listColorDefault），状态栏保持同色
+            WindowThemeUtil.applyDialogSystemBarStyle(this, colors, statusBarColor = colors.listColorDefault)
         }
     }
 
@@ -111,7 +114,7 @@ class MentionMemberDialogFragment : DialogFragment() {
         rootLayout = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
-            setBackgroundColor(colors.bgColorInput)
+            setBackgroundColor(colors.listColorDefault)
             fitsSystemWindows = true
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -121,7 +124,7 @@ class MentionMemberDialogFragment : DialogFragment() {
 
         val headerBar = FrameLayout(ctx).apply {
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
-            setBackgroundColor(colors.bgColorOperate)
+            setBackgroundColor(colors.listColorDefault)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 dp2px(56f, dm).toInt()
@@ -131,7 +134,7 @@ class MentionMemberDialogFragment : DialogFragment() {
 
         cancelButton = TextView(ctx).apply {
             text = ctx.getString(R.string.uikit_cancel)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.body.size)
             setTextColor(colors.textColorLink)
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = FrameLayout.LayoutParams(
@@ -147,7 +150,7 @@ class MentionMemberDialogFragment : DialogFragment() {
 
         titleText = TextView(ctx).apply {
             text = ctx.getString(R.string.message_input_mention_select_member)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.body.size)
             setTextColor(colors.textColorPrimary)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             gravity = Gravity.CENTER
@@ -161,11 +164,15 @@ class MentionMemberDialogFragment : DialogFragment() {
 
         confirmButton = TextView(ctx).apply {
             text = ctx.getString(R.string.uikit_confirm)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            gravity = Gravity.CENTER_VERTICAL
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.body.size)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            // Filled primary pill (32dp tall, 12dp sides), same as Flutter / Harmony / Compose.
+            gravity = Gravity.CENTER
+            minHeight = dp2px(32f, dm).toInt()
+            setPadding(dp2px(12f, dm).toInt(), 0, dp2px(12f, dm).toInt(), 0)
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.MATCH_PARENT,
+                dp2px(32f, dm).toInt(),
                 Gravity.END or Gravity.CENTER_VERTICAL
             )
             isClickable = true
@@ -205,7 +212,7 @@ class MentionMemberDialogFragment : DialogFragment() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
-            setBackgroundColor(colors.bgColorOperate)
+            setBackgroundColor(colors.listColorDefault)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 dp2px(56f, dm).toInt()
@@ -245,7 +252,7 @@ class MentionMemberDialogFragment : DialogFragment() {
 
         val label = TextView(ctx).apply {
             text = "@$atAllText"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.body.size)
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             textDirection = View.TEXT_DIRECTION_LOCALE
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -350,16 +357,20 @@ class MentionMemberDialogFragment : DialogFragment() {
 
     private fun applyTheme() {
         val colors = getColors()
-        rootLayout.setBackgroundColor(colors.bgColorInput)
+        rootLayout.setBackgroundColor(colors.listColorDefault)
 
         val headerBar = rootLayout.getChildAt(0)
-        (headerBar as? FrameLayout)?.setBackgroundColor(colors.bgColorOperate)
+        (headerBar as? FrameLayout)?.setBackgroundColor(colors.listColorDefault)
 
-        atAllRow.setBackgroundColor(colors.bgColorOperate)
+        atAllRow.setBackgroundColor(colors.listColorDefault)
 
-        cancelButton.setTextColor(colors.textColorLink)
+        cancelButton.setTextColor(colors.textColorPrimary)
         titleText.setTextColor(colors.textColorPrimary)
-        confirmButton.setTextColor(colors.textColorLink)
+        confirmButton.setTextColor(colors.textColorButton)
+        confirmButton.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(colors.buttonColorPrimaryDefault)
+            cornerRadius = dp2px(ChatMetrics.SMALL_BUTTON_RADIUS.toFloat(), resources.displayMetrics)
+        }
 
         val label = (atAllRow.getChildAt(4) as? TextView)
         label?.setTextColor(colors.textColorPrimary)
@@ -367,9 +378,9 @@ class MentionMemberDialogFragment : DialogFragment() {
         updateAtAllCheckbox()
     }
 
-    private fun getColors(): ColorTokens {
+    private fun getColors(): ChatColorTokens {
         val ctx = context ?: throw IllegalStateException("Fragment not attached")
-        return ThemeStore.shared(ctx).themeState.value.currentTheme.tokens.color
+        return ChatThemeStore.shared(ctx).themeState.value.colors
     }
 
     companion object {

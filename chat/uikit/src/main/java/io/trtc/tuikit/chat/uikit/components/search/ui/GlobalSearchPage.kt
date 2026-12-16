@@ -21,7 +21,6 @@ import io.trtc.tuikit.chat.uikit.components.search.utils.getMessageAbstract
 import io.trtc.tuikit.chat.uikit.components.search.utils.userAvatarURL
 import io.trtc.tuikit.chat.uikit.components.search.viewmodel.SearchAllViewModel
 import io.trtc.tuikit.chat.uikit.components.search.viewmodel.SearchCategory
-import io.trtc.tuikit.atomicx.theme.ThemeStore
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
 import io.trtc.tuikit.atomicxcore.api.search.FriendSearchInfo
 import io.trtc.tuikit.atomicxcore.api.search.GroupSearchInfo
@@ -33,6 +32,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 class GlobalSearchPage(
     context: Context,
@@ -44,7 +44,7 @@ class GlobalSearchPage(
     private val loadingView: ProgressBar
     private var viewScope: CoroutineScope? = null
     private var searchQuery = ""
-    private val themeStore = ThemeStore.shared(context)
+    private val themeStore = ChatThemeStore.shared(context)
 
     var onResultClick: ((Any) -> Unit)? = null
     var onQueryChange: ((String) -> Unit)? = null
@@ -149,7 +149,7 @@ class GlobalSearchPage(
     }
 
     private fun applyTheme() {
-        val colors = themeStore.themeState.value.currentTheme.tokens.color
+        val colors = themeStore.themeState.value.colors
         setBackgroundColor(colors.bgColorDefault)
         searchBar.applyTheme()
     }
@@ -219,7 +219,7 @@ private class SearchCategoryAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val item = items[position]
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
 
         when (holder) {
             is HeaderViewHolder -> {
@@ -273,14 +273,14 @@ private class CategoryHeaderView(context: Context) : LinearLayout(context) {
         setPadding(dp20, dpToPx(10), dp20, dpToPx(2))
 
         titleText = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.tip.size)
         }
         addView(titleText, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
     }
 
     fun bind(category: SearchCategory, context: Context) {
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
-        setBackgroundColor(colors.bgColorOperate)
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
+        setBackgroundColor(colors.listColorDefault)
         titleText.setTextColor(colors.textColorSecondary)
         titleText.text = when (category.type) {
             SearchType.FRIEND -> context.getString(R.string.search_category_contact)
@@ -320,8 +320,8 @@ private class CategoryMoreView(context: Context) : LinearLayout(context) {
     }
 
     fun bind(searchType: SearchType, context: Context, onClick: () -> Unit) {
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
-        setBackgroundColor(colors.bgColorOperate)
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
+        setBackgroundColor(colors.listColorDefault)
         moreText.setTextColor(colors.textColorLink)
         moreText.text = when (searchType) {
             SearchType.FRIEND -> context.getString(R.string.search_view_more_contacts)
@@ -372,7 +372,7 @@ class SearchResultItemView(context: Context) : LinearLayout(context) {
         addView(textContainer)
 
         titleText = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.body.size)
             isSingleLine = true
         }
         textContainer.addView(titleText)
@@ -384,9 +384,9 @@ class SearchResultItemView(context: Context) : LinearLayout(context) {
         textContainer.addView(subtitleText)
     }
 
-    private fun applyRowBackground(colors: io.trtc.tuikit.atomicx.theme.tokens.ColorTokens) {
-        val divider = ColorDrawable(colors.strokeColorPrimary)
-        background = LayerDrawable(arrayOf(ColorDrawable(colors.bgColorOperate), divider)).apply {
+    private fun applyRowBackground(colors: io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens) {
+        val divider = ColorDrawable(colors.strokeColorSecondary)
+        background = LayerDrawable(arrayOf(ColorDrawable(colors.listColorDefault), divider)).apply {
             setLayerGravity(1, Gravity.BOTTOM or Gravity.FILL_HORIZONTAL)
             setLayerSize(1, -1, 1)
             setLayerInset(1, dpToPx(20), 0, dpToPx(20), dpToPx(3))
@@ -396,7 +396,7 @@ class SearchResultItemView(context: Context) : LinearLayout(context) {
     fun bindContact(
         contact: FriendSearchInfo,
         keywords: String,
-        colors: io.trtc.tuikit.atomicx.theme.tokens.ColorTokens,
+        colors: io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens,
         onClick: () -> Unit
     ) {
         applyRowBackground(colors)
@@ -404,7 +404,7 @@ class SearchResultItemView(context: Context) : LinearLayout(context) {
         titleText.text = HighlightUtils.highlight(
             contact.displayName,
             keywords,
-            colors.textColorLink,
+            colors.buttonColorPrimaryDefault,
             colors.textColorPrimary
         )
         subtitleText.text = HighlightUtils.highlightMultiple(
@@ -412,8 +412,8 @@ class SearchResultItemView(context: Context) : LinearLayout(context) {
                 HighlightSegment("ID: "),
                 HighlightSegment(contact.userID, keywords)
             ),
-            colors.textColorLink,
-            colors.textColorTertiary
+            colors.buttonColorPrimaryDefault,
+            colors.textColorSecondary
         )
         setOnClickListener { onClick() }
     }
@@ -421,7 +421,7 @@ class SearchResultItemView(context: Context) : LinearLayout(context) {
     fun bindGroup(
         group: GroupSearchInfo,
         keywords: String,
-        colors: io.trtc.tuikit.atomicx.theme.tokens.ColorTokens,
+        colors: io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens,
         context: Context,
         onClick: () -> Unit
     ) {
@@ -430,7 +430,7 @@ class SearchResultItemView(context: Context) : LinearLayout(context) {
         titleText.text = HighlightUtils.highlight(
             group.displayName,
             keywords,
-            colors.textColorLink,
+            colors.buttonColorPrimaryDefault,
             colors.textColorPrimary
         )
         subtitleText.text = HighlightUtils.highlightMultiple(
@@ -438,8 +438,8 @@ class SearchResultItemView(context: Context) : LinearLayout(context) {
                 HighlightSegment("${context.getString(R.string.search_group_id)}: "),
                 HighlightSegment(group.groupID, keywords)
             ),
-            colors.textColorLink,
-            colors.textColorTertiary
+            colors.buttonColorPrimaryDefault,
+            colors.textColorSecondary
         )
         setOnClickListener { onClick() }
     }
@@ -447,7 +447,7 @@ class SearchResultItemView(context: Context) : LinearLayout(context) {
     fun bindMessage(
         message: MessageSearchResultItem,
         keywords: String,
-        colors: io.trtc.tuikit.atomicx.theme.tokens.ColorTokens,
+        colors: io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens,
         context: Context,
         onClick: () -> Unit
     ) {
@@ -456,7 +456,7 @@ class SearchResultItemView(context: Context) : LinearLayout(context) {
         titleText.text = HighlightUtils.highlight(
             message.displayName,
             keywords,
-            colors.textColorLink,
+            colors.buttonColorPrimaryDefault,
             colors.textColorPrimary
         )
         if (message.messageCount > 1) {
@@ -465,7 +465,7 @@ class SearchResultItemView(context: Context) : LinearLayout(context) {
                 R.string.search_related_chat_record_count,
                 message.messageCount
             )
-            subtitleText.setTextColor(colors.textColorTertiary)
+            subtitleText.setTextColor(colors.textColorSecondary)
         } else {
             val firstMessage = message.messageList.firstOrNull()
             val rawAbstract = firstMessage?.getMessageAbstract(context) ?: ""
@@ -474,12 +474,12 @@ class SearchResultItemView(context: Context) : LinearLayout(context) {
             subtitleText.text = HighlightUtils.highlight(
                 EmojiSpanHelper.replaceEmojiKeysWithNames(rawAbstract),
                 keywords,
-                colors.textColorLink,
-                colors.textColorTertiary
+                colors.buttonColorPrimaryDefault,
+                colors.textColorSecondary
             )
             EmojiSpanHelper.applyEmojiSpans(
                 context,
-                HighlightUtils.highlight(rawAbstract, keywords, colors.textColorLink, colors.textColorTertiary),
+                HighlightUtils.highlight(rawAbstract, keywords, colors.buttonColorPrimaryDefault, colors.textColorSecondary),
                 subtitleText.textSize,
                 subtitleText
             ) { spanned ->

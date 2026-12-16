@@ -26,7 +26,6 @@ import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
 import io.trtc.tuikit.chat.uikit.components.config.AppBuilderConfig
 import io.trtc.tuikit.chat.uikit.components.config.GlobalAvatarShape
-import io.trtc.tuikit.atomicx.theme.ThemeStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,6 +35,7 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.min
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 private val supportedAvatarImageUrlSchemes = setOf("http", "https", "content", "file", "android.resource")
 
@@ -94,12 +94,13 @@ class Avatar @JvmOverloads constructor(
         val textSizeSp: Float,
         val borderRadiusDp: Float
     ) {
-        XS(24f, 12f, 4f),
+        // Corner radii follow the WeChat-style spec: chat 40 -> 4, conversation 48 -> 5, profile 64 -> 6.
+        XS(24f, 12f, 3f),
         S(32f, 14f, 4f),
         M(40f, 16f, 4f),
-        L(48f, 18f, 8f),
-        XL(64f, 28f, 12f),
-        XXL(96f, 36f, 12f)
+        L(48f, 18f, 5f),
+        XL(64f, 28f, 6f),
+        XXL(96f, 36f, 8f)
     }
 
     enum class AvatarShape {
@@ -114,8 +115,8 @@ class Avatar @JvmOverloads constructor(
         Offline
     }
 
-    private val themeStore = ThemeStore.shared(context)
-    private val colors get() = themeStore.themeState.value.currentTheme.tokens.color
+    private val themeStore = ChatThemeStore.shared(context)
+    private val colors get() = themeStore.themeState.value.colors
 
     private val avatarContainer = FrameLayout(context).apply {
         clipChildren = true
@@ -630,10 +631,11 @@ class AvatarBadgeView @JvmOverloads constructor(
 ) : View(context, attrs, defStyleAttr) {
 
     companion object {
-        private const val DOT_SIZE_DP = 8f
-        private const val TEXT_HEIGHT_DP = 16f
+        // WeChat unread badge: 18pt pill (UIKit Metrics badgeH), 10pt dot.
+        private const val DOT_SIZE_DP = 10f
+        private const val TEXT_HEIGHT_DP = 18f
         private const val TEXT_HORIZONTAL_PADDING_DP = 5f
-        private const val TEXT_CORNER_RADIUS_DP = 8f
+        private const val TEXT_CORNER_RADIUS_DP = 9f
         private const val TEXT_SIZE_SP = 12f
     }
 
@@ -642,7 +644,7 @@ class AvatarBadgeView @JvmOverloads constructor(
         Text
     }
 
-    private val themeStore = ThemeStore.shared(context)
+    private val themeStore = ChatThemeStore.shared(context)
 
     private var backgroundColor: Int = 0
     private var textColor: Int = 0
@@ -658,7 +660,7 @@ class AvatarBadgeView @JvmOverloads constructor(
             TEXT_SIZE_SP,
             resources.displayMetrics
         )
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        typeface = Typeface.DEFAULT
     }
 
     private var badgeType: BadgeType = BadgeType.Text
@@ -706,8 +708,11 @@ class AvatarBadgeView @JvmOverloads constructor(
                 if (badgeText.isEmpty()) {
                     setMeasuredDimension(0, 0)
                 } else {
-                    val textWidth = textPaint.measureText(badgeText)
-                    val width = (ceil(textWidth) + cachedTextPadding).toInt()
+                    val width = if (badgeText.length == 1) {
+                        cachedTextHeight
+                    } else {
+                        (ceil(textPaint.measureText(badgeText)) + cachedTextPadding).toInt()
+                    }
                     setMeasuredDimension(width, cachedTextHeight)
                 }
             }
@@ -716,8 +721,11 @@ class AvatarBadgeView @JvmOverloads constructor(
                 if (badgeText.isEmpty()) {
                     setMeasuredDimension(0, 0)
                 } else {
-                    val textWidth = textPaint.measureText(badgeText)
-                    val width = (ceil(textWidth) + cachedTextPadding).toInt()
+                    val width = if (badgeText.length == 1) {
+                        cachedTextHeight
+                    } else {
+                        (ceil(textPaint.measureText(badgeText)) + cachedTextPadding).toInt()
+                    }
                     setMeasuredDimension(width, cachedTextHeight)
                 }
             }
@@ -767,8 +775,8 @@ class AvatarBadgeView @JvmOverloads constructor(
     }
 
     fun updateColors() {
-        val colors = themeStore.themeState.value.currentTheme.tokens.color
-        backgroundColor = colors.textColorError
+        val colors = themeStore.themeState.value.colors
+        backgroundColor = colors.buttonColorHangupDefault
         textColor = colors.textColorButton
         invalidate()
     }

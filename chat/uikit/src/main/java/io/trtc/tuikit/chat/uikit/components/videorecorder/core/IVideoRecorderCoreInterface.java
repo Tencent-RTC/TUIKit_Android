@@ -1,5 +1,4 @@
 package io.trtc.tuikit.chat.uikit.components.videorecorder.core;
-import android.graphics.Bitmap;
 import android.view.TextureView;
 
 public interface IVideoRecorderCoreInterface {
@@ -26,9 +25,6 @@ public interface IVideoRecorderCoreInterface {
 
     void snapshot(ISnapshotListener listener, String path);
 
-    void setFilter(Bitmap leftBitmap, float leftIntensity, Bitmap rightBitmap, float rightIntensity,
-            float leftRatio);
-
     boolean toggleTorch(boolean enable);
 
     int getMaxZoom();
@@ -42,8 +38,6 @@ public interface IVideoRecorderCoreInterface {
     void setHomeOrientation(int homeOrientation);
 
     void setRenderRotation(int renderRotation);
-
-    IBeautyManager getBeautyManager();
 
     final class VideoRecordResult {
         public int retCode;
@@ -80,15 +74,6 @@ public interface IVideoRecorderCoreInterface {
         public int maxDuration = 60000;
         public boolean needEdit = true;
         public int profile = VideoRecordCoreConstant.RECORD_PROFILE_DEFAULT;
-    }
-
-    interface IBeautyManager {
-        void setBeautyStyle(int beautyStyle) ;
-        void setBeautyLevel(float beautyLevel);
-        void setWhitenessLevel(float whitenessLevel);
-        void setFilterStrength(float strength);
-        void setRuddyLevel(float ruddyLevel);
-        void setFilter(Bitmap image);
     }
 
     interface ISnapshotListener {

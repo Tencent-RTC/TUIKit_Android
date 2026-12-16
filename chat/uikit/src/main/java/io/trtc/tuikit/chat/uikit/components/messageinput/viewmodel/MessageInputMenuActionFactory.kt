@@ -2,6 +2,7 @@ package io.trtc.tuikit.chat.uikit.components.messageinput.viewmodel
 
 import android.content.Context
 import io.trtc.tuikit.chat.uikit.R
+import io.trtc.tuikit.chat.uikit.components.room.ChatRoomIntegration
 import io.trtc.tuikit.chat.uikit.components.common.uicustom.CustomEditor
 import io.trtc.tuikit.chat.uikit.components.messageinput.config.MessageInputConfigProtocol
 import io.trtc.tuikit.chat.uikit.components.messageinput.config.MessageInputActionCustomizer
@@ -142,12 +143,11 @@ internal class MessageInputMenuActionFactory(
             labels = labels,
             callbacks = callbacks,
         )
+        val actionContext = MessageInputMenuActionContext(context, conversationID)
+        val meetingAction = if (config.isShowMeeting) ChatRoomIntegration.quickMeetingAction(actionContext) else null
         return applyMessageInputActionCustomizer(
-            actionContext = MessageInputMenuActionContext(
-                androidContext = context,
-                conversationID = conversationID,
-            ),
-            defaults = defaults,
+            actionContext = actionContext,
+            defaults = if (meetingAction == null) defaults else defaults + meetingAction,
             customizer = config.actionCustomizer,
         )
     }

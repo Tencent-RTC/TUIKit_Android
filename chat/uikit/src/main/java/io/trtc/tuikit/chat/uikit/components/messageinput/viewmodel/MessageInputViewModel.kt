@@ -16,14 +16,21 @@ import io.trtc.tuikit.chat.uikit.components.ai.AiMediaProcessManager
 import io.trtc.tuikit.chat.uikit.components.ai.tts.TtsPlaybackHelper
 import io.trtc.tuikit.chat.uikit.components.ai.tts.TtsTextSanitizer
 import io.trtc.tuikit.chat.uikit.components.ai.tts.VoiceMessageConfig
+import com.tencent.imsdk.v2.V2TIMGroupListener
+import com.tencent.imsdk.v2.V2TIMManager
+import com.tencent.imsdk.v2.V2TIMValueCallback
 import io.trtc.tuikit.chat.uikit.components.common.AtomicCallEventPublisher
 import io.trtc.tuikit.chat.uikit.components.common.ConversationIDUtil
+import io.trtc.tuikit.chat.uikit.components.common.GroupCallAttributeParser
 import io.trtc.tuikit.chat.uikit.components.common.MessageOfflinePushInfoFactory
 import io.trtc.tuikit.chat.uikit.components.config.AppBuilderConfig
 import io.trtc.tuikit.chat.uikit.components.emojipicker.EmojiSpanHelper
 import io.trtc.tuikit.chat.uikit.components.filepicker.FilePicker
 import io.trtc.tuikit.chat.uikit.components.filepicker.FilePickerListener
+import io.trtc.tuikit.chat.uikit.components.filepicker.impl.FilePickerSessionStore
+import io.trtc.tuikit.chat.uikit.components.filepicker.impl.PickedFileHandle
 import io.trtc.tuikit.chat.uikit.components.messageinput.albumpicker.AlbumPickerMediaSendCoordinator
+import io.trtc.tuikit.chat.uikit.components.messageinput.albumpicker.AlbumPickerPlaceholderHandle
 import io.trtc.tuikit.chat.uikit.components.messageinput.asr.AsrServiceError
 import io.trtc.tuikit.chat.uikit.components.messageinput.config.ChatMessageInputConfig
 import io.trtc.tuikit.chat.uikit.components.messageinput.config.MessageInputConfigProtocol
@@ -36,7 +43,7 @@ import io.trtc.tuikit.chat.uikit.components.videorecorder.RecordMode
 import io.trtc.tuikit.chat.uikit.components.videorecorder.VideoRecordListener
 import io.trtc.tuikit.chat.uikit.components.videorecorder.VideoRecorder
 import io.trtc.tuikit.chat.uikit.components.videorecorder.VideoRecorderConfig
-import io.trtc.tuikit.atomicx.widget.basicwidget.toast.AtomicToast
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatToast
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.conversation.ConversationInfo
 import io.trtc.tuikit.atomicxcore.api.conversation.ConversationListStore
@@ -44,6 +51,7 @@ import io.trtc.tuikit.atomicxcore.api.conversation.GetConversationInfoCompletion
 import io.trtc.tuikit.atomicxcore.api.group.GroupMember
 import io.trtc.tuikit.atomicxcore.api.group.GroupMemberFilterRole
 import io.trtc.tuikit.atomicxcore.api.group.GroupMemberStore
+import io.trtc.tuikit.atomicxcore.api.group.GroupType
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
 import io.trtc.tuikit.atomicxcore.api.message.MessageInputStore
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
@@ -95,6 +103,9 @@ class MessageInputViewModel(
     private val _conversationInfo = MutableStateFlow<ConversationInfo?>(null)
     val conversationInfo: StateFlow<ConversationInfo?> = _conversationInfo.asStateFlow()
 
+    private val _hasOngoingGroupCall = MutableStateFlow(false)
+    private var groupCallAttributeListener: V2TIMGroupListener? = null
+
     init {
         conversationListStore.getConversationInfo(conversationID, object : GetConversationInfoCompletionHandler {
             override fun onSuccess(conversationInfo: ConversationInfo) {
@@ -114,6 +125,7 @@ class MessageInputViewModel(
                 currentConversationTitle = info?.title
             }
         }
+        observeGroupCallStatus()
     }
 
     internal fun setTextSendCallbacks(
@@ -144,8 +156,8 @@ class MessageInputViewModel(
     fun pickMediaAndSend(context: Context) {
         AlbumPickerMediaSendCoordinator(
             conversationID = conversationID,
-            onSendMedia = { media, path ->
-                sendAlbumPickerMedia(context, media, path)
+            onSendMedia = { media, path, placeholderHandle ->
+                sendAlbumPickerMedia(context, media, path, placeholderHandle)
             },
             onSendText = { text ->
                 sendTextMessage(context, text, emptyList())
@@ -156,11 +168,16 @@ class MessageInputViewModel(
         ).showAlbumPicker(context)
     }
 
-    private fun sendAlbumPickerMedia(context: Context, media: AlbumMedia, path: String) {
+    private fun sendAlbumPickerMedia(
+        context: Context,
+        media: AlbumMedia,
+        path: String,
+        placeholderHandle: AlbumPickerPlaceholderHandle
+    ) {
         if (media.mediaType == AlbumMediaType.VIDEO) {
-            sendVideoMessage(context, path, albumPickerSendScope)
+            sendVideoMessageInternal(context, path, albumPickerSendScope, placeholderHandle)
         } else {
-            sendImageMessage(context, path, albumPickerSendScope)
+            sendImageMessageInternal(context, path, albumPickerSendScope, placeholderHandle)
         }
     }
 
@@ -215,7 +232,7 @@ class MessageInputViewModel(
     ): Boolean {
         if (!canSendTextMessage()) {
             context?.let {
-                AtomicToast.show(
+                ChatToast.show(
                     it,
                     it.getString(R.string.message_input_chatbot_waiting_tips)
                 )
@@ -270,101 +287,130 @@ class MessageInputViewModel(
     }
 
     fun sendImageMessage(context: Context, filePath: String, scope: CoroutineScope = viewModelScope) {
+        sendImageMessageInternal(context, filePath, scope, placeholderHandle = null)
+    }
+
+    private fun sendImageMessageInternal(
+        context: Context,
+        filePath: String,
+        scope: CoroutineScope,
+        placeholderHandle: AlbumPickerPlaceholderHandle?
+    ) {
         scope.launch(Dispatchers.IO) {
-            if (!MessageInputSendGuards.isReadableFilePath(filePath)) {
-                showSendFailed(context)
-                return@launch
-            }
-            val path = getImagePathAfterRotate(context, filePath)
-            if (!MessageInputSendGuards.isReadableFilePath(path)) {
-                showSendFailed(context)
-                return@launch
-            }
-            val imageSize = getImageSize(path)
-            val fileSize = attachmentFileResolver.getFileSize(path)
-            val fileName = attachmentFileResolver.getFileName(path) ?: ""
-            val fileExtension = attachmentFileResolver.getFileExtensionFromUrl(fileName)
-            val mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(fileExtension)
-            if (TextUtils.equals(mimeType, "image/gif")) {
-                if (fileSize > GIF_IMAGE_MAX_SIZE) {
+            try {
+                if (!isReadableFilePath(filePath)) {
+                    showSendFailed(context)
+                    return@launch
+                }
+                val path = getImagePathAfterRotate(context, filePath)
+                if (!isReadableFilePath(path)) {
+                    showSendFailed(context)
+                    return@launch
+                }
+                if (path != filePath) {
+                    placeholderHandle?.updateMediaPath(path)
+                }
+                val imageSize = getImageSize(path)
+                val fileSize = attachmentFileResolver.getFileSize(path)
+                val fileName = attachmentFileResolver.getFileName(path) ?: ""
+                val fileExtension = attachmentFileResolver.getFileExtensionFromUrl(fileName)
+                val mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(fileExtension)
+                if (TextUtils.equals(mimeType, "image/gif")) {
+                    if (fileSize > GIF_IMAGE_MAX_SIZE) {
+                        showFileTooLarge(context)
+                        return@launch
+                    }
+                } else if (fileSize > IMAGE_MAX_SIZE) {
                     showFileTooLarge(context)
                     return@launch
                 }
-            } else if (fileSize > IMAGE_MAX_SIZE) {
-                showFileTooLarge(context)
-                return@launch
-            }
-            val payload = SendMessagePayload.ImageSendMessagePayload(
-                imagePath = path,
-                imageWidth = imageSize[0],
-                imageHeight = imageSize[1]
-            )
-            val option = createSendMessageOption(context, payload)
-            messageInputStore.sendMessage(payload, option, object : CompletionHandler {
-                override fun onSuccess() {
-                }
-
-                override fun onFailure(code: Int, desc: String) {
-                    showSendFailed(context)
-                }
-            })
-        }
-    }
-
-    fun sendVideoMessage(context: Context, filePath: String, scope: CoroutineScope = viewModelScope) {
-        scope.launch(Dispatchers.IO) {
-            if (!MessageInputSendGuards.isReadableFilePath(filePath)) {
-                showSendFailed(context)
-                return@launch
-            }
-            val fileSize = attachmentFileResolver.getFileSize(filePath)
-            if (fileSize > VIDEO_MAX_SIZE) {
-                showFileTooLarge(context)
-                return@launch
-            }
-            val videoFrameInfo = VideoFrameExtractor.extractVideoFrameInfo(filePath)
-            if (videoFrameInfo == null) {
-                Log.e(TAG, "build video message, extract video frame failed.")
-                showSendFailed(context)
-                return@launch
-            }
-            val bitmap = videoFrameInfo.bitmap
-            try {
-                val bitmapWidth = bitmap.width
-                val bitmapHeight = bitmap.height
-                val sdkAppID = LoginStore.shared.sdkAppID
-                val userID = LoginStore.shared.loginState.loginUserInfo.value?.userID
-                val uuid = "${(Date().time / 1000)}_${Random.nextInt(1000)}"
-                val basePath = context.filesDir.absolutePath + "/atomicx_data/image/"
-                val bitmapPath = "${basePath}_${sdkAppID}_${userID ?: ""}$uuid.jpg"
-                if (!saveBitmap(bitmapPath, bitmap)) {
-                    Log.e(TAG, "build video message, save bitmap failed.")
-                    showSendFailed(context)
-                    return@launch
-                }
-                val payload = SendMessagePayload.VideoSendMessagePayload(
-                    videoFilePath = filePath,
-                    videoType = "mp4",
-                    duration = (videoFrameInfo.durationMs / 1000f).roundToInt(),
-                    snapshotPath = bitmapPath,
-                    snapshotWidth = bitmapWidth,
-                    snapshotHeight = bitmapHeight
+                val payload = SendMessagePayload.ImageSendMessagePayload(
+                    imagePath = path,
+                    imageWidth = imageSize[0],
+                    imageHeight = imageSize[1]
                 )
                 val option = createSendMessageOption(context, payload)
                 messageInputStore.sendMessage(payload, option, object : CompletionHandler {
                     override fun onSuccess() {
-                        Log.i(TAG, "send video message success.")
                     }
 
                     override fun onFailure(code: Int, desc: String) {
-                        Log.e(TAG, "send video message failed, code: $code, desc: $desc.")
                         showSendFailed(context)
                     }
                 })
             } finally {
-                if (!bitmap.isRecycled) {
-                    bitmap.recycle()
+                placeholderHandle?.complete()
+            }
+        }
+    }
+
+    fun sendVideoMessage(context: Context, filePath: String, scope: CoroutineScope = viewModelScope) {
+        sendVideoMessageInternal(context, filePath, scope, placeholderHandle = null)
+    }
+
+    private fun sendVideoMessageInternal(
+        context: Context,
+        filePath: String,
+        scope: CoroutineScope,
+        placeholderHandle: AlbumPickerPlaceholderHandle?
+    ) {
+        scope.launch(Dispatchers.IO) {
+            try {
+                if (!isReadableFilePath(filePath)) {
+                    showSendFailed(context)
+                    return@launch
                 }
+                val fileSize = attachmentFileResolver.getFileSize(filePath)
+                if (fileSize > VIDEO_MAX_SIZE) {
+                    showFileTooLarge(context)
+                    return@launch
+                }
+                val videoFrameInfo = VideoFrameExtractor.extractVideoFrameInfo(filePath)
+                if (videoFrameInfo == null) {
+                    Log.e(TAG, "build video message, extract video frame failed.")
+                    showSendFailed(context)
+                    return@launch
+                }
+                val bitmap = videoFrameInfo.bitmap
+                try {
+                    val bitmapWidth = bitmap.width
+                    val bitmapHeight = bitmap.height
+                    val sdkAppID = LoginStore.shared.sdkAppID
+                    val userID = LoginStore.shared.loginState.loginUserInfo.value?.userID
+                    val uuid = "${(Date().time / 1000)}_${Random.nextInt(1000)}"
+                    val basePath = context.filesDir.absolutePath + "/atomicx_data/image/"
+                    val bitmapPath = "${basePath}_${sdkAppID}_${userID ?: ""}$uuid.jpg"
+                    if (!saveBitmap(bitmapPath, bitmap)) {
+                        Log.e(TAG, "build video message, save bitmap failed.")
+                        showSendFailed(context)
+                        return@launch
+                    }
+                    val payload = SendMessagePayload.VideoSendMessagePayload(
+                        videoFilePath = filePath,
+                        videoType = "mp4",
+                        duration = (videoFrameInfo.durationMs / 1000f).roundToInt(),
+                        snapshotPath = bitmapPath,
+                        snapshotWidth = bitmapWidth,
+                        snapshotHeight = bitmapHeight
+                    )
+                    val option = createSendMessageOption(context, payload)
+                    messageInputStore.sendMessage(payload, option, object : CompletionHandler {
+                        override fun onSuccess() {
+                            Log.i(TAG, "send video message success.")
+                        }
+
+                        override fun onFailure(code: Int, desc: String) {
+                            Log.e(TAG, "send video message failed, code: $code, desc: $desc.")
+                            showSendFailed(context)
+                        }
+                    })
+                } finally {
+                    if (!bitmap.isRecycled) {
+                        bitmap.recycle()
+                    }
+                }
+            } finally {
+                placeholderHandle?.complete()
             }
         }
     }
@@ -372,11 +418,21 @@ class MessageInputViewModel(
     fun pickFileAndSend(context: Context) {
         FilePicker.pickFiles(listener = object : FilePickerListener {
             override fun onPicked(result: List<Uri>) {
-                viewModelScope.launch(Dispatchers.IO) {
-                    result.forEach { uri ->
-                        sendFileMessage(context, uri)
-                        delay(100)
+                val pickedFiles = result.map { uri -> uri to FilePickerSessionStore.takeHandle(uri) }
+                val job = viewModelScope.launch(Dispatchers.IO) {
+                    pickedFiles.forEachIndexed { index, (uri, handle) ->
+                        try {
+                            sendFileMessageInternal(context, uri, handle)
+                        } finally {
+                            handle?.close(releasePermission = true)
+                        }
+                        if (index < pickedFiles.lastIndex) {
+                            delay(100)
+                        }
                     }
+                }
+                job.invokeOnCompletion {
+                    pickedFiles.forEach { (_, handle) -> handle?.close(releasePermission = true) }
                 }
             }
 
@@ -405,6 +461,10 @@ class MessageInputViewModel(
         }
 
         val groupId = groupTargetId() ?: return
+        if (_hasOngoingGroupCall.value) {
+            showGroupCallInProgressToast(context)
+            return
+        }
         showGroupCallMemberPicker(context, groupId, mediaType)
     }
 
@@ -412,10 +472,65 @@ class MessageInputViewModel(
 
     private fun groupTargetId(): String? = ConversationIDUtil.groupIdOrNull(conversationID)
 
+    private fun observeGroupCallStatus() {
+        val groupId = groupTargetId() ?: return
+        val listener = object : V2TIMGroupListener() {
+            override fun onGroupAttributeChanged(
+                groupID: String?,
+                groupAttributeMap: MutableMap<String?, String>?
+            ) {
+                if (groupID != groupId) {
+                    return
+                }
+                _hasOngoingGroupCall.value = GroupCallAttributeParser.hasOngoingGroupCall(
+                    groupAttributeMap?.get(GroupCallAttributeParser.GROUP_CALL_ATTRIBUTE_KEY)
+                )
+            }
+        }
+        groupCallAttributeListener = listener
+        runCatching {
+            V2TIMManager.getInstance().addGroupListener(listener)
+        }
+        refreshGroupCallStatus()
+    }
+
+    internal fun refreshGroupCallStatus() {
+        val groupId = groupTargetId() ?: return
+        runCatching {
+            V2TIMManager.getGroupManager().getGroupAttributes(
+                groupId,
+                listOf(GroupCallAttributeParser.GROUP_CALL_ATTRIBUTE_KEY),
+                object : V2TIMValueCallback<Map<String?, String?>?> {
+                    override fun onSuccess(map: Map<String?, String?>?) {
+                        _hasOngoingGroupCall.value = GroupCallAttributeParser.hasOngoingGroupCall(
+                            map?.get(GroupCallAttributeParser.GROUP_CALL_ATTRIBUTE_KEY)
+                        )
+                    }
+
+                    override fun onError(code: Int, desc: String) = Unit
+                }
+            )
+        }
+    }
+
+    private fun showGroupCallInProgressToast(context: Context) {
+        runOnMain {
+            ChatToast.show(
+                context,
+                context.getString(R.string.message_input_group_call_in_progress),
+                style = ChatToast.Style.WARNING
+            )
+        }
+    }
+
     private fun showGroupCallMemberPicker(context: Context, groupId: String, mediaType: String) {
         val groupMemberStore = GroupMemberStore.create(groupId)
         viewModelScope.launch {
             fetchAllGroupMembers(groupMemberStore)
+            if (_hasOngoingGroupCall.value) {
+                showGroupCallInProgressToast(context)
+                return@launch
+            }
             val selfUserId = LoginStore.shared.loginState.loginUserInfo.value?.userID.orEmpty()
             val candidates = groupMemberStore.state.memberList.value
                 .filter { it.userID.isNotEmpty() && it.userID != selfUserId }
@@ -434,6 +549,10 @@ class MessageInputViewModel(
                 candidates = candidates,
                 maxSelection = CALL_MEMBER_LIMIT,
                 onConfirm = { selected ->
+                    if (_hasOngoingGroupCall.value) {
+                        showGroupCallInProgressToast(context)
+                        return@GroupMemberPickerDialog
+                    }
                     val participantIds = selected.map(GroupMember::userID).filter { it.isNotEmpty() }
                     if (participantIds.isEmpty()) {
                         return@GroupMemberPickerDialog
@@ -494,40 +613,53 @@ class MessageInputViewModel(
 
     fun sendFileMessage(context: Context, uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
-            val resolvedFile = attachmentFileResolver.resolveFileForSend(
-                context = context,
-                uri = uri,
-                maxFileSizeBytes = FILE_MAX_SIZE.toLong()
-            )
-            val file = when (resolvedFile) {
-                is MessageInputAttachmentFileResolver.ResolvedFile.Success -> resolvedFile
-                MessageInputAttachmentFileResolver.ResolvedFile.FileTooLarge -> {
-                    showFileTooLarge(context)
-                    return@launch
-                }
-                MessageInputAttachmentFileResolver.ResolvedFile.Failure -> {
-                    showSendFailed(context)
-                    return@launch
-                }
-            }
-            val payload = SendMessagePayload.FileSendMessagePayload(
-                filePath = file.filePath,
-                fileName = file.fileName,
-                fileSize = file.fileSize.toInt()
-            )
-            val option = createSendMessageOption(context, payload)
-            messageInputStore.sendMessage(payload, option, object : CompletionHandler {
-                override fun onSuccess() {}
-
-                override fun onFailure(code: Int, desc: String) {
-                    showSendFailed(context)
-                }
-            })
+            sendFileMessageInternal(context, uri, pickedFileHandle = null)
         }
     }
 
+    private fun sendFileMessageInternal(
+        context: Context,
+        uri: Uri,
+        pickedFileHandle: PickedFileHandle?
+    ) {
+        val resolvedFile = attachmentFileResolver.resolveFileForSend(
+            context = context,
+            uri = uri,
+            maxFileSizeBytes = FILE_MAX_SIZE.toLong(),
+            pickedFileHandle = pickedFileHandle
+        )
+        val file = when (resolvedFile) {
+            is MessageInputAttachmentFileResolver.ResolvedFile.Success -> resolvedFile
+            MessageInputAttachmentFileResolver.ResolvedFile.FileTooLarge -> {
+                showFileTooLarge(context)
+                return
+            }
+            MessageInputAttachmentFileResolver.ResolvedFile.Failure -> {
+                Log.e(TAG, "send file message failed: resolveFileForSend failed, uri=$uri")
+                showSendFailed(context)
+                return
+            }
+        }
+        val payload = SendMessagePayload.FileSendMessagePayload(
+            filePath = file.filePath,
+            fileName = file.fileName,
+            fileSize = file.fileSize.toInt()
+        )
+        val option = createSendMessageOption(context, payload)
+        messageInputStore.sendMessage(payload, option, object : CompletionHandler {
+            override fun onSuccess() {
+                Log.i(TAG, "send file message success.")
+            }
+
+            override fun onFailure(code: Int, desc: String) {
+                Log.e(TAG, "send file message failed, code: $code, desc: $desc.")
+                showSendFailed(context)
+            }
+        })
+    }
+
     fun sendAudioMessage(filePath: String, duration: Int) {
-        if (!MessageInputSendGuards.isReadableFilePath(filePath)) {
+        if (!isReadableFilePath(filePath)) {
             Log.e(TAG, "send audio message failed, invalid file path.")
             return
         }
@@ -548,7 +680,7 @@ class MessageInputViewModel(
     }
 
     fun convertLocalAudioToText(context: Context, filePath: String, onCompleted: (String?) -> Unit) {
-        if (!MessageInputSendGuards.isReadableFilePath(filePath)) {
+        if (!isReadableFilePath(filePath)) {
             showConvertVoiceToTextFailed(context)
             runOnMain { onCompleted(null) }
             return
@@ -613,6 +745,10 @@ class MessageInputViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        groupCallAttributeListener?.let { listener ->
+            runCatching { V2TIMManager.getInstance().removeGroupListener(listener) }
+            groupCallAttributeListener = null
+        }
         recordTranslationTtsHelper.stop()
     }
 
@@ -638,17 +774,17 @@ class MessageInputViewModel(
             ) {
                 return@runOnMain
             }
-            AtomicToast.show(
+            ChatToast.show(
                 context,
                 context.getString(R.string.message_input_convert_to_text_failed),
-                style = AtomicToast.Style.ERROR,
+                style = ChatToast.Style.ERROR,
             )
         }
     }
 
     private fun showErrorOnMain(context: Context, message: String) {
         runOnMain {
-            AtomicToast.show(context, message, style = AtomicToast.Style.ERROR)
+            ChatToast.show(context, message, style = ChatToast.Style.ERROR)
         }
     }
 
@@ -669,10 +805,8 @@ class MessageInputViewModel(
         return SendMessageOption(
             atUserList = atUserList,
             quotedMessage = quotedMessage,
-            needReadReceipt = MessageInputReadReceiptPolicy.needReadReceipt(
-                isReadReceiptEnabled = AppBuilderConfig.enableReadReceipt,
-                groupType = conversationInfo.value?.groupType
-            ),
+            needReadReceipt = AppBuilderConfig.enableReadReceipt &&
+                conversationInfo.value?.groupType != GroupType.COMMUNITY,
             offlinePushInfo = createOfflinePushInfo(context, payload)
         )
     }
@@ -815,6 +949,12 @@ class MessageInputViewModel(
         } catch (_: OutOfMemoryError) {
             bitmap
         }
+    }
+
+    private fun isReadableFilePath(path: String): Boolean {
+        if (path.isBlank()) return false
+        val file = File(path)
+        return file.exists() && file.isFile && file.canRead()
     }
 
     companion object {

@@ -1,8 +1,8 @@
 package io.trtc.tuikit.chat.uikit.components.messageinput.ui
 
 import android.content.Context
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.AtomicAlertDialog
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.confirmButton
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatAlertDialog
+import io.trtc.tuikit.chat.uikit.components.widgets.confirmButton
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.chat.uikit.components.messageinput.asr.AsrServiceError
 
@@ -25,7 +25,7 @@ internal object AsrServiceUnavailableDialog {
             return false
         }
         shown = true
-        AtomicAlertDialog(context).apply {
+        ChatAlertDialog(context).apply {
             init {
                 title = context.getString(R.string.message_input_asr_unavailable_title)
                 content = context.getString(R.string.message_input_asr_unavailable_content)

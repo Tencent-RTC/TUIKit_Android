@@ -53,6 +53,7 @@
 
     <string name="contact_list_create_group">New Group</string>
     <string name="contact_list_create_c2c">New Chat</string>
+    <string name="contact_list_create_group_chat_title">Create Group Chat</string>
     <string name="contact_list_create">Create</string>
     <string name="contact_list_contact_next_step">Continue</string>
     <string name="contact_list_contact_prev_step">Previous</string>
@@ -62,13 +63,13 @@
     <string name="contact_list_group_type_select_text">Select group type</string>
     <string name="contact_list_group_avatar_text">Group Avatar</string>
     <string name="contact_list_group_work_type">Friends Working group(Work)</string>
-    <string name="contact_list_group_work_des">Friends work group (Work): Similar to ordinary WeChat groups, after creation, only friends who are already in the group can be invited to join the group, and there is no need for the approval of the invitee or the approval of the group owner.</string>
+    <string name="contact_list_group_work_des">Similar to ordinary WeChat groups, after creation, only friends who are already in the group can be invited to join the group, and there is no need for the approval of the invitee or the approval of the group owner.</string>
     <string name="contact_list_group_public_type">Stranger Social group(Public)</string>
-    <string name="contact_list_group_public_des">Stranger social group (Public): Similar to QQ group, the group owner can designate the group administrator after creation. After the user searches for the group ID and initiates a group application, the group owner or administrator must approve it before joining the group.</string>
+    <string name="contact_list_group_public_des">Similar to QQ group, the group owner can designate the group administrator after creation. After the user searches for the group ID and initiates a group application, the group owner or administrator must approve it before joining the group.</string>
     <string name="contact_list_group_meeting_type">Temporary Meeting group(Meeting)</string>
-    <string name="contact_list_group_meeting_des">Temporary meeting group (Meeting): After creation, you can enter and leave at will, and support viewing of messages before joining the group; it is suitable for audio and video conference scenarios, online education scenarios, and other scenarios that are combined with real-time audio and video products.</string>
+    <string name="contact_list_group_meeting_des">After creation, you can enter and leave at will, and support viewing of messages before joining the group; it is suitable for audio and video conference scenarios, online education scenarios, and other scenarios that are combined with real-time audio and video products.</string>
     <string name="contact_list_group_community_type">Community(Community)</string>
-    <string name="contact_list_group_community_des">Community(Community): After creation, you can enter and leave at will, support up to 100,000 people, support historical message storage, and after users search for group ID and initiate a group application, they can join the group without administrator approval.</string>
+    <string name="contact_list_group_community_des">After creation, you can enter and leave at will, support up to 100,000 people, support historical message storage, and after users search for group ID and initiate a group application, they can join the group without administrator approval.</string>
     <string name="contact_list_group_avchatroom_type">Live Streaming Group(AVChatRoom)</string>
     <string name="contact_list_group_avchatroom_des">Live streaming group (AVChatRoom): After creation, members can join and leave freely, and up to 10,000,000 members are supported. It is suitable for interactive live streaming, large-scale audio chat rooms and other scenarios.</string>
     <string name="contact_list_group_name_separator">, </string>

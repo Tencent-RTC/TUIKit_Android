@@ -1,5 +1,6 @@
 package io.trtc.tuikit.chat.uikit.components.messageinput.viewmodel
 
+import android.util.Log
 import io.trtc.tuikit.chat.uikit.components.common.FileUtil
 import java.io.File
 import java.io.FileOutputStream
@@ -39,10 +40,12 @@ internal object MessageInputFileCopyGuard {
                 }
             }
             MessageInputFileCopyResult.SUCCESS
-        } catch (_: IOException) {
+        } catch (e: IOException) {
+            logError("copyWithLimit IOException for target=${targetFile.name}", e)
             targetFile.delete()
             MessageInputFileCopyResult.FAILED
-        } catch (_: SecurityException) {
+        } catch (e: SecurityException) {
+            logError("copyWithLimit SecurityException for target=${targetFile.name}", e)
             targetFile.delete()
             MessageInputFileCopyResult.FAILED
         }
@@ -50,5 +53,10 @@ internal object MessageInputFileCopyGuard {
 
     fun sanitizeFileName(fileName: String): String? = FileUtil.sanitizeFileName(fileName)
 
+    private fun logError(message: String, throwable: Throwable) {
+        runCatching { Log.e(TAG, message, throwable) }
+    }
+
+    private const val TAG = "MsgInput.FileCopyGuard"
     private const val BUFFER_SIZE_BYTES = 8 * 1024
 }

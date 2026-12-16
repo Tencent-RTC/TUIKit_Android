@@ -13,8 +13,6 @@ import android.widget.TextView
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
 import io.trtc.tuikit.chat.uikit.components.common.displayName
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar.AvatarContent
 import io.trtc.tuikit.atomicxcore.api.contact.FriendApplicationInfo
@@ -24,6 +22,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 internal class FriendApplicationDetailDialog(
     context: Context,
@@ -85,8 +85,8 @@ internal class FriendApplicationDetailDialog(
         scope = newScope
 
         newScope.launch {
-            ThemeStore.shared(context).themeState.collectLatest {
-                val colors = it.currentTheme.tokens.color
+            ChatThemeStore.shared(context).themeState.collectLatest {
+                val colors = it.colors
                 refreshNavBarColors(colors)
                 refreshDetailColors(colors)
             }
@@ -101,7 +101,7 @@ internal class FriendApplicationDetailDialog(
 
     private fun buildUserInfoSection(
         parent: LinearLayout,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         dm: android.util.DisplayMetrics
     ) {
         val hPad = dp2px(16f, dm).toInt()
@@ -170,7 +170,7 @@ internal class FriendApplicationDetailDialog(
 
     private fun buildValidationSection(
         parent: LinearLayout,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         dm: android.util.DisplayMetrics
     ) {
         val hPad = dp2px(16f, dm).toInt()
@@ -216,7 +216,7 @@ internal class FriendApplicationDetailDialog(
 
     private fun buildActionButtons(
         parent: LinearLayout,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         dm: android.util.DisplayMetrics
     ) {
         val topSpacer = View(context).apply {
@@ -277,7 +277,7 @@ internal class FriendApplicationDetailDialog(
         parent.addView(buttonRow)
     }
 
-    private fun bindData(colors: ColorTokens) {
+    private fun bindData(colors: ChatColorTokens) {
         val avatarUrl = application.avatarURL
         if (!avatarUrl.isNullOrEmpty()) {
             avatar.setContent(AvatarContent.Image(avatarUrl, application.displayName))
@@ -302,7 +302,7 @@ internal class FriendApplicationDetailDialog(
         refreshButtonColors(colors)
     }
 
-    private fun refreshDetailColors(colors: ColorTokens) {
+    private fun refreshDetailColors(colors: ChatColorTokens) {
         nameText.setTextColor(colors.textColorPrimary)
         idText.setTextColor(colors.textColorSecondary)
         validationLabelText.setTextColor(colors.textColorSecondary)
@@ -310,7 +310,7 @@ internal class FriendApplicationDetailDialog(
         refreshButtonColors(colors)
     }
 
-    private fun refreshButtonColors(colors: ColorTokens) {
+    private fun refreshButtonColors(colors: ChatColorTokens) {
         val agreeDrawable = GradientDrawable().apply {
             cornerRadius = agreeBtnCornerRadius
             setColor(colors.buttonColorPrimaryDefault)
@@ -320,7 +320,7 @@ internal class FriendApplicationDetailDialog(
 
         val refuseDrawable = GradientDrawable().apply {
             cornerRadius = agreeBtnCornerRadius
-            setColor(colors.bgColorInput)
+            setColor(colors.buttonColorSecondaryDefault)
         }
         refuseBtn.background = refuseDrawable
         refuseBtn.setTextColor(colors.textColorError)

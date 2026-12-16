@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     id("com.android.library")
     id("org.jetbrains.kotlin.android")
@@ -28,10 +30,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     fun getResDirs(): List<String> {
         val basePath = "src/main"
         val baseDir = file("src/main")
@@ -48,9 +46,16 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
+}
+
 dependencies {
     implementation(project(":atomic_x"))
-    implementation("com.tencent.imsdk:imsdk-plus:latest.release")
+    implementation("com.tencent.imsdk:imsdk-plus:9.2.7954")
+    implementation("com.tencent.liteav:LiteAVSDK_VoiceAI:13.6.0.255")
     implementation("androidx.core:core-ktx:1.10.1")
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("androidx.cardview:cardview:1.0.0")

@@ -1,4 +1,5 @@
 package io.trtc.tuikit.chat.uikit.components.messagelist.adapter
+import android.content.res.ColorStateList
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -13,7 +14,6 @@ import io.trtc.tuikit.chat.uikit.components.common.RtlUtils
 import io.trtc.tuikit.chat.uikit.components.messagelist.config.MessageListConfigProtocol
 import io.trtc.tuikit.chat.uikit.components.messagelist.model.MessageActionIDs
 import io.trtc.tuikit.chat.uikit.components.messagelist.model.MessageCustomAction
-import io.trtc.tuikit.chat.uikit.components.messagelist.ui.BubbleStyle
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageContentRenderer
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderActions
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderContext
@@ -24,18 +24,21 @@ import io.trtc.tuikit.chat.uikit.components.messagelist.ui.auxiliary.AuxiliaryTe
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.messagerenderers.CallMessageDisplayPolicy
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.messagerenderers.TextMessageWidthAware
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.reactions.MessageReactionBarView
+import io.trtc.tuikit.chat.uikit.components.messagelist.ui.reactions.MessageReactionPanelPolicy
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.CallMessageParser
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.senderDisplayName
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
 import io.trtc.tuikit.atomicxcore.api.conversation.ConversationType
 import io.trtc.tuikit.atomicxcore.api.message.AudioMessagePayload
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import io.trtc.tuikit.atomicxcore.api.message.MessageQuoteInfo
+import io.trtc.tuikit.atomicxcore.api.message.MessageReaction
 import io.trtc.tuikit.atomicxcore.api.message.MessageStatus
 import io.trtc.tuikit.atomicxcore.api.message.MessageType
 import java.util.IdentityHashMap
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatMetrics
 
 class MessageItemView(
     context: Context,
@@ -51,6 +54,7 @@ class MessageItemView(
     private val leftAvatarView: Avatar
     private val rightAvatarView: Avatar
     private val middleColumn: LinearLayout
+    private val nicknameRow: LinearLayout
     private val nicknameView: TextView
     private val quoteBubbleView: MessageQuoteBubbleView
     private val bubbleRow: MaxWidthLinearLayout
@@ -67,11 +71,11 @@ class MessageItemView(
     private var maxBubbleWidth: Int = 0
     private var maxRowWidth: Int = 0
     private var maxContentWidth: Int = 0
-    private var inlineTimeReserveWidth: Int = 0
     private val customContentRendererAdapters = IdentityHashMap<MessageContentRenderer, CustomContentRendererAdapter>()
     private var cachedContentRenderer: MessageRenderer? = null
     private var cachedContentView: View? = null
     private var cachedContentDesignedWidth: Int = ViewGroup.LayoutParams.WRAP_CONTENT
+    private var supportsHighlight: Boolean = true
 
     init {
         layoutDirection = View.LAYOUT_DIRECTION_LOCALE
@@ -83,6 +87,7 @@ class MessageItemView(
         leftAvatarView = hierarchy.leftAvatarView
         rightAvatarView = hierarchy.rightAvatarView
         middleColumn = hierarchy.middleColumn
+        nicknameRow = hierarchy.nicknameRow
         nicknameView = hierarchy.nicknameView
         quoteBubbleView = hierarchy.quoteBubbleView
         bubbleRow = hierarchy.bubbleRow
@@ -116,7 +121,7 @@ class MessageItemView(
     internal fun bind(
         message: MessageInfo,
         resolvedRenderer: MessageRendererResolver.ResolvedRenderer,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         viewModel: MessageListViewModel,
         renderActions: MessageRenderActions,
         isMultiSelectMode: Boolean,
@@ -133,7 +138,9 @@ class MessageItemView(
         enableMessageInteraction: Boolean = true,
         enableQuoteNavigation: Boolean = true,
         showMessageReadReceipt: Boolean = true,
-        inlineTimeString: String? = null
+        inlineTimeString: String? = null,
+        alwaysShowNickname: Boolean = false,
+        isInMergedDetailView: Boolean = false
     ) {
         val cellSpacingPx = (config.cellSpacing * density).toInt()
         setPadding(paddingLeft, cellSpacingPx, paddingRight, cellSpacingPx)
@@ -148,6 +155,7 @@ class MessageItemView(
             is MessageRendererResolver.ResolvedRenderer.CustomCell -> error("Custom cell renderer must not use MessageItemView")
         }
         val renderConfig = renderer.renderConfig
+        supportsHighlight = resolvedRenderer.supportsHighlight
 
         val checkBoxVisible = isMultiSelectMode && renderConfig.showMessageMeta
         bindInlineTime(
@@ -161,10 +169,10 @@ class MessageItemView(
         if (!timeString.isNullOrEmpty() && config.isShowTimeMessage) {
             timeView.visibility = View.VISIBLE
             timeView.text = timeString
-            timeView.setTextColor(colors.textColorSecondary)
+            timeView.setTextColor(colors.textColorSummary)
             val timeLp = timeView.layoutParams as LayoutParams
-            timeLp.topMargin = ((20 * density).toInt() - cellSpacingPx).coerceAtLeast(0)
-            timeLp.bottomMargin = ((20 * density).toInt() - cellSpacingPx).coerceAtLeast(0)
+            timeLp.topMargin = (TIME_DIVIDER_VERTICAL_MARGIN_DP * density).toInt()
+            timeLp.bottomMargin = (TIME_DIVIDER_VERTICAL_MARGIN_DP * density).toInt()
             timeView.layoutParams = timeLp
         } else {
             timeView.visibility = View.GONE
@@ -192,13 +200,19 @@ class MessageItemView(
         val isGroupChat = message.conversationType == ConversationType.GROUP
 
         checkBox.visibility = if (isMultiSelectMode) View.VISIBLE else View.GONE
-        checkBox.setImageResource(
-            if (isSelected) {
-                R.drawable.message_list_multi_select_checkbox_checked
-            } else {
-                R.drawable.message_list_multi_select_checkbox_unchecked
+        // Ardot 02-09：选中=主色实心圆+白勾，未选=textColorDisable 描边圆
+        if (isSelected) {
+            checkBox.setImageResource(R.drawable.message_list_multi_select_check_mark)
+            checkBox.imageTintList = null
+            checkBox.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(colors.checkboxColorSelected)
             }
-        )
+        } else {
+            checkBox.setImageResource(R.drawable.message_list_multi_select_checkbox_unchecked)
+            checkBox.imageTintList = ColorStateList.valueOf(colors.textColorDisable)
+            checkBox.background = null
+        }
         checkBox.setOnClickListener { onCheckToggle() }
 
         val isShowAvatar = if (isLeftAligned) {
@@ -230,7 +244,7 @@ class MessageItemView(
             onUserLongClick = onUserLongClick
         )
 
-        val policyShowNickname = MessageItemDisplayPolicy.shouldShowNickname(
+        val policyShowNickname = alwaysShowNickname || MessageItemDisplayPolicy.shouldShowNickname(
             alignment = config.alignment,
             isSelf = isSelf,
             isGroupChat = isGroupChat
@@ -248,10 +262,12 @@ class MessageItemView(
         } else {
             nicknameView.visibility = View.GONE
         }
+        updateNicknameRow(showNickname)
 
         val horizontalGravity = if (isLeftAligned) Gravity.LEFT else Gravity.RIGHT
         contentRow.gravity = horizontalGravity or Gravity.TOP
         middleColumn.gravity = horizontalGravity
+        nicknameRow.gravity = horizontalGravity or Gravity.CENTER_VERTICAL
         nicknameView.gravity = horizontalGravity
         (quoteBubbleView.layoutParams as? LinearLayout.LayoutParams)?.let { params ->
             params.gravity = horizontalGravity
@@ -279,7 +295,6 @@ class MessageItemView(
             }
         }
 
-        detachReactionBarFromContainer()
         bubbleContentContainer.gravity = if (isLeftAligned) {
             Gravity.START
         } else {
@@ -293,14 +308,14 @@ class MessageItemView(
         }
 
         val hasReactions = config.isSupportReaction &&
-            message.reactionList.isNotEmpty() &&
+            MessageReactionPanelPolicy.displayable(message.reactionList).isNotEmpty() &&
             message.status == MessageStatus.SEND_SUCCESS
         val highlightCornerRadii = bubbleBackgroundFactory.apply(
             bubbleStyle = renderConfig.bubbleStyle,
-            hasReactions = hasReactions,
             isLeftAligned = isLeftAligned,
             isSelf = isSelf,
-            colors = colors
+            colors = colors,
+            isInMergedDetailView = isInMergedDetailView
         )
         highlightController.updateCornerRadii(highlightCornerRadii)
 
@@ -340,8 +355,9 @@ class MessageItemView(
         updateReactionBar(
             message = message,
             viewModel = viewModel,
-            bubbleStyle = renderConfig.bubbleStyle,
-            hasReactions = hasReactions
+            hasReactions = hasReactions,
+            isLeftAligned = isLeftAligned,
+            isReactionClickable = enableMessageInteraction && !isMultiSelectMode
         )
 
         if (message.status == MessageStatus.VIOLATION) {
@@ -384,7 +400,7 @@ class MessageItemView(
     private fun updateCallUnreadDot(
         visible: Boolean,
         statusLayout: MessageStatusLayout,
-        colors: ColorTokens
+        colors: ChatColorTokens
     ) {
         val dotSize = (CALL_UNREAD_DOT_SIZE_DP * density).toInt()
         val dotMargin = (CALL_UNREAD_DOT_MARGIN_DP * density).toInt()
@@ -419,19 +435,18 @@ class MessageItemView(
         message: MessageInfo,
         renderer: MessageRenderer,
         viewModel: MessageListViewModel,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         isMultiSelectMode: Boolean,
         isSelected: Boolean,
         renderActions: MessageRenderActions,
         shouldHighlight: Boolean,
         onHighlightConsumed: (String) -> Unit
     ) {
-        timeView.visibility = View.GONE
         inlineTimeView.visibility = View.GONE
-        inlineTimeReserveWidth = 0
         leftAvatarView.visibility = View.GONE
         rightAvatarView.visibility = View.GONE
         nicknameView.visibility = View.GONE
+        nicknameRow.visibility = View.GONE
         statusContainer.visibility = View.GONE
         callUnreadDotView.visibility = View.GONE
         callUnreadDotView.background = null
@@ -442,7 +457,6 @@ class MessageItemView(
         violationView.visibility = View.GONE
         checkBox.visibility = View.GONE
         bubbleRow.removeAllViews()
-        detachReactionBarFromContainer()
         bubbleContainer.background = null
         bubbleContainer.minimumWidth = 0
         bubbleContainer.minimumHeight = 0
@@ -469,27 +483,36 @@ class MessageItemView(
         bubbleContainer.setOnClickListener(null)
         this@MessageItemView.setOnClickListener(null)
         this@MessageItemView.isClickable = false
-        highlightController.apply(message, colors, shouldHighlight, onHighlightConsumed)
+        highlightController.clear()
+        if (shouldHighlight && !message.msgID.isNullOrBlank()) {
+            onHighlightConsumed(message.msgID)
+        }
     }
 
-    private fun bindInlineTime(inlineTimeString: String?, colors: ColorTokens) {
+    private fun bindInlineTime(inlineTimeString: String?, colors: ChatColorTokens) {
         if (!inlineTimeString.isNullOrEmpty()) {
             inlineTimeView.visibility = View.VISIBLE
             inlineTimeView.text = inlineTimeString
             inlineTimeView.setTextColor(colors.textColorSecondary)
-            inlineTimeReserveWidth = resolveInlineTimeReserveWidth(inlineTimeString)
         } else {
             inlineTimeView.visibility = View.GONE
             inlineTimeView.text = null
-            inlineTimeReserveWidth = 0
         }
     }
 
-    private fun resolveInlineTimeReserveWidth(timeText: String): Int {
-        val layoutParams = inlineTimeView.layoutParams as? LayoutParams
-        val margins = (layoutParams?.marginStart ?: 0) + (layoutParams?.marginEnd ?: 0)
-        val textWidth = inlineTimeView.paint.measureText(timeText).toInt().coerceAtLeast(0)
-        return textWidth + margins
+    private fun updateNicknameRow(showNickname: Boolean) {
+        val showInlineTime = inlineTimeView.visibility == View.VISIBLE
+        nicknameRow.visibility = if (showNickname || showInlineTime) View.VISIBLE else View.GONE
+        val layoutParams = inlineTimeView.layoutParams as? LayoutParams ?: return
+        val timeMarginStart = if (showNickname) {
+            (INLINE_MESSAGE_TIME_MARGIN_START_DP * density).toInt()
+        } else {
+            0
+        }
+        if (layoutParams.marginStart != timeMarginStart) {
+            layoutParams.marginStart = timeMarginStart
+            inlineTimeView.layoutParams = layoutParams
+        }
     }
 
     private fun bindContentRenderer(
@@ -497,7 +520,7 @@ class MessageItemView(
         contentView: View,
         message: MessageInfo,
         viewModel: MessageListViewModel,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         isMultiSelectMode: Boolean,
         isSelected: Boolean,
         renderActions: MessageRenderActions
@@ -554,7 +577,7 @@ class MessageItemView(
 
     private fun updateQuoteBubble(
         message: MessageInfo,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         isMultiSelectMode: Boolean,
         enableQuoteNavigation: Boolean,
         onQuoteClick: (MessageQuoteInfo) -> Unit
@@ -580,7 +603,7 @@ class MessageItemView(
 
     private fun updateAuxiliaryTextBubble(
         message: MessageInfo,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         viewModel: MessageListViewModel,
         isMultiSelectMode: Boolean,
         enableMessageInteraction: Boolean,
@@ -680,84 +703,38 @@ class MessageItemView(
     private fun updateReactionBar(
         message: MessageInfo,
         viewModel: MessageListViewModel,
-        bubbleStyle: BubbleStyle,
-        hasReactions: Boolean
+        hasReactions: Boolean,
+        isLeftAligned: Boolean,
+        isReactionClickable: Boolean
     ) {
-        reactionBarView.visibility = View.GONE
         reactionBarView.setOnClickListener(null)
-        (reactionBarView.parent as? ViewGroup)?.removeView(reactionBarView)
 
         if (!hasReactions) {
+            reactionBarView.visibility = View.GONE
             return
         }
 
         reactionBarView.visibility = View.VISIBLE
-        reactionBarView.bind(message, maxBubbleWidth) {
-            viewModel.showReactionDetail(it)
+        val onEmojiClick: ((MessageReaction) -> Unit)? = if (isReactionClickable) {
+            { reaction ->
+                if (reaction.reactedByMyself) {
+                    viewModel.removeMessageReaction(message, reaction.reactionID)
+                } else {
+                    viewModel.addMessageReaction(message, reaction.reactionID)
+                }
+            }
+        } else {
+            null
         }
-
-        when (bubbleStyle) {
-            BubbleStyle.DEFAULT -> {
-                bubbleContentContainer.addView(
-                    reactionBarView,
-                    LinearLayout.LayoutParams(
-                        LayoutParams.WRAP_CONTENT,
-                        LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        topMargin = (2 * density).toInt()
-                        bottomMargin = (6 * density).toInt()
-                        marginStart = (8 * density).toInt()
-                        marginEnd = (8 * density).toInt()
-                        gravity = Gravity.START
-                    }
-                )
+        reactionBarView.bind(
+            message = message,
+            maxWidth = reactionBarView.maxBarWidth,
+            isLeftAligned = isLeftAligned,
+            onEmojiClick = onEmojiClick,
+            reactionUsersProvider = { reaction ->
+                viewModel.resolveReactionUsers(message, reaction)
             }
-
-            BubbleStyle.CARD -> {
-                bubbleContentContainer.addView(
-                    reactionBarView,
-                    LinearLayout.LayoutParams(
-                        LayoutParams.WRAP_CONTENT,
-                        LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        topMargin = (4 * density).toInt()
-                        bottomMargin = (10 * density).toInt()
-                        marginStart = (12 * density).toInt()
-                        marginEnd = (12 * density).toInt()
-                        gravity = Gravity.START
-                    }
-                )
-            }
-
-            BubbleStyle.NONE -> {
-                bubbleContentContainer.addView(
-                    reactionBarView,
-                    LinearLayout.LayoutParams(
-                        LayoutParams.WRAP_CONTENT,
-                        LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        topMargin = (MEDIA_BUBBLE_REACTION_TOP_MARGIN_DP * density).toInt()
-                        gravity = Gravity.START
-                    }
-                )
-            }
-
-            else -> {
-                bubbleContentContainer.addView(
-                    reactionBarView,
-                    LinearLayout.LayoutParams(
-                        LayoutParams.WRAP_CONTENT,
-                        LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        topMargin = (2 * density).toInt()
-                        bottomMargin = (6 * density).toInt()
-                        marginStart = (8 * density).toInt()
-                        marginEnd = (8 * density).toInt()
-                        gravity = Gravity.START
-                    }
-                )
-            }
-        }
+        )
     }
 
     private fun applyInteractionState(
@@ -780,9 +757,16 @@ class MessageItemView(
 
     fun flashHighlight(
         message: MessageInfo,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         onHighlightConsumed: (String) -> Unit
     ) {
+        if (!supportsHighlight) {
+            highlightController.clear()
+            if (!message.msgID.isNullOrBlank()) {
+                onHighlightConsumed(message.msgID)
+            }
+            return
+        }
         highlightController.apply(message, colors, true, onHighlightConsumed)
     }
 
@@ -796,7 +780,6 @@ class MessageItemView(
             checkBoxVisible = checkBoxVisible,
             statusReserveWidth = statusReserveWidth,
             density = density,
-            inlineTimeReserveWidth = inlineTimeReserveWidth,
             fillAvailableWidth = fillAvailableWidth
         )
         maxContentWidth = maxWidths.contentMaxWidth
@@ -810,12 +793,17 @@ class MessageItemView(
             maxRowWidth = maxRowWidth,
             preferredBubbleMaxWidth = maxBubbleWidth,
             checkBoxVisible = checkBoxVisible,
-            density = density,
-            inlineTimeReserveWidth = inlineTimeReserveWidth
+            density = density
         )
-        if (auxiliaryTextBubbleView.maxWidth != auxiliaryTextMaxWidth) {
-            auxiliaryTextBubbleView.maxWidth = auxiliaryTextMaxWidth
+        val auxiliaryBubbleMaxWidth = if (fillAvailableWidth) {
+            auxiliaryTextMaxWidth
+        } else {
+            (auxiliaryTextMaxWidth - ChatMetrics.px(ChatMetrics.CHAT_BUBBLE_TAIL_W)).coerceAtLeast(0)
         }
+        if (auxiliaryTextBubbleView.maxWidth != auxiliaryBubbleMaxWidth) {
+            auxiliaryTextBubbleView.maxWidth = auxiliaryBubbleMaxWidth
+        }
+        reactionBarView.maxBarWidth = auxiliaryTextMaxWidth
     }
 
     private fun ensureContentView(renderer: MessageRenderer): View {
@@ -840,7 +828,8 @@ class MessageItemView(
 
     private fun applyContentViewWidth() {
         val contentView = cachedContentView ?: return
-        val innerPad = bubbleContentContainer.paddingLeft + bubbleContentContainer.paddingRight
+        val innerPad = bubbleContentContainer.paddingLeft + bubbleContentContainer.paddingRight +
+            bubbleContainer.paddingLeft + bubbleContainer.paddingRight
         val cap = if (fillAvailableWidth) {
             (maxContentWidth - innerPad).coerceAtLeast(0)
         } else {
@@ -870,11 +859,8 @@ class MessageItemView(
         }
     }
 
-    private fun detachReactionBarFromContainer() {
-        (reactionBarView.parent as? ViewGroup)?.removeView(reactionBarView)
-    }
-
     fun recycle() {
+        supportsHighlight = true
         statusController.stopSendingRotator()
         highlightController.clear()
         val contentView = cachedContentView ?: return

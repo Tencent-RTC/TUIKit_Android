@@ -10,8 +10,6 @@ import android.widget.TextView
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
 import io.trtc.tuikit.chat.uikit.components.common.displayName
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
 import io.trtc.tuikit.atomicxcore.api.group.GroupMember
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +18,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 internal class GroupMemberPreviewSection @JvmOverloads constructor(
     context: Context,
@@ -63,7 +63,7 @@ internal class GroupMemberPreviewSection @JvmOverloads constructor(
             val horizontalPadding = dp2px(16f, resources.displayMetrics).toInt()
             setPadding(
                 horizontalPadding,
-                dp2px(4f, resources.displayMetrics).toInt(),
+                dp2px(2f, resources.displayMetrics).toInt(),
                 horizontalPadding,
                 dp2px(16f, resources.displayMetrics).toInt()
             )
@@ -191,7 +191,9 @@ internal class GroupMemberPreviewSection @JvmOverloads constructor(
 
             addView(
                 Avatar(context).apply {
-                    layoutParams = LayoutParams(avatarSize, avatarSize)
+                    layoutParams = LayoutParams(avatarSize, avatarSize).apply {
+                        topMargin = dp2px(2f, dm).toInt()
+                    }
                     setContent(
                         Avatar.AvatarContent.Image(
                             url = member.avatarURL,
@@ -245,16 +247,24 @@ internal class GroupMemberPreviewSection @JvmOverloads constructor(
 
             addView(
                 FrameLayout(context).apply {
-                    layoutParams = LayoutParams(iconSize, iconSize)
+                    layoutParams = LayoutParams(iconSize, iconSize).apply {
+                        topMargin = dp2px(2f, dm).toInt()
+                    }
                     background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(colors.bgColorInput)
+                        setColor(android.graphics.Color.TRANSPARENT)
                         cornerRadius = iconCornerRadius
+                        setStroke(
+                            dp2px(1.5f, dm).toInt().coerceAtLeast(1),
+                            colors.textColorTertiary,
+                            dp2px(4f, dm),
+                            dp2px(3f, dm)
+                        )
                     }
                     addView(
                         TextView(context).apply {
                             text = symbol
                             setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-                            setTextColor(colors.textColorSecondary)
+                            setTextColor(colors.textColorTertiary)
                             gravity = Gravity.CENTER
                             layoutParams = FrameLayout.LayoutParams(
                                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -276,7 +286,7 @@ internal class GroupMemberPreviewSection @JvmOverloads constructor(
         }
     }
 
-    private fun applyThemeColors(colors: ColorTokens) {
+    private fun applyThemeColors(colors: ChatColorTokens) {
         setBackgroundColor(colors.bgColorOperate)
         gridContainer.setBackgroundColor(colors.bgColorOperate)
         row1.setBackgroundColor(colors.bgColorOperate)
@@ -288,8 +298,8 @@ internal class GroupMemberPreviewSection @JvmOverloads constructor(
         super.onAttachedToWindow()
         viewScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         viewScope?.launch {
-            ThemeStore.shared(context).themeState.collectLatest {
-                applyThemeColors(it.currentTheme.tokens.color)
+            ChatThemeStore.shared(context).themeState.collectLatest {
+                applyThemeColors(it.colors)
             }
         }
     }
@@ -300,8 +310,8 @@ internal class GroupMemberPreviewSection @JvmOverloads constructor(
         viewScope = null
     }
 
-    private fun getColors(): ColorTokens {
-        return ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    private fun getColors(): ChatColorTokens {
+        return ChatThemeStore.shared(context).themeState.value.colors
     }
 
     private enum class ActionType {

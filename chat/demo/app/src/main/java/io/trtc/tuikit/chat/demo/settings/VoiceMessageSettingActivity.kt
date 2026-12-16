@@ -1,7 +1,6 @@
 package io.trtc.tuikit.chat.demo.settings
 
 import io.trtc.tuikit.chat.demo.common.BaseActivity
-
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -14,8 +13,6 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.app.R
 import io.trtc.tuikit.chat.uikit.components.ai.tts.VoiceMessageConfig
 import kotlinx.coroutines.CoroutineScope
@@ -24,10 +21,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class VoiceMessageSettingActivity : BaseActivity() {
 
-    private val themeStore by lazy { ThemeStore.shared(this) }
+    private val themeStore by lazy { ChatThemeStore.shared(this) }
     private var activityScope: CoroutineScope? = null
 
     private lateinit var rootContainer: LinearLayout
@@ -91,7 +90,7 @@ class VoiceMessageSettingActivity : BaseActivity() {
             VoiceSelectActivity.start(this)
         }
 
-        applyColors(themeStore.themeState.value.currentTheme.tokens.color)
+        applyColors(themeStore.themeState.value.colors)
     }
 
     override fun onResume() {
@@ -106,7 +105,7 @@ class VoiceMessageSettingActivity : BaseActivity() {
         activityScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         activityScope?.launch {
             themeStore.themeState.collectLatest { state ->
-                applyColors(state.currentTheme.tokens.color)
+                applyColors(state.colors)
             }
         }
     }
@@ -128,20 +127,20 @@ class VoiceMessageSettingActivity : BaseActivity() {
         view.setOnClickListener { onClick() }
     }
 
-    private fun applyColors(colors: ColorTokens) {
-        rootContainer.setBackgroundColor(colors.bgColorTopBar)
-        scrollView.setBackgroundColor(colors.bgColorTopBar)
-        headerContainer.setBackgroundColor(colors.bgColorOperate)
+    private fun applyColors(colors: ChatColorTokens) {
+        rootContainer.setBackgroundColor(colors.bgColorDefault)
+        scrollView.setBackgroundColor(colors.bgColorDefault)
+        headerContainer.setBackgroundColor(colors.bgColorTopBar)
         tvTitle.setTextColor(colors.textColorPrimary)
-        btnBack.imageTintList = ColorStateList.valueOf(colors.textColorSecondary)
-        headerDivider.setBackgroundColor(colors.strokeColorPrimary)
+        btnBack.imageTintList = ColorStateList.valueOf(colors.textColorPrimary)
+        headerDivider.visibility = View.GONE
 
-        settingGroup.setBackgroundColor(colors.bgColorOperate)
+        settingGroup.setBackgroundColor(colors.listColorDefault)
         groupDivider.setBackgroundColor(colors.strokeColorPrimary)
 
         for (item in listOf(itemClone, itemSelect)) {
-            item.findViewById<TextView>(R.id.demo_tvSettingsTitle).setTextColor(colors.textColorSecondary)
-            item.findViewById<TextView>(R.id.demo_tvSettingsValue).setTextColor(colors.textColorPrimary)
+            item.findViewById<TextView>(R.id.demo_tvSettingsTitle).setTextColor(colors.textColorPrimary)
+            item.findViewById<TextView>(R.id.demo_tvSettingsValue).setTextColor(colors.textColorSecondary)
             item.findViewById<ImageView>(R.id.demo_ivArrow).setColorFilter(colors.textColorTertiary)
         }
     }

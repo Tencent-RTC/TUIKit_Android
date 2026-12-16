@@ -1,153 +1,123 @@
 package io.trtc.tuikit.chat.uikit.components.messagelist.ui.readreceipts
+
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import io.trtc.tuikit.chat.uikit.components.messagelist.adapter.MessageListAdapter
-import io.trtc.tuikit.chat.uikit.components.messagelist.ui.layout.MessageListAdapterUpdatePolicy
-import io.trtc.tuikit.chat.uikit.components.messagelist.utils.shouldShowReadReceiptIndicator
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
+import io.trtc.tuikit.chat.uikit.components.messagelist.adapter.MessageListAdapter
+import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
 
 internal class MessageListReadReceiptController(
-    private val recyclerView: RecyclerView,
-    private val adapterProvider: () -> MessageListAdapter?,
-    private val messagesProvider: () -> List<MessageInfo>,
-    private val isAttachedToWindowProvider: () -> Boolean,
-    private val onVisibleMessagesRead: (List<MessageInfo>) -> Unit
+    private val recyclerView: RecyclerView
 ) {
-    private val readReceiptSnapshotByMessageId = mutableMapOf<String, String>()
-    private var isInScrollCallback = false
-    private var isReadReceiptIndicatorRefreshPosted = false
+    private var viewModel: MessageListViewModel? = null
+    private var isHostActive: Boolean = false
+    private var lastFirstVisiblePosition = RecyclerView.NO_POSITION
+    private var lastLastVisiblePosition = RecyclerView.NO_POSITION
 
-    private val postedReadReceiptIndicatorRefreshRunnable = Runnable {
-        isReadReceiptIndicatorRefreshPosted = false
-        refreshVisibleReadReceiptIndicators()
-    }
-    private val syncVisibleReadReceiptsRunnable = Runnable {
-        syncVisibleReadReceipts()
+    private val syncVisibleMessagesRunnable = Runnable {
+        resetScrollWindowCache()
+        syncVisibleMessages()
     }
 
-    private val refreshReadReceiptRunnable = object : Runnable {
-        override fun run() {
-            refreshVisibleReadReceiptIndicators()
-            if (isAttachedToWindowProvider()) {
-                recyclerView.postDelayed(this, READ_RECEIPT_REFRESH_INTERVAL_MS)
-            }
+    private val scrollListener = object : RecyclerView.OnScrollListener() {
+        override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+            syncVisibleMessagesOnScroll()
         }
     }
 
-    fun scheduleRefresh() {
-        if (adapterProvider() == null) {
+    fun bind(
+        viewModel: MessageListViewModel,
+        isHostActive: Boolean
+    ) {
+        unbind()
+        this.viewModel = viewModel
+        this.isHostActive = isHostActive
+        recyclerView.addOnScrollListener(scrollListener)
+        if (isHostActive) {
+            postSyncVisibleMessages()
+        }
+    }
+
+    fun unbind() {
+        recyclerView.removeCallbacks(syncVisibleMessagesRunnable)
+        recyclerView.removeOnScrollListener(scrollListener)
+        viewModel = null
+        isHostActive = false
+        resetScrollWindowCache()
+    }
+
+    fun setHostActive(active: Boolean) {
+        if (isHostActive == active) {
             return
         }
-        recyclerView.removeCallbacks(refreshReadReceiptRunnable)
-        recyclerView.post(refreshReadReceiptRunnable)
-    }
-
-    fun postSyncVisibleReadReceipts() {
-        recyclerView.removeCallbacks(syncVisibleReadReceiptsRunnable)
-        recyclerView.post(syncVisibleReadReceiptsRunnable)
-    }
-
-    fun cancel() {
-        recyclerView.removeCallbacks(refreshReadReceiptRunnable)
-        recyclerView.removeCallbacks(postedReadReceiptIndicatorRefreshRunnable)
-        recyclerView.removeCallbacks(syncVisibleReadReceiptsRunnable)
-        isReadReceiptIndicatorRefreshPosted = false
-        readReceiptSnapshotByMessageId.clear()
-        isInScrollCallback = false
-    }
-
-    fun syncVisibleReadReceipts() {
-        refreshVisibleReadReceiptIndicators()
-        val visibleMessages = collectVisibleMessages()
-        if (visibleMessages.isNotEmpty()) {
-            onVisibleMessagesRead(visibleMessages)
+        isHostActive = active
+        resetScrollWindowCache()
+        if (!active) {
+            recyclerView.removeCallbacks(syncVisibleMessagesRunnable)
+        } else {
+            postSyncVisibleMessages()
         }
     }
 
-    fun runInScrollCallback(block: () -> Unit) {
-        isInScrollCallback = true
-        try {
-            block()
-        } finally {
-            isInScrollCallback = false
-        }
-    }
-
-    private fun refreshVisibleReadReceiptIndicators() {
-        val adapter = adapterProvider() ?: return
-        if (
-            MessageListAdapterUpdatePolicy.shouldPostponeAdapterNotify(
-                isInScrollCallback = isInScrollCallback,
-                isComputingLayout = recyclerView.isComputingLayout
-            )
-        ) {
-            postVisibleReadReceiptIndicatorRefresh()
+    fun postSyncVisibleMessages() {
+        if (!isHostActive || viewModel == null) {
             return
         }
+        recyclerView.removeCallbacks(syncVisibleMessagesRunnable)
+        recyclerView.post(syncVisibleMessagesRunnable)
+    }
 
+    private fun syncVisibleMessagesOnScroll() {
+        if (!isHostActive) {
+            return
+        }
         val layoutManager = recyclerView.layoutManager as? LinearLayoutManager ?: return
         val firstVisibleItem = layoutManager.findFirstVisibleItemPosition()
         val lastVisibleItem = layoutManager.findLastVisibleItemPosition()
         if (firstVisibleItem == RecyclerView.NO_POSITION || lastVisibleItem == RecyclerView.NO_POSITION) {
             return
         }
-
-        val messages = messagesProvider()
-        val visibleReceiptMessageIds = mutableSetOf<String>()
-        for (index in firstVisibleItem..lastVisibleItem) {
-            val message = messages.getOrNull(index) ?: continue
-            val messageId = message.msgID ?: continue
-            if (!message.shouldShowReadReceiptIndicator()) {
-                readReceiptSnapshotByMessageId.remove(messageId)
-                continue
-            }
-
-            visibleReceiptMessageIds.add(messageId)
-            val latestSnapshot = MessageListReadReceiptSnapshot.build(message)
-            val previousSnapshot = readReceiptSnapshotByMessageId[messageId]
-            if (previousSnapshot != latestSnapshot) {
-                readReceiptSnapshotByMessageId[messageId] = latestSnapshot
-                adapter.notifyItemChanged(index)
-            }
-        }
-
-        readReceiptSnapshotByMessageId.keys.retainAll(visibleReceiptMessageIds)
-    }
-
-    private fun postVisibleReadReceiptIndicatorRefresh() {
-        if (isReadReceiptIndicatorRefreshPosted) {
+        if (firstVisibleItem == lastFirstVisiblePosition && lastVisibleItem == lastLastVisiblePosition) {
             return
         }
-        isReadReceiptIndicatorRefreshPosted = true
-        recyclerView.post(postedReadReceiptIndicatorRefreshRunnable)
+        lastFirstVisiblePosition = firstVisibleItem
+        lastLastVisiblePosition = lastVisibleItem
+        dispatchVisibleMessages(firstVisibleItem, lastVisibleItem)
     }
 
-    private fun collectVisibleMessages(): List<MessageInfo> {
-        val layoutManager = recyclerView.layoutManager as? LinearLayoutManager ?: return emptyList()
+    private fun syncVisibleMessages() {
+        if (!isHostActive) {
+            return
+        }
+        val layoutManager = recyclerView.layoutManager as? LinearLayoutManager ?: return
         val firstVisibleItem = layoutManager.findFirstVisibleItemPosition()
         val lastVisibleItem = layoutManager.findLastVisibleItemPosition()
         if (firstVisibleItem == RecyclerView.NO_POSITION || lastVisibleItem == RecyclerView.NO_POSITION) {
-            return emptyList()
+            return
         }
-        val messages = messagesProvider()
-        return (firstVisibleItem..lastVisibleItem).mapNotNull { index ->
-            messages.getOrNull(index)
-        }
+        lastFirstVisiblePosition = firstVisibleItem
+        lastLastVisiblePosition = lastVisibleItem
+        dispatchVisibleMessages(firstVisibleItem, lastVisibleItem)
     }
 
-    private companion object {
-        const val READ_RECEIPT_REFRESH_INTERVAL_MS = 1000L
-    }
-}
+    private fun dispatchVisibleMessages(firstVisibleItem: Int, lastVisibleItem: Int) {
+        val currentViewModel = viewModel ?: return
+        val currentList = (recyclerView.adapter as? MessageListAdapter)?.currentList ?: return
+        val visibleMessages = ArrayList<MessageInfo>(lastVisibleItem - firstVisibleItem + 1)
+        for (index in firstVisibleItem..lastVisibleItem) {
+            val message = currentList.getOrNull(index) ?: continue
+            visibleMessages.add(message)
+        }
+        if (visibleMessages.isEmpty()) {
+            return
+        }
 
-internal object MessageListReadReceiptSnapshot {
-    fun build(message: MessageInfo): String {
-        val receipt = message.readReceiptInfo
-        return listOf(
-            message.status.name,
-            receipt?.isPeerRead.toString(),
-            (receipt?.readCount ?: 0).toString(),
-            (receipt?.unreadCount ?: 0).toString()
-        ).joinToString("#")
+        currentViewModel.sendReadReceipts(visibleMessages)
+        currentViewModel.markVisibleCallMessagesRead(visibleMessages)
+    }
+
+    private fun resetScrollWindowCache() {
+        lastFirstVisiblePosition = RecyclerView.NO_POSITION
+        lastLastVisiblePosition = RecyclerView.NO_POSITION
     }
 }
