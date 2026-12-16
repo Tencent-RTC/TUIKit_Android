@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="app_fg_primary">#FFF2F2F2</color>
+    <color name="app_fg_secondary">#FF9A9A9A</color>
+    <color name="app_fg_tertiary">#FF6E6E6E</color>
+    <color name="app_fg_on_accent">#FFFFFFFF</color>
+    <color name="app_bg_canvas">#FF0A0A0A</color>
+    <color name="app_bg_surface">#FF1C1C1C</color>
+    <color name="app_bg_hover">#0FF2F2F2</color>
+    <color name="app_bg_press">#1FF2F2F2</color>
+    <color name="app_accent">#FF0071E3</color>
+    <color name="app_control_knob">#FFFFFFFF</color>
+    <color name="app_control_knob_shadow">#1F000000</color>
+    <color name="app_toggle_off">#FF9A9AA0</color>
+</resources>

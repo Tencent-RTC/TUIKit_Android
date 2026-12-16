@@ -6,6 +6,8 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
@@ -13,6 +15,7 @@ import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.common.theme.LiveToast
 import com.trtc.uikit.livekit.common.theme.ScreenUtil
 import io.trtc.tuikit.atomicxcore.api.live.AtomicPlayer
+import io.trtc.tuikit.atomicxcore.api.live.PlayerListener
 import androidx.core.net.toUri
 
 object FloatingPlayerManager {
@@ -25,6 +28,18 @@ object FloatingPlayerManager {
     private var floatingView: FloatingPlayerView? = null
     private var windowManager: WindowManager? = null
     private var windowParams: WindowManager.LayoutParams? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val dismissListeners = mutableSetOf<(String) -> Unit>()
+
+    private val playerListener = object : PlayerListener() {
+        override fun liveEnded(reason: EndedReason) {
+            onSessionEnded()
+        }
+
+        override fun kickedOut(reason: KickedOutReason, message: String) {
+            onSessionEnded()
+        }
+    }
 
     fun enterFloatingView(
         context: Context,
@@ -45,7 +60,7 @@ object FloatingPlayerManager {
             return false
         }
 
-        releaseSession()
+        releaseSession(false, false)
         val appContext = context.applicationContext
         val manager = appContext.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return false
         val width = ScreenUtil.dip2px(WINDOW_WIDTH_DP)
@@ -88,10 +103,34 @@ object FloatingPlayerManager {
             false
         }
         if (entered) {
+            player.addListener(playerListener)
             onHandedOver()
             runCatching { context.finishActivity() }
         }
         return entered
+    }
+
+    private fun onSessionEnded() {
+        mainHandler.post {
+            if (floatingView != null) releaseSession()
+        }
+    }
+
+    private fun removeSessionListener() {
+        session?.player?.removeListener(playerListener)
+    }
+
+    fun isFloating(liveID: String = ""): Boolean =
+        floatingView != null && (liveID.isEmpty() || session?.liveID == liveID)
+
+    fun addFloatingDismissListener(listener: (String) -> Unit): () -> Unit {
+        dismissListeners.add(listener)
+        return { dismissListeners.remove(listener) }
+    }
+
+    private fun notifyFloatingDismissed(liveID: String) {
+        if (liveID.isEmpty()) return
+        mainHandler.post { dismissListeners.toList().forEach { it(liveID) } }
     }
 
     private fun enterPlayerPage(context: Context, liveID: String) {
@@ -104,16 +143,24 @@ object FloatingPlayerManager {
     fun getAtomicPlayer(liveID: String, onRestored: (Boolean, Boolean) -> Unit): AtomicPlayer? {
         val current = session ?: return null
         if (floatingView != null || current.liveID != liveID) return null
+        removeSessionListener()
         session = null
         onRestored(current.isPlaying, current.isJoinedChannel)
         return current.player
     }
 
     fun releaseSession(onlyUnclaimed: Boolean = false) {
+        releaseSession(onlyUnclaimed, true)
+    }
+
+    private fun releaseSession(onlyUnclaimed: Boolean, notifyDismiss: Boolean) {
         if (onlyUnclaimed && floatingView != null) return
+        val dismissedLiveID = if (floatingView != null) session?.liveID.orEmpty() else ""
+        removeSessionListener()
         releaseWindow()
         releasePlayback()
         session = null
+        if (notifyDismiss && dismissedLiveID.isNotEmpty()) notifyFloatingDismissed(dismissedLiveID)
     }
 
     private fun Context.finishActivity() {

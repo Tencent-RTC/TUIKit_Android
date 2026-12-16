@@ -5,11 +5,13 @@ import android.content.Context
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.widget.FrameLayout
+import androidx.core.content.ContextCompat
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.dialog.RoomDialog
 import com.trtc.uikit.roomkit.base.error.ErrorLocalized
 import com.trtc.uikit.roomkit.base.popup.RoomPopup
 import com.trtc.uikit.roomkit.base.service.RoomForegroundService
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.toast.RoomToast
 import com.trtc.uikit.roomkit.base.util.RoomDataReporter
 import com.trtc.uikit.roomkit.base.util.RoomDevicePermission
@@ -19,8 +21,10 @@ import com.trtc.uikit.roomkit.inroom.features.recording.CloudRecordingConfirm
 import com.trtc.uikit.roomkit.inroom.features.roomview.RoomView
 import com.trtc.uikit.roomkit.inroom.features.screenshare.RoomScreenSharingPlaceholderView
 import com.trtc.uikit.roomkit.inroom.features.transcription.captionoverlay.CaptionOverlay
+import com.trtc.uikit.roomkit.inroom.features.transcription.transcriptlist.TranscriptListView
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.ListResultCompletionHandler
+import io.trtc.tuikit.atomicxcore.api.ai.AITranscriberStore
 import io.trtc.tuikit.atomicxcore.api.device.AudioRoute
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStore
 import io.trtc.tuikit.atomicxcore.api.device.DeviceType
@@ -62,6 +66,9 @@ class MeetingView @JvmOverloads constructor(
     private var observingRoomEvents = false
     private val invitationDialogs = mutableMapOf<DeviceType, RoomDialog>()
     private var recordingDialog: RoomDialog? = null
+    private var passwordDialog: MeetingPasswordDialog? = null
+    private var transcriptPopup: RoomPopup? = null
+    private var transcriptContent: TranscriptListView? = null
 
     init {
         LayoutInflater.from(context).inflate(R.layout.roomkit_meeting_view, this, true)
@@ -71,6 +78,18 @@ class MeetingView @JvmOverloads constructor(
         loadingView = findViewById(R.id.entering_view)
         sharingPlaceholder = findViewById(R.id.screen_sharing_placeholder)
         captionOverlay = findViewById(R.id.caption_overlay)
+        toolBar.onShowTranscriptList = { showTranscript() }
+        captionOverlay.onShowTranscriptList = { showTranscript() }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
+    }
+
+    private fun applyTheme() {
+        setBackgroundColor(ContextCompat.getColor(context, R.color.roomkit_meeting_bg))
     }
 
     fun init(roomID: String, behavior: RoomBehavior, config: ConnectConfig) {
@@ -94,9 +113,24 @@ class MeetingView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        passwordDialog?.dismiss()
+        passwordDialog = null
+        transcriptPopup?.dismiss()
         stopObservingRoomEvents()
         RoomForegroundService.stop(context)
         super.onDetachedFromWindow()
+    }
+
+    private fun showTranscript() {
+        if (transcriptContent == null) {
+            val content = TranscriptListView(context)
+            content.init(roomID)
+            val popup = RoomPopup(context)
+            popup.setContentView(content)
+            transcriptContent = content
+            transcriptPopup = popup
+        }
+        transcriptPopup?.show()
     }
 
     private fun quickStart(options: CreateRoomOptions) {
@@ -163,7 +197,8 @@ class MeetingView @JvmOverloads constructor(
     }
 
     private fun showPasswordDialog(wrongPassword: Boolean) {
-        MeetingPasswordDialog(
+        passwordDialog?.dismiss()
+        val dialog = MeetingPasswordDialog(
             context = context,
             wrongPassword = wrongPassword,
             onSubmit = { password ->
@@ -171,7 +206,12 @@ class MeetingView @JvmOverloads constructor(
                 joinRoom(password)
             },
             onCancel = { closeMeetingPage() },
-        ).show()
+        )
+        passwordDialog = dialog
+        dialog.setOnDismissListener {
+            if (passwordDialog === dialog) passwordDialog = null
+        }
+        dialog.show()
     }
 
     private fun closeMeetingPage() {
@@ -439,6 +479,7 @@ class MeetingView @JvmOverloads constructor(
             .title(context.getString(R.string.roomkit_cloud_recording_notify_title))
             .message(context.getString(R.string.roomkit_cloud_recording_notify_content, operator.getDisplayName()))
             .secondaryAction(context.getString(R.string.roomkit_cloud_recording_notify_cancel)) {
+                AITranscriberStore.create(roomID).stopTranscription(null)
                 roomStore.leaveRoom(
                     object : CompletionHandler {
                         override fun onSuccess() {}

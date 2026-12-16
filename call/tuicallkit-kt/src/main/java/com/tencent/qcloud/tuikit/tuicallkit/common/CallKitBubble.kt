@@ -2,15 +2,16 @@ package com.tencent.qcloud.tuikit.tuicallkit.common
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.util.AttributeSet
+import android.view.Gravity
 import android.view.View
-import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import com.tencent.qcloud.tuikit.tuicallkit.R
 
 internal open class CallKitBubble @JvmOverloads constructor(
@@ -47,9 +48,28 @@ internal open class CallKitBubble @JvmOverloads constructor(
         arrowView.layout(arrowX.toInt(), height - 1, arrowX.toInt() + arrowView.width, height - 1 + arrowView.height)
     }
 
-    fun setArrowCenterX(offset: Float) {
-        arrowOffsetX = offset
-        requestLayout()
+    fun show(anchoredTo: View): Boolean {
+        val host = parent as? View ?: return false
+        val params = layoutParams as? LayoutParams ?: return false
+        val anchorRect = Rect()
+        if (!anchoredTo.getGlobalVisibleRect(anchorRect)) {
+            return false
+        }
+        val hostRect = Rect()
+        host.getGlobalVisibleRect(hostRect)
+        val margin = 12.dp(context)
+        val x = (anchorRect.centerX() - hostRect.left - params.width / 2)
+            .coerceIn(margin, host.width - params.width - margin)
+        isVisible = true
+        post {
+            params.marginStart = x
+            params.gravity = Gravity.BOTTOM
+            params.bottomMargin = (hostRect.bottom - anchorRect.top) + margin
+            layoutParams = params
+            arrowOffsetX = (anchorRect.centerX() - hostRect.left - x).toFloat()
+            requestLayout()
+        }
+        return true
     }
 
     private inner class ArrowView(context: Context) : View(context) {

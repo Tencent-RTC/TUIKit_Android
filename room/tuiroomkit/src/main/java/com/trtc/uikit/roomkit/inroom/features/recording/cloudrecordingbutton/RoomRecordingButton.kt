@@ -3,11 +3,14 @@ package com.trtc.uikit.roomkit.inroom.features.recording.cloudrecordingbutton
 import android.content.Context
 import android.util.AttributeSet
 import android.view.LayoutInflater
+import android.view.View
 import android.widget.FrameLayout
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.core.view.isVisible
 import com.trtc.uikit.roomkit.R
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.inroom.views.TitleDisplaying
 import com.trtc.uikit.roomkit.inroom.features.recording.CloudRecordingConfirm
 import io.trtc.tuikit.atomicxcore.api.room.ParticipantRole
@@ -60,6 +63,8 @@ class RoomRecordingButton @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
         if (roomID.isNotEmpty() && subscribeJob == null) subscribe()
     }
 
@@ -87,9 +92,18 @@ class RoomRecordingButton @JvmOverloads constructor(
         }
     }
 
+    private fun applyTheme() {
+        (iconView.parent as View).background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_toolbar_button)
+        labelView.setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.roomkit_fg_secondary))
+        render(isRecording)
+    }
+
     private fun render(recording: Boolean) {
-        iconView.setImageResource(
-            if (recording) R.drawable.roomkit_icon_recording else R.drawable.roomkit_icon_record,
+        iconView.setImageDrawable(
+            AppCompatResources.getDrawable(
+                context,
+                if (recording) R.drawable.roomkit_icon_recording else R.drawable.roomkit_icon_record,
+            ),
         )
         labelView.setText(
             if (recording) {

@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:src="@drawable/livekit_video_background" />
+
+    <TextView
+        android:id="@+id/tv_voicelounge_end_title"
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:layout_gravity="top"
+        android:layout_marginTop="114dp"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
+        android:singleLine="true"
+        android:text="@string/livelist_live_ended"
+        android:textColor="@color/white"
+        android:textFontWeight="600"
+        android:textSize="24sp" />
+
+    <FrameLayout
+        android:layout_width="86dp"
+        android:layout_height="86dp"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="211dp"
+        android:background="@drawable/livekit_summary_avatar_ring">
+
+        <androidx.appcompat.widget.AppCompatImageView
+            android:id="@+id/iv_voicelounge_end_avatar"
+            android:layout_width="80dp"
+            android:layout_height="80dp"
+            android:layout_gravity="center"
+            android:scaleType="centerCrop" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/tv_voicelounge_end_name"
+        android:layout_width="match_parent"
+        android:layout_height="28dp"
+        android:layout_gravity="top"
+        android:layout_marginTop="314dp"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
+        android:singleLine="true"
+        android:textColor="@color/white"
+        android:textFontWeight="600"
+        android:textSize="17sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="21dp"
+        android:layout_gravity="top"
+        android:layout_marginTop="349dp"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:text="@string/livelist_next_live_hint"
+        android:textColor="#99FFFFFF"
+        android:textSize="12sp" />
+
+    <ImageView
+        android:layout_width="22dp"
+        android:layout_height="22dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="81dp"
+        android:contentDescription="@null"
+        android:scaleType="fitCenter"
+        android:src="@drawable/livekit_summary_swipe_arrow"
+        app:tint="#B8FFFFFF" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="18dp"
+        android:layout_gravity="bottom"
+        android:layout_marginBottom="58dp"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:text="@string/livelist_swipe_more_hosts"
+        android:textColor="#A8FFFFFF"
+        android:textSize="11sp" />
+
+    <androidx.appcompat.widget.AppCompatImageButton
+        android:id="@+id/btn_voicelounge_end_back"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="12dp"
+        android:layout_marginTop="8dp"
+        android:background="@null"
+        android:contentDescription="@string/livekit_summaryview_back"
+        android:padding="0dp"
+        android:scaleType="fitCenter"
+        app:srcCompat="@drawable/livekit_summary_back" />
+</merge>

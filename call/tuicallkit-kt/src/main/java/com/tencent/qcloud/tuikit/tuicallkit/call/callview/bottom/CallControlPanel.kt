@@ -20,6 +20,7 @@ import com.tencent.qcloud.tuikit.tuicallkit.common.dp
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.call.CallMediaType
 import io.trtc.tuikit.atomicxcore.api.call.CallStore
+import io.trtc.tuikit.atomicxcore.api.device.AudioRoute
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStatus
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStore
 import kotlinx.coroutines.CoroutineScope
@@ -35,7 +36,6 @@ internal class CallControlPanel @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     internal var onSpeakerBubbleToggle: (() -> Unit)? = null
-    internal var onMoreBubbleToggle: (() -> Unit)? = null
     internal var onExpand: (() -> Unit)? = null
     internal var onMicPermissionRequest: ((() -> Unit) -> Unit)? = null
     internal var onCameraPermissionRequest: ((() -> Unit) -> Unit)? = null
@@ -43,15 +43,12 @@ internal class CallControlPanel @JvmOverloads constructor(
     val speakerAnchor: View?
         get() = cells[ButtonID.SPEAKER]?.button
 
-    val moreAnchor: View?
-        get() = cells[ButtonID.MORE]?.button
-
     private enum class ButtonID {
         MICROPHONE,
         SPEAKER,
         CAMERA,
         TRANSCRIPTION,
-        MORE,
+        BLUR,
         HANGUP,
         FLIP
     }
@@ -87,19 +84,20 @@ internal class CallControlPanel @JvmOverloads constructor(
     private var isCollapsed = false
     private var barBackgroundVisible = false
     private var barContentBottomInset = 0
+    private var isBlurEnabled = false
+    private var didRequestBlurChange = false
     private var subscribeJob: Job? = null
 
     private val scope: CoroutineScope
         get() = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
-    private val isVideo: Boolean
-        get() = CallStore.shared.observerState.activeCall.value.mediaType == CallMediaType.Video
-
-    private val isMulti: Boolean
+    private val shouldUseTwoRowLayout: Boolean
         get() {
-            val call = CallStore.shared.observerState.activeCall.value
-            val participants = CallStore.shared.observerState.allParticipants.value
-            return call.chatGroupId.isNotEmpty() || call.inviteeIds.size > 1 || participants.size > 2
+            val state = CallStore.shared.observerState
+            val call = state.activeCall.value
+            if (call.callId.isEmpty()) return isTwoRowLayout
+            return call.mediaType == CallMediaType.Video || call.chatGroupId.isNotEmpty() ||
+                call.inviteeIds.size > 1 || state.allParticipants.value.size > 2
         }
 
     private val isMicOn: Boolean
@@ -108,14 +106,10 @@ internal class CallControlPanel @JvmOverloads constructor(
     private val isCameraOn: Boolean
         get() = DeviceStore.shared().deviceState.cameraStatus.value == DeviceStatus.ON
 
-    private val currentRouteId: String
-        get() = DeviceStore.shared().deviceState.currentSpeaker.value.deviceId
+    private var isCameraOpening = false
 
     private val isSpeakerOn: Boolean
-        get() = currentRouteId == "speaker_1"
-
-    private val isExternalRoute: Boolean
-        get() = currentRouteId.isNotEmpty() && currentRouteId != "speaker_0" && currentRouteId != "speaker_1"
+        get() = DeviceStore.shared().deviceState.currentAudioRoute.value == AudioRoute.SPEAKERPHONE
 
     init {
         rebuildLayout()
@@ -129,6 +123,11 @@ internal class CallControlPanel @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         subscribeJob?.cancel()
         subscribeJob = null
+        if (didRequestBlurChange) {
+            CallStore.shared.callExperimentalAPI("{\"api\":\"setBlurBackground\",\"params\":{\"level\":0}}")
+        }
+        didRequestBlurChange = false
+        isBlurEnabled = false
         super.onDetachedFromWindow()
     }
 
@@ -171,7 +170,7 @@ internal class CallControlPanel @JvmOverloads constructor(
                 }
             }
             launch {
-                DeviceStore.shared().deviceState.currentSpeaker.collect { refreshSpeaker() }
+                DeviceStore.shared().deviceState.currentAudioRoute.collect { refreshSpeaker() }
             }
             launch {
                 DeviceStore.shared().deviceState.cameraStatus.collect { refreshCamera() }
@@ -180,14 +179,18 @@ internal class CallControlPanel @JvmOverloads constructor(
                 CallKitConfig.shared.transcriptionChanged.collect { refreshTranscription() }
             }
             launch {
+                CallKitConfig.shared.isTranscriptionButtonVisible.collect { syncTranscriptionControls() }
+            }
+            launch {
                 CallStore.shared.observerState.allParticipants.collect { rebuildIfNeeded() }
             }
         }
     }
 
     private fun rebuildIfNeeded() {
+        applyButtonVisibility()
         if (!isCollapsed) {
-            val twoRow = isVideo || isMulti
+            val twoRow = shouldUseTwoRowLayout
             if (twoRow != isTwoRowLayout) {
                 rebuildLayout()
             }
@@ -217,6 +220,7 @@ internal class CallControlPanel @JvmOverloads constructor(
         refreshSpeaker()
         refreshCamera()
         refreshTranscription()
+        refreshBlur()
     }
 
     private fun installBarBackground() {
@@ -228,27 +232,38 @@ internal class CallControlPanel @JvmOverloads constructor(
     }
 
     private fun buildRegularRows(): View {
-        val twoRow = isVideo || isMulti
+        val twoRow = shouldUseTwoRowLayout
         isTwoRowLayout = twoRow
         addCell(ButtonID.MICROPHONE, R.drawable.tuicallkit_icon_mic)
-        addCell(ButtonID.SPEAKER, R.drawable.tuicallkit_icon_speaker)
-        addCell(ButtonID.TRANSCRIPTION, R.drawable.tuicallkit_icon_cc)
+        addCell(ButtonID.SPEAKER, R.drawable.tuicallkit_icon_spk_on)
+        if (CallKitConfig.shared.isTranscriptionButtonVisible.value) {
+            addCell(ButtonID.TRANSCRIPTION, R.drawable.tuicallkit_icon_cc)
+        }
         addCell(ButtonID.HANGUP, R.drawable.tuicallkit_icon_reject)
 
         val column = LinearLayout(context)
         column.orientation = LinearLayout.VERTICAL
 
         if (twoRow) {
+            val showsBlur = CallKitConfig.shared.enableVirtualBackground
             addCell(ButtonID.CAMERA, R.drawable.tuicallkit_icon_cam)
-            addCell(ButtonID.MORE, R.drawable.tuicallkit_icon_more, buttonSizeDp = 52, showsLabel = false)
+            if (showsBlur) {
+                addCell(ButtonID.BLUR, R.drawable.tuicallkit_icon_blur, buttonSizeDp = 52, showsLabel = false)
+                cells[ButtonID.BLUR]?.setGhost()
+            }
             addCell(ButtonID.FLIP, R.drawable.tuicallkit_icon_flip, buttonSizeDp = 52, showsLabel = false)
-            cells[ButtonID.MORE]?.setGhost()
             cells[ButtonID.FLIP]?.setGhost()
             cells[ButtonID.HANGUP]?.label?.isVisible = false
             column.addView(makeRow(listOf(ButtonID.MICROPHONE, ButtonID.SPEAKER, ButtonID.CAMERA, ButtonID.TRANSCRIPTION)))
             val gap = View(context)
             column.addView(gap, LinearLayout.LayoutParams(1, ROW_GAP_DP.dp(context)))
-            column.addView(makeRow(listOf(ButtonID.MORE, ButtonID.HANGUP, ButtonID.FLIP)))
+            if (showsBlur) {
+                column.addView(makeRow(listOf(ButtonID.BLUR, ButtonID.HANGUP, ButtonID.FLIP)))
+            } else {
+                val secondRow = makeRow(listOf(ButtonID.FLIP, ButtonID.HANGUP))
+                secondRow.addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
+                column.addView(secondRow)
+            }
         } else {
             column.addView(makeRow(listOf(ButtonID.MICROPHONE, ButtonID.SPEAKER, ButtonID.TRANSCRIPTION, ButtonID.HANGUP)))
         }
@@ -258,9 +273,11 @@ internal class CallControlPanel @JvmOverloads constructor(
     private fun buildCollapsedRow(): View {
         val size = COLLAPSED_BUTTON_SIZE_DP
         addCell(ButtonID.MICROPHONE, R.drawable.tuicallkit_icon_mic, buttonSizeDp = size, showsLabel = false)
-        addCell(ButtonID.SPEAKER, R.drawable.tuicallkit_icon_speaker, buttonSizeDp = size, showsLabel = false)
+        addCell(ButtonID.SPEAKER, R.drawable.tuicallkit_icon_spk_on, buttonSizeDp = size, showsLabel = false)
         addCell(ButtonID.CAMERA, R.drawable.tuicallkit_icon_cam, buttonSizeDp = size, showsLabel = false)
-        addCell(ButtonID.TRANSCRIPTION, R.drawable.tuicallkit_icon_cc, buttonSizeDp = size, showsLabel = false)
+        if (CallKitConfig.shared.isTranscriptionButtonVisible.value) {
+            addCell(ButtonID.TRANSCRIPTION, R.drawable.tuicallkit_icon_cc, buttonSizeDp = size, showsLabel = false)
+        }
         addCell(ButtonID.HANGUP, R.drawable.tuicallkit_icon_reject, buttonSizeDp = size, showsLabel = false)
 
         val expandButton = ImageView(context).apply {
@@ -289,7 +306,6 @@ internal class CallControlPanel @JvmOverloads constructor(
         val cell = Cell(context)
         val size = buttonSizeDp.dp(context)
         cell.button.layoutParams = LinearLayout.LayoutParams(size, size)
-        // icon 随按钮等比缩放：以 58dp 按钮 + 16dp padding 为基准，比例保持不变（对齐 iOS）。
         val paddingPx = (buttonSizeDp * BASE_ICON_PADDING_DP.toFloat() / BASE_BUTTON_SIZE_DP).dp(context)
         cell.button.setPadding(paddingPx, paddingPx, paddingPx, paddingPx)
         cell.button.setImageResource(iconRes)
@@ -314,7 +330,7 @@ internal class CallControlPanel @JvmOverloads constructor(
 
     private fun bindCellActions() {
         cells[ButtonID.MICROPHONE]?.button?.setOnClickListener { handleMicTap() }
-        cells[ButtonID.SPEAKER]?.button?.setOnClickListener { onSpeakerBubbleToggle?.invoke() }
+        cells[ButtonID.SPEAKER]?.button?.setOnClickListener { handleSpeakerTap() }
         cells[ButtonID.TRANSCRIPTION]?.button?.setOnClickListener { handleTranscriptionTap() }
         cells[ButtonID.HANGUP]?.button?.apply {
             setBackgroundResource(R.drawable.tuicallkit_bg_control_hangup)
@@ -322,7 +338,7 @@ internal class CallControlPanel @JvmOverloads constructor(
             setOnClickListener { CallLauncher.hangup() }
         }
         cells[ButtonID.CAMERA]?.button?.setOnClickListener { handleCameraTap() }
-        cells[ButtonID.MORE]?.button?.setOnClickListener { onMoreBubbleToggle?.invoke() }
+        cells[ButtonID.BLUR]?.button?.setOnClickListener { handleBlurTap() }
         cells[ButtonID.FLIP]?.button?.setOnClickListener {
             DeviceStore.shared().switchCamera(!DeviceStore.shared().deviceState.isFrontCamera.value)
         }
@@ -331,12 +347,12 @@ internal class CallControlPanel @JvmOverloads constructor(
     }
 
     private fun applyButtonVisibility() {
-        // 底部字幕按钮永远可见——关掉也不隐藏，态同步 enableAITranscriber。
-        cells[ButtonID.TRANSCRIPTION]?.root?.isVisible = true
+        val showsCameraDependentActions = isCameraOn
+        cells[ButtonID.BLUR]?.root?.isVisible = showsCameraDependentActions
+        cells[ButtonID.FLIP]?.root?.isVisible = showsCameraDependentActions
     }
 
     private fun refreshMic() {
-        // 乐观更新：点击后立即反映目标态；引擎回调或 state 到达后再与真实态对齐。
         val on = pendingMicTarget ?: isMicOn
         val cell = cells[ButtonID.MICROPHONE] ?: return
         cell.setOn(on)
@@ -344,35 +360,55 @@ internal class CallControlPanel @JvmOverloads constructor(
         cell.label.text = context.getString(if (on) R.string.tuicallkit_call_mic_on else R.string.tuicallkit_call_mic_off)
     }
 
+    private fun handleSpeakerTap() {
+        DeviceStore.shared().setAudioRoute(if (isSpeakerOn) AudioRoute.EARPIECE else AudioRoute.SPEAKERPHONE)
+    }
+
     private fun refreshSpeaker() {
         val cell = cells[ButtonID.SPEAKER] ?: return
-        cell.setOn(true)
-        cell.button.setImageResource(R.drawable.tuicallkit_icon_device)
-        cell.button.clearColorFilter()
-        cell.label.text = when {
-            isSpeakerOn -> context.getString(R.string.tuicallkit_call_speaker_on)
-            isExternalRoute -> {
-                val routeName = DeviceStore.shared().deviceState.currentSpeaker.value.deviceName
-                if (routeName.contains("bluetooth", ignoreCase = true)) {
-                    context.getString(R.string.tuicallkit_call_bluetooth_on)
-                } else {
-                    routeName
-                }
-            }
-            else -> context.getString(R.string.tuicallkit_call_earpiece_on)
-        }
+        val on = isSpeakerOn
+        cell.setOn(on)
+        cell.button.setImageResource(if (on) R.drawable.tuicallkit_icon_spk_on else R.drawable.tuicallkit_icon_spk_off)
+        val label = context.getString(if (on) R.string.tuicallkit_call_speaker_on else R.string.tuicallkit_call_earpiece_on)
+        cell.label.text = label
+        cell.button.contentDescription = label
+        cell.label.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
     private fun refreshCamera() {
         val on = isCameraOn
+        applyButtonVisibility()
         val cell = cells[ButtonID.CAMERA] ?: return
         cell.setOn(on)
         cell.button.setImageResource(if (on) R.drawable.tuicallkit_icon_cam else R.drawable.tuicallkit_icon_camoff)
         cell.label.text = context.getString(if (on) R.string.tuicallkit_call_camera_on else R.string.tuicallkit_call_camera_off)
     }
 
+    private fun syncTranscriptionControls() {
+        if (cells.containsKey(ButtonID.TRANSCRIPTION) != CallKitConfig.shared.isTranscriptionButtonVisible.value) {
+            rebuildLayout()
+        } else {
+            refreshTranscription()
+        }
+    }
+
     private fun refreshTranscription() {
         cells[ButtonID.TRANSCRIPTION]?.setOn(CallKitConfig.shared.enableAITranscriber)
+    }
+
+    private fun refreshBlur() {
+        val cell = cells[ButtonID.BLUR] ?: return
+        if (isBlurEnabled) cell.setOn(true) else cell.setGhost()
+        cell.button.contentDescription = context.getString(R.string.tuicallkit_call_blur_background)
+        cell.button.isSelected = isBlurEnabled
+    }
+
+    private fun handleBlurTap() {
+        isBlurEnabled = !isBlurEnabled
+        didRequestBlurChange = true
+        refreshBlur()
+        val level = if (isBlurEnabled) 2 else 0
+        CallStore.shared.callExperimentalAPI("{\"api\":\"setBlurBackground\",\"params\":{\"level\":$level}}")
     }
 
     private fun handleMicTap() {
@@ -401,20 +437,28 @@ internal class CallControlPanel @JvmOverloads constructor(
     private fun handleCameraTap() {
         if (isCameraOn) {
             DeviceStore.shared().closeLocalCamera()
-        } else {
-            val open = {
-                DeviceStore.shared().openLocalCamera(DeviceStore.shared().deviceState.isFrontCamera.value, object : CompletionHandler {
-                    override fun onSuccess() {}
-                    override fun onFailure(code: Int, desc: String) {
-                        CallKitToast.show(context.getString(R.string.tuicallkit_camera_open_failed, "$code $desc"))
-                    }
-                })
-            }
-            onCameraPermissionRequest?.invoke { open() } ?: open()
+            return
         }
+        if (isCameraOpening) {
+            return
+        }
+        val open = {
+            isCameraOpening = true
+            DeviceStore.shared().openLocalCamera(DeviceStore.shared().deviceState.isFrontCamera.value, object : CompletionHandler {
+                override fun onSuccess() {
+                    isCameraOpening = false
+                }
+
+                override fun onFailure(code: Int, desc: String) {
+                    isCameraOpening = false
+                    CallKitToast.show(context.getString(R.string.tuicallkit_camera_open_failed, "$code $desc"))
+                }
+            })
+        }
+        onCameraPermissionRequest?.invoke { open() } ?: open()
     }
 
     private fun handleTranscriptionTap() {
-        CallKitConfig.shared.updateAITranscriber(!CallKitConfig.shared.enableAITranscriber)
+        CallKitConfig.shared.updateCurrentCallAITranscriber(!CallKitConfig.shared.enableAITranscriber)
     }
 }

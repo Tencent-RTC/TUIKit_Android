@@ -18,13 +18,14 @@ import com.tencent.imsdk.v2.V2TIMValueCallback
 import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.common.log.LiveKitLog
 import com.trtc.uikit.livekit.common.theme.LiveTheme
+import com.trtc.uikit.livekit.common.theme.ScreenUtil
 import com.trtc.uikit.livekit.player.living.audience.AudienceView
 import com.trtc.uikit.livekit.voicelounge.MATCH
 import com.trtc.uikit.livekit.voicelounge.VoiceLoungeBag
+import com.trtc.uikit.livekit.voicelounge.VoiceLoungeFont
 import com.trtc.uikit.livekit.voicelounge.VoiceLoungeMain
 import com.trtc.uikit.livekit.voicelounge.WRAP
 import com.trtc.uikit.livekit.voicelounge.addTo
-import com.trtc.uikit.livekit.voicelounge.clearImage
 import com.trtc.uikit.livekit.voicelounge.clipOval
 import com.trtc.uikit.livekit.voicelounge.dp
 import com.trtc.uikit.livekit.voicelounge.frameParams
@@ -49,11 +50,12 @@ import com.trtc.uikit.livekit.voicelounge.voiceLoungeText
 import com.trtc.uikit.livekit.voicelounge.whiteAlpha
 import com.trtc.uikit.livekit.voicelounge.withAlpha
 import io.trtc.tuikit.atomicxcore.api.live.LikeStore
-import io.trtc.tuikit.atomicxcore.api.live.LiveInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -74,7 +76,28 @@ internal class VoiceLoungeTopBar(
     private var countScope: CoroutineScope? = null
     private var likeCount = 0
 
-    private val hostCard = LinearLayout(context)
+    private val hostCard = object : LinearLayout(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val unconstrained = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            val hasFollow = followButton.visibility != View.GONE
+            if (hasFollow) followButton.measure(unconstrained, unconstrained)
+            val followWidth = if (hasFollow) followButton.measuredWidth + ScreenUtil.dip2px(7f) else 0
+            val available = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+                Int.MAX_VALUE
+            } else {
+                MeasureSpec.getSize(
+                    widthMeasureSpec
+                ) - paddingStart - paddingEnd - hostAvatarView.layoutParams.width - ScreenUtil.dip2px(7f) - followWidth
+            }
+            val gap = ScreenUtil.dip2px(6f)
+            if (isHifiEnabled) hifiBadge.measure(unconstrained, unconstrained)
+            val showStats = shouldShowStats(available, statLabel.contentWidth + gap + hifiBadge.measuredWidth)
+            val statsVisibility = if (showStats) View.VISIBLE else View.GONE
+            if (statLabel.visibility != statsVisibility) statLabel.visibility = statsVisibility
+            (hifiBadge.layoutParams as LayoutParams).marginStart = if (showStats) gap else 0
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
     private val hostAvatarView = ImageView(context)
     private val roomNameLabel = voiceLoungeText(context, LiveTheme.TextRole.ACTION)
     private val statLabel = RollingStatLabel(context)
@@ -86,9 +109,9 @@ internal class VoiceLoungeTopBar(
     private var followCheckedUserID = ""
     private var lastFollowTapTime = 0L
 
-    private val giftRankPill = PillButton(context, context.getString(R.string.livekit_voiceroom_room_gift_rank))
+    private val giftRankPill = PillButton(context, context.getString(R.string.livekit_voicelounge_room_gift_rank))
     private val plazaPill =
-        PillButton(context, context.getString(R.string.livekit_voiceroom_room_plaza), showsChevron = true)
+        PillButton(context, context.getString(R.string.livekit_voicelounge_room_plaza), showsChevron = true)
     private var skin = VoiceLoungeSkin.defaultSkin
     private val logger = LiveKitLog.getVoiceRoomLogger("VoiceLoungeTopBar")
 
@@ -105,6 +128,15 @@ internal class VoiceLoungeTopBar(
         if (giftRankPanel.isShowing) giftRankPanel.dismiss()
         if (statusPanel.isShowing) statusPanel.dismiss()
     }
+
+    private var isHifiEnabled = false
+
+    fun setHifiEnabled(enabled: Boolean) {
+        isHifiEnabled = enabled
+        hifiBadge.visibility = if (enabled) View.VISIBLE else View.GONE
+    }
+
+    private fun shouldShowStats(available: Int, required: Int): Boolean = !isHifiEnabled || available >= required
 
     private fun setupViews() {
         val row = LinearLayout(context).apply {
@@ -135,8 +167,8 @@ internal class VoiceLoungeTopBar(
             gravity = Gravity.CENTER_VERTICAL
         }
         textStack.addView(line2, linearParams(WRAP, WRAP, top = dp(2)))
-        line2.addView(statLabel, linearParams(WRAP, dp(RollingStatLabel.LINE_HEIGHT), 1f))
-        line2.addView(hifiBadge, linearParams(WRAP, WRAP, start = dp(6)))
+        line2.addView(statLabel, linearParams(WRAP, dp(RollingStatLabel.LINE_HEIGHT)))
+        line2.addView(hifiBadge, linearParams(WRAP, dp(HIFI_HEIGHT), start = dp(6)))
         hostCard.addView(followButton, linearParams(WRAP, dp(FOLLOW_HEIGHT), start = dp(7)))
 
         val subBar = LinearLayout(context).apply {
@@ -154,21 +186,26 @@ internal class VoiceLoungeTopBar(
         endButton.background = ovalDrawable(VoiceLoungeColor.card)
         hostAvatarView.scaleType = ImageView.ScaleType.CENTER_CROP
         hostAvatarView.clipOval()
-        roomNameLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        audiencePresence.findViewById<TextView>(R.id.tv_audience_count).setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        roomNameLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         roomNameLabel.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         roomNameLabel.singleLineEnd()
+        roomNameLabel.maxWidth = dp(ROOM_NAME_MAX_WIDTH)
         hifiBadge.text = "HiFi"
         hifiBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-        hifiBadge.typeface = Typeface.DEFAULT_BOLD
+        hifiBadge.typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
         hifiBadge.includeFontPadding = false
         hifiBadge.maxLines = 1
         hifiBadge.gravity = Gravity.CENTER
-        hifiBadge.setPadding(dp(5), dp(1), dp(5), dp(1))
-        hifiBadge.background = roundedDrawable(Color.TRANSPARENT, dp(7).toFloat(), dp(1), whiteAlpha(0.3f))
-        followButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        hifiBadge.setPadding(ScreenUtil.dip2px(7f), 0, ScreenUtil.dip2px(7f), 0)
+        hifiBadge.background = roundedDrawable(VoiceLoungeColor.hifiBadge, dp(HIFI_HEIGHT / 2).toFloat())
+        hifiBadge.visibility = View.GONE
+        followButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         followButton.typeface = Typeface.DEFAULT_BOLD
         followButton.gravity = Gravity.CENTER
         followButton.includeFontPadding = false
+        followButton.setSingleLine(true)
+        followButton.ellipsize = null
         followButton.minWidth = dp(52)
         followButton.setPadding(dp(12), 0, dp(12), 0)
         followButton.visibility = if (role == VoiceLoungeRole.AUDIENCE) View.VISIBLE else View.GONE
@@ -184,11 +221,23 @@ internal class VoiceLoungeTopBar(
         plazaPill.setOnClickListener { if (role == VoiceLoungeRole.HOST) statusPanel.show() }
         settings.changes.subscribe { renderRoom() }.addTo(bindings)
         giftRankStore.changes.subscribe { renderCounts() }.addTo(bindings)
+        audiencePresence.giftCoinsProvider = { userID ->
+            giftRankStore.ranking.firstOrNull { it.userID == userID }?.coins
+        }
+        audiencePresence.giftUpdates = callbackFlow {
+            val closeable = giftRankStore.changes.subscribe { trySend(Unit) }
+            awaitClose { closeable.close() }
+        }
+        if (role == VoiceLoungeRole.HOST) {
+            audiencePresence.onMemberClick = { user ->
+                VoiceLoungeAudienceManagePanel(context, liveID, user).show()
+            }
+        }
     }
 
     fun activate() {
         if (countScope != null) return
-        audiencePresence.bind(LiveInfo().apply { liveID = this@VoiceLoungeTopBar.liveID })
+        audiencePresence.bind(liveID)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         countScope = scope
         scope.launch {
@@ -214,18 +263,12 @@ internal class VoiceLoungeTopBar(
     }
 
     private fun renderRoom() {
-        roomNameLabel.text = settings.displayRoomName
+        roomNameLabel.text = settings.hostName.ifEmpty { settings.hostUserID }
         checkFollowIfNeeded()
-        val avatarURL = settings.hostAvatarURL
-        if (avatarURL.isEmpty()) {
-            hostAvatarView.clearImage()
-            hostAvatarView.background = ovalDrawable(VoiceLoungeColor.avatarPlaceholders[0])
-        } else {
-            hostAvatarView.background = null
-            hostAvatarView.loadUrl(avatarURL, R.drawable.livekit_livelist_default_avatar)
-        }
+        hostAvatarView.background = null
+        hostAvatarView.loadUrl(settings.hostAvatarURL, R.drawable.livekit_livelist_default_avatar)
         skin = settings.skin
-        hifiBadge.setTextColor(skin.light)
+        hifiBadge.setTextColor(VoiceLoungeColor.hifiBadgeText)
         giftRankPill.applySkin(skin.mid)
         plazaPill.applySkin(skin.mid)
     }
@@ -233,19 +276,19 @@ internal class VoiceLoungeTopBar(
     private fun renderCounts() {
         statLabel.setItems(
             listOf(
-                vlString(R.string.livekit_voiceroom_room_like_stat, likeCount.toString()),
-                vlString(R.string.livekit_voiceroom_room_gift_stat, giftRankStore.giftCount.toString()),
+                vlString(R.string.livekit_voicelounge_room_like_stat, likeCount.toString()),
+                vlString(R.string.livekit_voicelounge_room_gift_stat, giftRankStore.giftCount.toString()),
             ),
         )
     }
 
     private fun renderFollowButton() {
         if (isFollowed) {
-            followButton.text = context.getString(R.string.livekit_voiceroom_room_followed)
+            followButton.text = context.getString(R.string.livekit_voicelounge_room_followed)
             followButton.background = roundedDrawable(VoiceLoungeColor.overlayMarked, dp(FOLLOW_HEIGHT / 2).toFloat())
             followButton.setTextColor(LiveTheme.Color.text(LiveTheme.TextTone.SECONDARY))
         } else {
-            followButton.text = context.getString(R.string.livekit_voiceroom_room_follow)
+            followButton.text = context.getString(R.string.livekit_voicelounge_room_follow)
             followButton.background = roundedDrawable(VoiceLoungeColor.rose, dp(FOLLOW_HEIGHT / 2).toFloat())
             followButton.setTextColor(Color.WHITE)
         }
@@ -308,7 +351,13 @@ internal class VoiceLoungeTopBar(
     }
 
     private class PillButton(context: Context, title: String, showsChevron: Boolean = false) : LinearLayout(context) {
-        private val titleLabel = voiceLoungeText(context, LiveTheme.TextRole.CONTROL, emphasized = true, text = title)
+        private val titleLabel = voiceLoungeText(
+            context,
+            LiveTheme.TextRole.CONTROL,
+            emphasized = true,
+            text = title,
+            sizeOffset = VoiceLoungeFont.LIVING_OFFSET + 2f,
+        )
         private val chevron = ImageView(context)
 
         init {
@@ -332,8 +381,15 @@ internal class VoiceLoungeTopBar(
     }
 
     private class RollingStatLabel(context: Context) : FrameLayout(context) {
-        private val frontLabel = voiceLoungeText(context, LiveTheme.TextRole.METADATA, LiveTheme.TextTone.SECONDARY)
-        private val backLabel = voiceLoungeText(context, LiveTheme.TextRole.METADATA, LiveTheme.TextTone.SECONDARY)
+        private fun statLabel(context: Context) = voiceLoungeText(
+            context,
+            LiveTheme.TextRole.METADATA,
+            LiveTheme.TextTone.SECONDARY,
+            sizeOffset = VoiceLoungeFont.LIVING_OFFSET + 2f,
+        )
+
+        private val frontLabel = statLabel(context)
+        private val backLabel = statLabel(context)
         private var items: List<String> = emptyList()
         private var currentIndex = 0
         private val ticker = object : Runnable {
@@ -363,9 +419,11 @@ internal class VoiceLoungeTopBar(
             if (countChanged) updateTimer()
         }
 
+        val contentWidth: Int
+            get() = kotlin.math.ceil(items.maxOfOrNull { frontLabel.paint.measureText(it) } ?: 0f).toInt()
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val textWidth = items.maxOfOrNull { frontLabel.paint.measureText(it) } ?: 0f
-            val desired = kotlin.math.ceil(textWidth).toInt()
+            val desired = contentWidth
             val specSize = MeasureSpec.getSize(widthMeasureSpec)
             val width = when (MeasureSpec.getMode(widthMeasureSpec)) {
                 MeasureSpec.EXACTLY -> specSize
@@ -423,6 +481,8 @@ internal class VoiceLoungeTopBar(
         const val AVATAR_SIZE = 38
         const val END_SIZE = 36
         const val FOLLOW_HEIGHT = 28
+        const val HIFI_HEIGHT = 18
+        const val ROOM_NAME_MAX_WIDTH = 100
         const val FOLLOW_DEBOUNCE_MS = 1_000L
     }
 }

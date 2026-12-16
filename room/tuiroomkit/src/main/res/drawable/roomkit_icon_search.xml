@@ -4,11 +4,11 @@
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:strokeColor="#FF8E8D8E"
+        android:strokeColor="@color/roomkit_fg_tertiary"
         android:strokeWidth="2"
         android:pathData="M10.5,10.5 m-5.75,0 a5.75,5.75 0 1 0 11.5,0 a5.75,5.75 0 1 0 -11.5,0" />
     <path
-        android:strokeColor="#FF8E8D8E"
+        android:strokeColor="@color/roomkit_fg_tertiary"
         android:strokeWidth="2"
         android:strokeLineCap="round"
         android:pathData="M15.8,15.8 L20.2,20.2" />

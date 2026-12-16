@@ -7,6 +7,7 @@ import android.widget.FrameLayout
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.AppCompatImageView
 import com.trtc.uikit.roomkit.R
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import io.trtc.tuikit.atomicxcore.api.device.AudioRoute
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStore
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +44,8 @@ class RoomSpeakerButton @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
         subscribeJob?.cancel()
         subscribeJob = CoroutineScope(Dispatchers.Main).launch {
             deviceStore.deviceState.currentAudioRoute.collect { output = it }
@@ -51,6 +54,8 @@ class RoomSpeakerButton @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        routePopup?.dismiss()
+        routePopup = null
         subscribeJob?.cancel()
         subscribeJob = null
         super.onDetachedFromWindow()
@@ -62,12 +67,20 @@ class RoomSpeakerButton @JvmOverloads constructor(
         animate().setDuration(PRESSED_DURATION.toLong()).scaleX(scale).scaleY(scale)
     }
 
+    private fun applyTheme() {
+        background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_toolbar_button)
+        applyIcon()
+    }
+
     private fun applyIcon() {
-        iconView.setImageResource(
-            when (output) {
-                AudioRoute.SPEAKERPHONE -> R.drawable.roomkit_icon_speaker_primary
-                else -> R.drawable.roomkit_icon_earpiece_primary
-            },
+        iconView.setImageDrawable(
+            AppCompatResources.getDrawable(
+                context,
+                when (output) {
+                    AudioRoute.SPEAKERPHONE -> R.drawable.roomkit_icon_speaker_primary
+                    else -> R.drawable.roomkit_icon_earpiece_primary
+                },
+            ),
         )
     }
 

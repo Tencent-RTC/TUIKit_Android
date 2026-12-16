@@ -1,8 +1,11 @@
 package com.tencent.qcloud.tuikit.tuicallkit.common
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.Application
+import android.app.KeyguardManager
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import java.lang.ref.WeakReference
 
@@ -13,12 +16,6 @@ internal object CallKitContext {
 
     @Volatile
     private var topActivity: WeakReference<Activity>? = null
-
-    @Volatile
-    private var startedActivityCount = 0
-
-    @Volatile
-    private var resumedActivityCount = 0
 
     @Volatile
     private var lifecycleRegistered = false
@@ -32,17 +29,8 @@ internal object CallKitContext {
             lifecycleRegistered = true
             appContext.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
                 override fun onActivityResumed(activity: Activity) {
-                    resumedActivityCount += 1
                     topActivity = WeakReference(activity)
                     notifyTopActivityChanged(activity)
-                }
-
-                override fun onActivityStarted(activity: Activity) {
-                    startedActivityCount += 1
-                }
-
-                override fun onActivityStopped(activity: Activity) {
-                    startedActivityCount = (startedActivityCount - 1).coerceAtLeast(0)
                 }
 
                 override fun onActivityDestroyed(activity: Activity) {
@@ -53,9 +41,9 @@ internal object CallKitContext {
                 }
 
                 override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
-                override fun onActivityPaused(activity: Activity) {
-                    resumedActivityCount = (resumedActivityCount - 1).coerceAtLeast(0)
-                }
+                override fun onActivityStarted(activity: Activity) {}
+                override fun onActivityStopped(activity: Activity) {}
+                override fun onActivityPaused(activity: Activity) {}
                 override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
             })
         }
@@ -67,8 +55,26 @@ internal object CallKitContext {
 
     fun topActivity(): Activity? = topActivity?.get()
 
-    val isForeground: Boolean
-        get() = resumedActivityCount > 0
+    fun isAppRunningForeground(): Boolean {
+        val context = applicationContext ?: return false
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+        val processes = manager.runningAppProcesses ?: return false
+        return processes.any {
+            it.processName == context.packageName &&
+                it.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        }
+    }
+
+    fun isScreenLocked(): Boolean {
+        val context = applicationContext ?: return false
+        val manager = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager ?: return false
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
+            manager.isDeviceLocked
+        } else {
+            @Suppress("DEPRECATION")
+            manager.inKeyguardRestrictedInputMode()
+        }
+    }
 
     fun addTopActivityObserver(observer: (Activity?) -> Unit) {
         synchronized(activityObservers) { activityObservers.add(observer) }

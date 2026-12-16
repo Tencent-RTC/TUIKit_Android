@@ -10,6 +10,7 @@ import io.trtc.tuikit.atomicxcore.api.device.DeviceStatus
 import io.trtc.tuikit.atomicxcore.api.live.CoGuestLayoutTemplate
 import io.trtc.tuikit.atomicxcore.api.live.CoGuestStore
 import io.trtc.tuikit.atomicxcore.api.live.DeviceControlPolicy
+import io.trtc.tuikit.atomicxcore.api.live.HostListener
 import io.trtc.tuikit.atomicxcore.api.live.LiveSeatStore
 import io.trtc.tuikit.atomicxcore.api.live.LiveUserInfo
 import io.trtc.tuikit.atomicxcore.api.live.Role
@@ -78,9 +79,12 @@ class PusherCoGuestStore(
 
     private val toastMessages = MutableSharedFlow<String>(extraBufferCapacity = 16)
     internal val toasts = toastMessages.asSharedFlow()
+    private val mutableApplicationReceived = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    internal val applicationReceived = mutableApplicationReceived.asSharedFlow()
 
     private var scope: CoroutineScope? = null
     private var subscribeJob: Job? = null
+    private var hostListener: HostListener? = null
     private var layoutOperationID: UUID? = null
     private var isConnected = false
     private var pendingDesiredLayout: CoGuestLayoutTemplate? = CoGuestLayoutTemplate.dynamicLayout
@@ -91,6 +95,15 @@ class PusherCoGuestStore(
         val activeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = activeScope
         pendingDesiredLayout = state.value.layout
+        val listener = object : HostListener() {
+            override fun onGuestApplicationReceived(guestUser: LiveUserInfo) {
+                activeScope.launch {
+                    if (scope === activeScope) mutableApplicationReceived.tryEmit(guestUser.userID)
+                }
+            }
+        }
+        hostListener = listener
+        sdkStore.addHostListener(listener)
         val sdkState = sdkStore.coGuestState
         subscribeJob = activeScope.launch {
             combine(
@@ -111,6 +124,8 @@ class PusherCoGuestStore(
         isConnected = false
         layoutOperationID = null
         pendingDesiredLayout = null
+        hostListener?.let(sdkStore::removeHostListener)
+        hostListener = null
         subscribeJob?.cancel()
         subscribeJob = null
         scope?.cancel()
@@ -128,10 +143,6 @@ class PusherCoGuestStore(
     override fun selectLayout(layout: CoGuestLayoutTemplate) {
         val current = mutableState.value
         if (scope == null || layout !in pusherCoGuestLayouts || layout == current.layout || current.isUpdatingLayout) return
-        if (current.connected.size > layout.pusherGuestCapacity) {
-            toastMessages.tryEmit(string(R.string.livekit_pusher_coguest_error_capacity))
-            return
-        }
         pendingDesiredLayout = layout
         if (!isConnected) return
         updateLayout(layout, current.layout)
@@ -152,6 +163,12 @@ class PusherCoGuestStore(
     override fun acceptApplication(userID: String) {
         if (rejectWhenFull()) return
         perform(userID) { sdkStore.acceptApplication(userID, it) }
+    }
+
+    fun rejectApplications(userIDs: List<String>) {
+        userIDs.forEach { userID ->
+            perform(userID) { sdkStore.rejectApplication(userID, it) }
+        }
     }
 
     override fun invite(userID: String) {
@@ -179,17 +196,15 @@ class PusherCoGuestStore(
             name,
         )
         perform(userID, successMessage) { callback ->
-            if (!user.allowOpenMicrophone) seatStore.openRemoteMicrophone(
-                userID, DeviceControlPolicy.UNLOCK_ONLY, callback
-            )
+            if (!user.allowOpenMicrophone) seatStore.openRemoteMicrophone(userID, DeviceControlPolicy.UNLOCK_ONLY,
+                callback)
             else seatStore.closeRemoteMicrophone(userID, callback)
         }
     }
 
     private fun microphoneToastName(user: User): String {
-        val normalized =
-            user.userName.splitToSequence(Regex("[\\s\\p{Z}]+")).filter { it.isNotEmpty() }.joinToString(" ")
-                .ifEmpty { user.userID }
+        val normalized = user.userName.splitToSequence(Regex("[\\s\\p{Z}]+")).filter { it.isNotEmpty() }.joinToString(
+            " ").ifEmpty { user.userID }
         val iterator = BreakIterator.getCharacterInstance().apply { setText(normalized) }
         var end = iterator.first()
         repeat(8) {
@@ -239,9 +254,8 @@ class PusherCoGuestStore(
         },
     )
 
-    private fun finishLayoutUpdate(
-        operationID: UUID, layout: CoGuestLayoutTemplate, error: String?, activeScope: CoroutineScope
-    ) {
+    private fun finishLayoutUpdate(operationID: UUID, layout: CoGuestLayoutTemplate, error: String?,
+                                   activeScope: CoroutineScope) {
         activeScope.launch {
             if (scope !== activeScope || layoutOperationID != operationID) return@launch
             layoutOperationID = null
@@ -266,16 +280,14 @@ class PusherCoGuestStore(
 
             override fun onFailure(code: Int, desc: String) {
                 logger.error("co-guest operation failed: userID=$userID, code=$code, desc=$desc")
-                finishUserOperation(
-                    userID, string(R.string.livekit_pusher_coguest_error_operation_failed), activeScope, null
-                )
+                finishUserOperation(userID, string(R.string.livekit_pusher_coguest_error_operation_failed), activeScope,
+                    null)
             }
         })
     }
 
-    private fun finishUserOperation(
-        userID: String, error: String?, activeScope: CoroutineScope, successMessage: String?
-    ) {
+    private fun finishUserOperation(userID: String, error: String?, activeScope: CoroutineScope,
+                                    successMessage: String?) {
         activeScope.launch {
             if (scope !== activeScope) return@launch
             val current = mutableState.value
@@ -365,21 +377,17 @@ private data class PusherLayoutConfiguration(
 
 private val CoGuestLayoutTemplate.pusherConfiguration: PusherLayoutConfiguration
     get() = when (this) {
-        CoGuestLayoutTemplate.floatLayout -> PusherLayoutConfiguration(
-            R.string.livekit_coguest_layout_floating, R.drawable.livekit_pusher_coguest_layout_floating, 6, false
-        )
+        CoGuestLayoutTemplate.floatLayout -> PusherLayoutConfiguration(R.string.livekit_coguest_layout_floating,
+            R.drawable.livekit_pusher_coguest_layout_floating, 6, false)
 
-        CoGuestLayoutTemplate.dynamicLayout -> PusherLayoutConfiguration(
-            R.string.livekit_coguest_layout_grid2, R.drawable.livekit_pusher_coguest_layout_grid2, 8, false
-        )
+        CoGuestLayoutTemplate.dynamicLayout -> PusherLayoutConfiguration(R.string.livekit_coguest_layout_grid2,
+            R.drawable.livekit_pusher_coguest_layout_grid2, 8, false)
 
-        CoGuestLayoutTemplate.columnLayout -> PusherLayoutConfiguration(
-            R.string.livekit_coguest_layout_fixed, R.drawable.livekit_pusher_coguest_layout_fixed, 6, true
-        )
+        CoGuestLayoutTemplate.columnLayout -> PusherLayoutConfiguration(R.string.livekit_coguest_layout_fixed,
+            R.drawable.livekit_pusher_coguest_layout_fixed, 6, true)
 
-        CoGuestLayoutTemplate.gridLayout -> PusherLayoutConfiguration(
-            R.string.livekit_coguest_layout_grid9, R.drawable.livekit_pusher_coguest_layout_grid9, 8, true
-        )
+        CoGuestLayoutTemplate.gridLayout -> PusherLayoutConfiguration(R.string.livekit_coguest_layout_grid9,
+            R.drawable.livekit_pusher_coguest_layout_grid9, 8, true)
 
         else -> PusherLayoutConfiguration(0, 0, 0, false)
     }

@@ -13,8 +13,10 @@
 
     <androidx.appcompat.widget.AppCompatTextView
         android:id="@+id/tv_marker"
-        android:layout_width="18dp"
+        android:layout_width="32dp"
         android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:singleLine="true"
         android:gravity="center"
         android:textColor="#61FFFFFF"
         android:textSize="15sp" />
@@ -23,7 +25,7 @@
         android:id="@+id/iv_head"
         android:layout_width="@dimen/livekit_audience_avatar_size"
         android:layout_height="@dimen/livekit_audience_avatar_size"
-        android:layout_marginStart="14dp"
+        android:layout_marginStart="0dp"
         android:scaleType="centerCrop" />
 
     <androidx.appcompat.widget.AppCompatTextView

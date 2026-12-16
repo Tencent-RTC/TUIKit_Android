@@ -92,17 +92,15 @@ class LiveBottomToolbarView @JvmOverloads constructor(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val minimum = resources.getDimension(R.dimen.livekit_pusher_living_toolbar_action_width)
         val fixedSpacing = resources.getDimensionPixelSize(
-            R.dimen.livekit_pusher_living_toolbar_pk_inset
-        ) + resources.getDimensionPixelSize(
-            R.dimen.livekit_pusher_living_toolbar_pk_gap
-        ) + 4 * resources.getDimensionPixelSize(R.dimen.livekit_pusher_living_toolbar_action_gap)
+            R.dimen.livekit_pusher_living_toolbar_pk_inset) + resources.getDimensionPixelSize(
+            R.dimen.livekit_pusher_living_toolbar_pk_gap) + 4 * resources.getDimensionPixelSize(
+            R.dimen.livekit_pusher_living_toolbar_action_gap)
         val available =
             (MeasureSpec.getSize(widthMeasureSpec) - fixedSpacing).toFloat().coerceAtLeast(minimum * actions.size)
         val labelSize = resources.getDimension(R.dimen.livekit_pusher_living_toolbar_label_size)
         val preferred = actionLabels.map { label ->
-            maxOf(
-                minimum, kotlin.math.ceil(label.paint.measureText(label.text.toString()) * labelSize / label.textSize)
-            )
+            maxOf(minimum,
+                kotlin.math.ceil(label.paint.measureText(label.text.toString()) * labelSize / label.textSize))
         }
         val extra = preferred.sum() - minimum * actions.size
         val ratio = if (extra > 0) ((available - minimum * actions.size) / extra).coerceIn(0f, 1f) else 1f
@@ -148,8 +146,7 @@ class LiveBottomToolbarView @JvmOverloads constructor(
         return PointF(
             toolbarLocation[0] + moreAction.left + moreAction.width / 2f - targetLocation[0],
             toolbarLocation[1] + moreAction.top - resources.getDimension(
-                R.dimen.livekit_pusher_living_toolbar_like_origin_offset
-            ) - targetLocation[1],
+                R.dimen.livekit_pusher_living_toolbar_like_origin_offset) - targetLocation[1],
         )
     }
 }

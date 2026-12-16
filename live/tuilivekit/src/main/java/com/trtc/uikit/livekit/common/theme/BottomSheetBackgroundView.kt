@@ -1,6 +1,9 @@
 package com.trtc.uikit.livekit.common.theme
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.view.LayoutInflater
+import java.io.Closeable
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -14,6 +17,42 @@ import android.util.AttributeSet
 import android.widget.FrameLayout
 import androidx.core.content.ContextCompat
 import com.trtc.uikit.livekit.R
+
+internal data class BottomSheetGlowPalette(val deep: Int, val mid: Int, val light: Int)
+
+/** Each voice-room root owns its context; Dialog theme wrappers retain the same scope. */
+internal class BottomSheetThemeContext(context: Context) : ContextWrapper(context) {
+    private val listeners = mutableSetOf<() -> Unit>()
+    private val inflater by lazy { LayoutInflater.from(baseContext).cloneInContext(this) }
+
+    var glowPalette: BottomSheetGlowPalette? = null
+        set(value) {
+            if (value == field) return
+            field = value
+            listeners.toList().forEach { it() }
+        }
+
+    override fun getSystemService(name: String): Any? =
+        if (name == LAYOUT_INFLATER_SERVICE) inflater else super.getSystemService(name)
+
+    fun subscribe(listener: () -> Unit): Closeable {
+        listeners += listener
+        return Closeable { listeners -= listener }
+    }
+
+    companion object {
+        fun find(context: Context): BottomSheetThemeContext? {
+            var current = context
+            while (true) {
+                if (current is BottomSheetThemeContext) return current
+                if (current !is ContextWrapper) return null
+                val base = current.baseContext
+                if (base === current) return null
+                current = base
+            }
+        }
+    }
+}
 
 class BottomSheetBackgroundView @JvmOverloads constructor(
     context: Context,
@@ -56,6 +95,40 @@ class BottomSheetBackgroundView @JvmOverloads constructor(
     private val handleTop = resources.getDimension(R.dimen.livekit_bottom_sheet_handle_top)
     private val handleRadius = resources.getDimension(R.dimen.livekit_bottom_sheet_handle_radius)
     private val brandLineHeight = resources.getDimension(R.dimen.livekit_bottom_sheet_brand_line_height)
+
+    private var glowPalette = BottomSheetThemeContext.find(context)?.glowPalette
+    private var themeBinding: Closeable? = null
+
+    private fun glowColor(original: Int, channel: Int?): Int = if (channel == null) original else Color.argb(
+        Color.alpha(original), Color.red(channel), Color.green(channel), Color.blue(channel),
+    )
+
+    private fun updateGlowPalette() {
+        glowPalette = BottomSheetThemeContext.find(context)?.glowPalette
+        blueShadowPaint.setShadowLayer(
+            resources.getDimension(R.dimen.livekit_bottom_sheet_blue_shadow_radius), 0f,
+            -resources.getDimension(R.dimen.livekit_bottom_sheet_blue_shadow_offset_y),
+            glowColor(color(R.color.livekit_bottom_sheet_blue_shadow), glowPalette?.mid),
+        )
+        brandLinePaint.setShadowLayer(
+            resources.getDimension(R.dimen.livekit_bottom_sheet_brand_line_glow_radius), 0f, 0f,
+            glowColor(color(R.color.livekit_bottom_sheet_brand_line_glow), glowPalette?.mid),
+        )
+        invalidate()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        themeBinding?.close()
+        themeBinding = BottomSheetThemeContext.find(context)?.subscribe { updateGlowPalette() }
+        updateGlowPalette()
+    }
+
+    override fun onDetachedFromWindow() {
+        themeBinding?.close()
+        themeBinding = null
+        super.onDetachedFromWindow()
+    }
 
     private val bottomGlowColor = color(R.color.livekit_bottom_sheet_bottom_glow)
 
@@ -151,7 +224,14 @@ class BottomSheetBackgroundView @JvmOverloads constructor(
         washShader?.let { drawShader(canvas, it) }
 
         drawBottomGlow(canvas)
-        decorations.forEach { drawBokeh(canvas, it) }
+        decorations.forEachIndexed { index, bokeh ->
+            val channel = when (index) {
+                2 -> glowPalette?.deep
+                1, 3 -> glowPalette?.light
+                else -> glowPalette?.mid
+            }
+            drawBokeh(canvas, bokeh, channel)
+        }
 
         canvas.drawRect(0f, 0f, bounds.width(), 1f, innerTopLinePaint)
 
@@ -200,15 +280,15 @@ class BottomSheetBackgroundView @JvmOverloads constructor(
             39f * density * horizontalScale, bounds.height() - 40f * density, 39f * density * horizontalScale + width,
             bounds.height() - 40f * density + height
         )
-        drawEllipticalGlow(canvas, scratchRect, bottomGlowColor, BOTTOM_GLOW_END_STOP)
+        drawEllipticalGlow(canvas, scratchRect, glowColor(bottomGlowColor, glowPalette?.mid), BOTTOM_GLOW_END_STOP)
     }
 
-    private fun drawBokeh(canvas: Canvas, bokeh: Bokeh) {
+    private fun drawBokeh(canvas: Canvas, bokeh: Bokeh, channel: Int?) {
         val size = bokeh.size * density
         val left = bokeh.x * density * horizontalScale
         val top = bokeh.yOffset * density + bokeh.heightRatio * bounds.height()
         scratchRect.set(left, top, left + size * horizontalScale, top + size)
-        drawEllipticalGlow(canvas, scratchRect, bokeh.color, bokeh.endStop)
+        drawEllipticalGlow(canvas, scratchRect, glowColor(bokeh.color, channel), bokeh.endStop)
     }
 
     /**
@@ -237,8 +317,8 @@ class BottomSheetBackgroundView @JvmOverloads constructor(
         val left = bounds.width() * BRAND_LINE_START_RATIO
         brandLinePaint.shader = LinearGradient(
             left, 0f, left + lineWidth, 0f, intArrayOf(
-                Color.TRANSPARENT, color(R.color.livekit_bottom_sheet_brand_line_start),
-                color(R.color.livekit_bottom_sheet_brand_line_end), Color.TRANSPARENT
+                Color.TRANSPARENT, glowColor(color(R.color.livekit_bottom_sheet_brand_line_start), glowPalette?.mid),
+                glowColor(color(R.color.livekit_bottom_sheet_brand_line_end), glowPalette?.light), Color.TRANSPARENT
             ), floatArrayOf(0f, BRAND_LINE_START_STOP, BRAND_LINE_END_STOP, 1f), Shader.TileMode.CLAMP
         )
         canvas.drawRect(left, 0f, left + lineWidth, brandLineHeight, brandLinePaint)

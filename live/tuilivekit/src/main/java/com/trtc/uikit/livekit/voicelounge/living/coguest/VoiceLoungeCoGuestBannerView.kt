@@ -11,9 +11,9 @@ import android.widget.ImageView
 import android.widget.TextView
 import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.common.theme.LiveTheme
-import com.trtc.uikit.livekit.common.theme.LiveToast
 import com.trtc.uikit.livekit.voicelounge.MATCH
 import com.trtc.uikit.livekit.voicelounge.VoiceLoungeBag
+import com.trtc.uikit.livekit.voicelounge.VoiceLoungeFont
 import com.trtc.uikit.livekit.voicelounge.WRAP
 import com.trtc.uikit.livekit.voicelounge.addTo
 import com.trtc.uikit.livekit.voicelounge.dp
@@ -35,15 +35,13 @@ internal class VoiceLoungeCoGuestBannerView(
         INVITATION, REQUESTING, LEAVING,
     }
 
-    private val hasCloseButton: Boolean = kind != Kind.REQUESTING
-
     private val barView = FrameLayout(context)
     private val iconView = ImageView(context)
-    private val titleLabel = voiceLoungeText(context, LiveTheme.TextRole.BODY)
+    private val titleLabel =
+        voiceLoungeText(context, LiveTheme.TextRole.BODY, sizeOffset = VoiceLoungeFont.LIVING_OFFSET)
     private val actionButton = TextView(context)
     private val closeButton = ImageView(context)
     private val bag = VoiceLoungeBag()
-    private val autoHideRunnable = Runnable { hide() }
 
     private val coGuest: VoiceLoungeCoGuestStore get() = store.coGuest
 
@@ -51,8 +49,8 @@ internal class VoiceLoungeCoGuestBannerView(
         addView(barView, frameParams(MATCH, MATCH, end = dp(CLOSE_SIZE + CLOSE_GAP)))
         addView(closeButton, frameParams(dp(CLOSE_SIZE), dp(CLOSE_SIZE), Gravity.CENTER_VERTICAL or Gravity.END))
         val iconSize = dp(if (kind == Kind.REQUESTING) 20 else 22)
-        val actionWidth = dp(if (hasCloseButton) 84 else 68)
-        val actionHeight = dp(if (hasCloseButton) 40 else 36)
+        val actionWidth = dp(84)
+        val actionHeight = dp(40)
         barView.addView(iconView, frameParams(iconSize, iconSize, Gravity.CENTER_VERTICAL, start = dp(18)))
         barView.addView(
             actionButton, frameParams(actionWidth, actionHeight, Gravity.CENTER_VERTICAL or Gravity.END, end = dp(8))
@@ -72,20 +70,20 @@ internal class VoiceLoungeCoGuestBannerView(
         titleLabel.singleLineEnd()
         titleLabel.text = context.getString(
             when (kind) {
-                Kind.INVITATION -> R.string.livekit_voiceroom_comic_invite_bar_title
-                Kind.REQUESTING -> R.string.livekit_voiceroom_comic_retract_title
-                Kind.LEAVING -> R.string.livekit_voiceroom_comic_leave_title
+                Kind.INVITATION -> R.string.livekit_voicelounge_comic_invite_bar_title
+                Kind.REQUESTING -> R.string.livekit_voicelounge_comic_applying_title
+                Kind.LEAVING -> R.string.livekit_voicelounge_comic_leave_title
             },
         )
         actionButton.text = context.getString(
             when (kind) {
-                Kind.INVITATION -> R.string.livekit_voiceroom_comic_connect
-                Kind.REQUESTING -> R.string.livekit_voiceroom_comic_retract
-                Kind.LEAVING -> R.string.livekit_voiceroom_comic_leave_confirm
+                Kind.INVITATION -> R.string.livekit_voicelounge_comic_connect
+                Kind.REQUESTING -> R.string.livekit_voicelounge_comic_applying_cancel
+                Kind.LEAVING -> R.string.livekit_voicelounge_comic_leave_confirm
             },
         )
         actionButton.setTextColor(Color.WHITE)
-        actionButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        actionButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         actionButton.typeface = Typeface.DEFAULT_BOLD
         actionButton.gravity = Gravity.CENTER
         actionButton.includeFontPadding = false
@@ -95,7 +93,6 @@ internal class VoiceLoungeCoGuestBannerView(
         closeButton.background = ovalDrawable(VoiceLoungeColor.floatingBar)
         val pad = dp(9)
         closeButton.setPadding(pad, pad, pad, pad)
-        closeButton.visibility = if (hasCloseButton) View.VISIBLE else View.GONE
         actionButton.setOnClickListener { tapAction() }
         closeButton.setOnClickListener { tapClose() }
     }
@@ -122,7 +119,6 @@ internal class VoiceLoungeCoGuestBannerView(
 
     override fun onDetachedFromWindow() {
         bag.clear()
-        removeCallbacks(autoHideRunnable)
         super.onDetachedFromWindow()
     }
 
@@ -152,28 +148,23 @@ internal class VoiceLoungeCoGuestBannerView(
             is VoiceLoungeCoGuestStore.InvitationEvent.Cancelled -> {
                 if (visibility != View.VISIBLE) return
                 hide()
-                LiveToast.show(context, context.getString(R.string.livekit_voiceroom_comic_invite_cancelled))
             }
         }
     }
 
     private fun show() {
         val skin = store.skin
-        actionButton.background = roundedDrawable(skin.mid, (if (hasCloseButton) dp(20) else dp(18)).toFloat())
-        iconView.tint(skin.light)
-        closeButton.tint(skin.light)
+        actionButton.background = roundedDrawable(skin.mid, dp(20).toFloat())
+        val iconColor = if (skin.id == "purple") skin.mid else skin.light
+        iconView.tint(iconColor)
+        closeButton.tint(iconColor)
         animate().cancel()
         visibility = View.VISIBLE
         alpha = 0f
         animate().alpha(1f).setDuration(ANIMATION_MS).start()
-        if (kind == Kind.REQUESTING) {
-            removeCallbacks(autoHideRunnable)
-            postDelayed(autoHideRunnable, AUTO_HIDE_DELAY_MS)
-        }
     }
 
     private fun hide() {
-        removeCallbacks(autoHideRunnable)
         if (visibility != View.VISIBLE) return
         animate().cancel()
         animate().alpha(0f).setDuration(ANIMATION_MS).withEndAction { visibility = View.GONE }.start()
@@ -184,6 +175,5 @@ internal class VoiceLoungeCoGuestBannerView(
         private const val CLOSE_SIZE = 36
         private const val CLOSE_GAP = 8
         private const val ANIMATION_MS = 200L
-        private const val AUTO_HIDE_DELAY_MS = 6_000L
     }
 }

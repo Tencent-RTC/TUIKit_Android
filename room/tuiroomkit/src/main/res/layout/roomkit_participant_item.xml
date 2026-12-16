@@ -55,7 +55,7 @@
             android:textSize="@dimen/roomkit_fs_xs"
             android:textStyle="bold"
             android:textColor="@color/roomkit_role_owner_fg"
-            android:text="@string/roomkit_participants_owner"
+            android:text="@string/roomkit_common_host"
             android:id="@+id/item_owner_tag"
             android:layout_width="wrap_content"
             android:layout_height="18dp"

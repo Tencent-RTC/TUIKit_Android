@@ -6,9 +6,11 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.AppCompatTextView
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.popup.RoomPopup
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import io.trtc.tuikit.atomicxcore.api.room.RoomInfo
 import io.trtc.tuikit.atomicxcore.api.room.RoomStore
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +53,20 @@ class RoomInfoView @JvmOverloads constructor(
 
     private var infoPopup: RoomPopup? = null
 
+    private fun applyTheme() {
+        chip.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_info_card)
+        findViewById<View>(R.id.room_info_divider).background =
+            AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_divider)
+        caret.setImageDrawable(
+            AppCompatResources.getDrawable(
+                context,
+                if (isDetailOpen) R.drawable.roomkit_icon_collapse_accent else R.drawable.roomkit_icon_collapse_tertiary,
+            ),
+        )
+        roomNameText.setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.roomkit_fg_primary))
+        elapsedText.setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.roomkit_fg_secondary))
+    }
+
     private fun showInfoPopup() {
         if (roomID.isBlank()) return
         val popup = infoPopup ?: RoomPopup(context).also { infoPopup = it }
@@ -68,9 +84,11 @@ class RoomInfoView @JvmOverloads constructor(
             .rotation(if (open) 180f else 0f)
             .setDuration(250L)
             .start()
-        caret.setImageResource(
-            if (open) R.drawable.roomkit_icon_collapse_accent
-            else R.drawable.roomkit_icon_collapse_tertiary
+        caret.setImageDrawable(
+            AppCompatResources.getDrawable(
+                context,
+                if (open) R.drawable.roomkit_icon_collapse_accent else R.drawable.roomkit_icon_collapse_tertiary,
+            ),
         )
     }
 
@@ -81,12 +99,16 @@ class RoomInfoView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
         if (roomID.isNotBlank()) observeRoom()
         removeCallbacks(elapsedTicker)
         post(elapsedTicker)
     }
 
     override fun onDetachedFromWindow() {
+        infoPopup?.dismiss()
+        infoPopup = null
         subscribeJob?.cancel()
         subscribeJob = null
         removeCallbacks(elapsedTicker)

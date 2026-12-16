@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="roomkit_fg_primary">#FFF2F2F2</color>
+    <color name="roomkit_fg_secondary">#FF9A9A9A</color>
+    <color name="roomkit_fg_tertiary">#FF6E6E6E</color>
+    <color name="roomkit_fg_icon">#FFC6C6C6</color>
+    <color name="roomkit_fg_avatar">#FFF2F2F2</color>
+    <color name="roomkit_fg_on_accent">#FFFFFFFF</color>
+    <color name="roomkit_fg_on_danger">#FFFFFFFF</color>
+    <color name="roomkit_fg_on_media">#FFFFFFFF</color>
+    <color name="roomkit_fg_on_media_muted">#C7FFFFFF</color>
+    <color name="roomkit_bg_on_media">#73000000</color>
+    <color name="roomkit_bg_on_media_strong">#9E000000</color>
+    <color name="roomkit_border_on_media">#1FFFFFFF</color>
+    <color name="roomkit_bg_hover_on_media">#29FFFFFF</color>
+    <color name="roomkit_bg_press_on_media">#3DFFFFFF</color>
+    <color name="roomkit_control_knob">#FFFFFFFF</color>
+
+    <color name="roomkit_bg_canvas">#FF0A0A0A</color>
+    <color name="roomkit_bg_form_canvas">#FF0A0A0A</color>
+    <color name="roomkit_bg_surface">#FF1C1C1C</color>
+    <color name="roomkit_bg_surface_2">#FF2A2A2A</color>
+    <color name="roomkit_bg_inset">#FF050505</color>
+    <color name="roomkit_bg_raised">#FF333333</color>
+    <color name="roomkit_bg_avatar">#FF3A3A3A</color>
+    <color name="roomkit_bg_camera">#FF161616</color>
+    <color name="roomkit_bg_inverse">#FF000000</color>
+    <color name="roomkit_bg_glass">#EB1C1C1C</color>
+    <color name="roomkit_bg_overlay">#94000000</color>
+    <color name="roomkit_bg_popover">#F71C1C1C</color>
+    <color name="roomkit_bg_popover_solid">#FC1C1C1C</color>
+    <color name="roomkit_bg_video">#FF16181A</color>
+    <color name="roomkit_bg_control">#0FF2F2F2</color>
+    <color name="roomkit_meeting_bg">#FF0A0A0A</color>
+    <color name="roomkit_shell_bg">#FF0A0A0A</color>
+    <color name="roomkit_scene_bg">#FF0A0A0A</color>
+
+    <color name="roomkit_bg_hover">#0FF2F2F2</color>
+    <color name="roomkit_bg_hover_strong">#1AF2F2F2</color>
+    <color name="roomkit_bg_press">#1FF2F2F2</color>
+    <color name="roomkit_border">#1FF2F2F2</color>
+    <color name="roomkit_border_subtle">#14F2F2F2</color>
+    <color name="roomkit_info_line">#0FF2F2F2</color>
+    <color name="roomkit_border_strong">#2EF2F2F2</color>
+    <color name="roomkit_scrollbar_thumb">#38F2F2F2</color>
+
+    <color name="roomkit_accent">#FF0071E3</color>
+    <color name="roomkit_accent_soft">#240071E3</color>
+    <color name="roomkit_accent_soft_strong">#380071E3</color>
+    <color name="roomkit_accent_border">#470071E3</color>
+    <color name="roomkit_accent_hover">#FF016BD6</color>
+    <color name="roomkit_danger">#FFFF453A</color>
+    <color name="roomkit_danger_strong">#FFFF3B30</color>
+    <color name="roomkit_danger_hover">#FFF04237</color>
+    <color name="roomkit_danger_soft">#24FF453A</color>
+    <color name="roomkit_danger_soft_strong">#38FF453A</color>
+    <color name="roomkit_warning">#FFFF9F0A</color>
+    <color name="roomkit_success">#FF34C759</color>
+    <color name="roomkit_success_fg">#FFB8E6C8</color>
+
+    <color name="roomkit_role_auth">#FFBA68C8</color>
+    <color name="roomkit_role_auth_soft">#2EBA68C8</color>
+    <color name="roomkit_role_owner_soft">#FF162D44</color>
+    <color name="roomkit_role_owner_soft_fg">#FF4D9CEB</color>
+    <color name="roomkit_role_admin_soft">#FF493618</color>
+    <color name="roomkit_role_admin_soft_fg">#FFFF9F0A</color>
+    <color name="roomkit_role_self_bg">#FF313131</color>
+    <color name="roomkit_role_self_fg">#FF9A9A9A</color>
+
+    <color name="roomkit_bubble_self_bg">#FF0071E3</color>
+    <color name="roomkit_bubble_self_fg">#FFFFFFFF</color>
+    <color name="roomkit_bubble_other_bg">#1AF2F2F2</color>
+    <color name="roomkit_bubble_other_fg">#FFF2F2F2</color>
+
+    <color name="roomkit_tile_chip_bg">#9E707074</color>
+    <color name="roomkit_tile_chip_bg_hover">#C7848488</color>
+    <color name="roomkit_focus_ring">#8C0071E3</color>
+    <color name="roomkit_focus_ring_danger">#8CFF453A</color>
+    <color name="roomkit_toggle_off">#FF9A9AA0</color>
+    <color name="roomkit_toggle_off_hover">#FF9A9AA0</color>
+    <color name="roomkit_shadow_color">#FF000000</color>
+    <color name="roomkit_shadow_md">#66000000</color>
+    <color name="roomkit_shadow_lg">#8C000000</color>
+    <color name="roomkit_toggle_knob_shadow">#38000000</color>
+    <color name="roomkit_toggle_knob_shadow_sm">#40000000</color>
+    <color name="roomkit_transcript_jump_shadow">#2E000000</color>
+
+    <color name="roomkit_ico_slash">#FFFF453A</color>
+    <color name="roomkit_lock_fill">#1AA0A6B0</color>
+    <color name="roomkit_lock_border">#66A0A6B0</color>
+    <color name="roomkit_lock_chip">#29A0A6B0</color>
+    <color name="roomkit_lock_badge_bg">#33A0A6B0</color>
+    <color name="roomkit_lock_badge_border">#4DA0A6B0</color>
+    <color name="roomkit_lock_title">#FFA8ADB5</color>
+    <color name="roomkit_lock_sub">#FF848A93</color>
+
+    <color name="roomkit_dialog_nav_bar">#FFA7A7A7</color>
+    <color name="roomkit_drag_handle">#2EF2F2F2</color>
+    <color name="roomkit_popup_border">#1AF2F2F2</color>
+    <color name="roomkit_toast_bg">#BF000000</color>
+    <color name="roomkit_bg_sheet">#FA1C1C1C</color>
+    <color name="roomkit_danger_faint">#14FF453A</color>
+    <color name="roomkit_warning_soft">#24FF9F0A</color>
+    <color name="roomkit_success_border">#D934C759</color>
+    <color name="roomkit_bg_share_placeholder">#FF000000</color>
+    <color name="roomkit_copy_success_bg">#1F34C759</color>
+    <color name="roomkit_room_info_copied_bg">#2434C759</color>
+    <color name="roomkit_copy_success_fg">#FF5AD078</color>
+    <color name="roomkit_wheel_item">#61F2F2F2</color>
+    <color name="roomkit_user_picker_check_border">#38F2F2F2</color>
+    <color name="roomkit_bg_page_indicator">#6B000000</color>
+    <color name="roomkit_control_knob_shadow">#1F000000</color>
+    <color name="roomkit_permission_badge_bg">#FF000000</color>
+
+    <color name="roomkit_caption_overlay_bg">#94101218</color>
+    <color name="roomkit_caption_overlay_shadow">#38000000</color>
+    <color name="roomkit_caption_overlay_border">#1FFFFFFF</color>
+    <color name="roomkit_caption_name">#EBFFFFFF</color>
+    <color name="roomkit_caption_translation">#9EFFFFFF</color>
+    <color name="roomkit_caption_transcribing">#80FFFFFF</color>
+</resources>

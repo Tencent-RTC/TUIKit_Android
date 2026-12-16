@@ -68,17 +68,18 @@ class RoomForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val appName = applicationInfo.loadLabel(packageManager).toString()
-        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        val appContext = applicationContext
+        val appName = appContext.applicationInfo.loadLabel(appContext.packageManager).toString()
+        val manager = appContext.getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, appName, NotificationManager.IMPORTANCE_LOW)
             )
         }
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(applicationInfo.icon)
+        val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
+            .setSmallIcon(appContext.applicationInfo.icon)
             .setContentTitle(appName)
-            .setContentText(getString(R.string.roomkit_foreground_service_running))
+            .setContentText(appContext.getString(R.string.roomkit_foreground_service_running))
             .build()
         val type = intent?.getIntExtra(EXTRA_TYPE, 0) ?: 0
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && type != 0) {

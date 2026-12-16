@@ -14,6 +14,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
+import android.widget.ImageView
+import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.voicelounge.dp
 
 internal class VoiceLoungeLikeButton(context: Context, private val interactive: Boolean) : FrameLayout(context) {
@@ -22,7 +24,10 @@ internal class VoiceLoungeLikeButton(context: Context, private val interactive: 
     private val pressWrapper = FrameLayout(context)
     private val shadowView = ShadowCircleView(context)
     private val discView = GlassDiscView(context)
-    private val iconView = ThumbIconView(context)
+    private val iconView = ImageView(context).apply {
+        setImageResource(R.drawable.livekit_voicelounge_like_thumb)
+        scaleType = ImageView.ScaleType.FIT_XY
+    }
 
     init {
         isClickable = interactive
@@ -187,51 +192,6 @@ private class GlassDiscView(context: Context) : FrameLayout(context) {
         canvas.restoreToCount(saved)
         super.dispatchDraw(canvas)
         canvas.drawCircle(w / 2f, h / 2f, w / 2f - borderPaint.strokeWidth / 2f, borderPaint)
-    }
-}
-
-private class ThumbIconView(context: Context) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        style = Paint.Style.FILL
-    }
-    private val path = Path()
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        buildPath(w.toFloat(), h.toFloat())
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        canvas.drawPath(path, paint)
-    }
-
-    private fun buildPath(w: Float, h: Float) {
-        path.reset()
-        val sx = w / 24f
-        val sy = h / 24f
-        fun x(v: Float) = v * sx
-        fun y(v: Float) = v * sy
-
-        val r = 1.2f * sx
-        path.addRoundRect(x(2.5f), y(9f), x(7f), y(21f), r, r, Path.Direction.CW)
-
-        val hand = Path()
-        hand.moveTo(x(9f), y(19.4f))
-        hand.lineTo(x(9f), y(9.9f))
-        hand.cubicTo(x(9f), y(9.4f), x(9.2f), y(8.92f), x(9.56f), y(8.57f))
-        hand.lineTo(x(14.66f), y(3.55f))
-        hand.cubicTo(x(15.26f), y(2.95f), x(16.26f), y(3.13f), x(16.64f), y(3.89f))
-        hand.cubicTo(x(16.84f), y(4.29f), x(16.88f), y(4.75f), x(16.76f), y(5.19f))
-        hand.lineTo(x(15.9f), y(9f))
-        hand.lineTo(x(20.2f), y(9f))
-        hand.cubicTo(x(21.52f), y(9f), x(22.48f), y(10.25f), x(22.14f), y(11.52f))
-        hand.lineTo(x(20.28f), y(18.42f))
-        hand.quadTo(x(19.85f), y(20f), x(18.16f), y(20f))
-        hand.lineTo(x(10.6f), y(20f))
-        hand.cubicTo(x(9.72f), y(20f), x(9f), y(19.73f), x(9f), y(19.4f))
-        hand.close()
-        path.op(hand, Path.Op.UNION)
     }
 }
 

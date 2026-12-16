@@ -1,6 +1,7 @@
 package com.trtc.uikit.roomkit.base.popup
 
 import com.trtc.uikit.roomkit.R
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import android.app.Activity
 import android.content.Context
 import androidx.core.content.ContextCompat
@@ -37,22 +38,32 @@ class RoomPopup(context: Context) {
     private val activity: Activity
     private var suppressDismissCallback = false
     private var previousLightStatusBars: Boolean? = null
+    private var contentHeight = ContentHeight.FILL
 
     var onDismiss: ((DismissReason) -> Unit)? = null
 
     var heightFraction: Float = DEFAULT_HEIGHT_FRACTION
 
-    var panelBackgroundColor: Int = 0
-        set(value) { field = value; applyPanelBackground() }
+    private var customPanelBackgroundColor: Int? = null
+    private var customPanelBorderColor: Int? = null
+
+    var panelBackgroundColor: Int
+        get() = customPanelBackgroundColor ?: ContextCompat.getColor(dialog.context, R.color.roomkit_bg_surface)
+        set(value) { customPanelBackgroundColor = value; applyPanelBackground() }
 
     var panelBorderWidth: Int = 1
         set(value) { field = value; applyPanelBackground() }
 
-    var panelBorderColor: Int = 0
-        set(value) { field = value; applyPanelBackground() }
+    var panelBorderColor: Int
+        get() = customPanelBorderColor ?: ContextCompat.getColor(dialog.context, R.color.roomkit_popup_border)
+        set(value) { customPanelBorderColor = value; applyPanelBackground() }
 
     var showsHandleBar: Boolean = true
         set(value) { field = value; applyHandleBarVisibility() }
+
+    var closeOnMask: Boolean = true
+
+    var dragDismiss: Boolean = true
 
     init {
         require(context is Activity) { "RoomPopup requires an Activity context" }
@@ -65,17 +76,21 @@ class RoomPopup(context: Context) {
             orientation = LinearLayout.VERTICAL
         }
         handleArea = FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(20))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(12))
             addView(
                 View(context).apply {
-                    layoutParams = FrameLayout.LayoutParams(context.dp(36), context.dp(4), Gravity.CENTER)
+                    layoutParams = FrameLayout.LayoutParams(
+                        context.dp(36),
+                        context.dp(4),
+                        Gravity.CENTER_HORIZONTAL or Gravity.TOP,
+                    ).apply {
+                        topMargin = context.dp(8)
+                    }
                 },
             )
         }
-        panelBackgroundColor = ContextCompat.getColor(context, R.color.roomkit_bg_surface)
-        panelBorderColor = ContextCompat.getColor(context, R.color.roomkit_popup_border)
         contentContainer = ClampedFrame(context).apply {
-            maxHeightPx = (displayHeightPx * MAX_HEIGHT_FRACTION).toInt()
+            maxHeightPx = (displayHeightPx * DEFAULT_HEIGHT_FRACTION).toInt()
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         panelView.addView(handleArea)
@@ -103,6 +118,7 @@ class RoomPopup(context: Context) {
             if (!suppressDismissCallback) onDismiss?.invoke(DismissReason.MASK)
         }
         dialog.setOnDismissListener {
+            RoomTheme.unregister(dialog)
             suppressDismissCallback = false
             previousLightStatusBars?.let {
                 WindowCompat.getInsetsController(activity.window, activity.window.decorView)
@@ -115,16 +131,25 @@ class RoomPopup(context: Context) {
     }
 
     fun setContentView(view: View, height: ContentHeight = ContentHeight.FILL) {
+        contentHeight = height
         contentContainer.removeAllViews()
         contentContainer.addView(
             view,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
-        view.layoutParams.height = if (height == ContentHeight.AUTO) {
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        } else {
-            (displayHeightPx * heightFraction).toInt()
+        updateContentHeight()
+    }
+
+    private fun updateContentHeight() {
+        contentContainer.maxHeightPx = (displayHeightPx * minOf(heightFraction, 1f)).toInt()
+        val view = contentContainer.getChildAt(0) ?: return
+        val panelHeight = (displayHeightPx * heightFraction).toInt()
+        view.layoutParams.height = when (contentHeight) {
+            ContentHeight.AUTO -> ViewGroup.LayoutParams.WRAP_CONTENT
+            ContentHeight.FILL ->
+                (panelHeight - handleArea.layoutParams.height - panelView.paddingBottom).coerceAtLeast(0)
         }
+        view.requestLayout()
     }
 
     fun show() {
@@ -132,24 +157,26 @@ class RoomPopup(context: Context) {
         if (owner != null && (owner.isFinishing || owner.isDestroyed)) return
         applyStyle()
         applyBottomClearance()
+        dialog.setCancelable(closeOnMask)
+        behavior.isDraggable = dragDismiss
+        behavior.isHideable = dragDismiss
         dialog.window?.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+        if (!dialog.isShowing && previousLightStatusBars == null) {
+            previousLightStatusBars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                .isAppearanceLightStatusBars
+        }
         dialog.show()
-        dialog.window?.let {
-            WindowCompat.getInsetsController(it, it.decorView).isAppearanceLightStatusBars = true
-        }
-        WindowCompat.getInsetsController(activity.window, activity.window.decorView).let {
-            previousLightStatusBars = it.isAppearanceLightStatusBars
-            it.isAppearanceLightStatusBars = true
-        }
-        dialog.findViewById<View>(com.google.android.material.R.id.container)
-            ?.setBackgroundColor(ContextCompat.getColor(activity, R.color.roomkit_scrim))
+        RoomTheme.register(dialog) { applyTheme(onThemeChanged = true) }
+        applyTheme()
         behavior.state = BottomSheetBehavior.STATE_EXPANDED
     }
 
     private fun applyBottomClearance() {
         val navigationBarBottom = ViewCompat.getRootWindowInsets(activity.window.decorView)
             ?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
-        panelView.setPadding(0, 0, 0, max(navigationBarBottom, activity.dp(MIN_BOTTOM_CLEARANCE_DP)))
+        val clearance = if (heightFraction >= 1f) 0 else max(navigationBarBottom, activity.dp(MIN_BOTTOM_CLEARANCE_DP))
+        panelView.setPadding(0, 0, 0, clearance)
+        updateContentHeight()
     }
 
     fun dismiss() {
@@ -159,6 +186,28 @@ class RoomPopup(context: Context) {
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
         )
         dialog.dismiss()
+    }
+
+    private fun applyTheme(onThemeChanged: Boolean = false) {
+        applyStyle()
+        val useLightStatusBars = !RoomTheme.isNight(activity)
+        if (onThemeChanged) previousLightStatusBars = useLightStatusBars
+        dialog.window?.let { window ->
+            RoomTheme.applySystemBars(window)
+            if (heightFraction >= 1f) {
+                window.statusBarColor = ContextCompat.getColor(activity, R.color.roomkit_bg_surface)
+                window.navigationBarColor = panelBackgroundColor
+            } else {
+                window.navigationBarColor = ContextCompat.getColor(dialog.context, R.color.roomkit_bg_surface)
+            }
+        }
+        WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+            .isAppearanceLightStatusBars = useLightStatusBars
+        dialog.findViewById<View>(com.google.android.material.R.id.container)?.setBackgroundColor(
+            if (heightFraction >= 1f) ContextCompat.getColor(activity, R.color.roomkit_bg_surface)
+            else ContextCompat.getColor(activity, R.color.roomkit_scrim),
+        )
+        dialog.window?.decorView?.let(RoomTheme::applyToHierarchy)
     }
 
     private fun applyStyle() {
@@ -174,21 +223,19 @@ class RoomPopup(context: Context) {
     }
 
     private fun applyPanelBackground() {
+        val cornerRadius = if (heightFraction >= 1f) 0f else dialog.context.dp(16).toFloat()
         panelView.background = GradientDrawable().apply {
             setColor(panelBackgroundColor)
-            cornerRadii = floatArrayOf(
-                dialog.context.dp(16).toFloat(), dialog.context.dp(16).toFloat(),
-                dialog.context.dp(16).toFloat(), dialog.context.dp(16).toFloat(),
-                0f, 0f, 0f, 0f,
-            )
+            cornerRadii = floatArrayOf(cornerRadius, cornerRadius, cornerRadius, cornerRadius, 0f, 0f, 0f, 0f)
             setStroke(dialog.context.dp(panelBorderWidth), panelBorderColor)
         }
     }
 
     private fun applyHandleBarVisibility() {
         handleArea.visibility = if (showsHandleBar) View.VISIBLE else View.GONE
-        handleArea.layoutParams.height = if (showsHandleBar) dialog.context.dp(20) else 0
+        handleArea.layoutParams.height = if (showsHandleBar) dialog.context.dp(12) else 0
         handleArea.requestLayout()
+        updateContentHeight()
     }
 
     private inner class PanelView(context: Context) : LinearLayout(context) {
@@ -225,6 +272,5 @@ class RoomPopup(context: Context) {
 
     private companion object {
         const val DEFAULT_HEIGHT_FRACTION = 0.84f
-        const val MAX_HEIGHT_FRACTION = 0.9f
     }
 }

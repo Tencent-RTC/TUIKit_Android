@@ -24,6 +24,7 @@ import com.trtc.uikit.livekit.common.gift.send.GiftSendPanelView
 import com.trtc.uikit.livekit.common.like.LikeAnimationView
 import com.trtc.uikit.livekit.common.like.LikeUIStore
 import com.trtc.uikit.livekit.common.theme.LiveToast
+import com.trtc.uikit.livekit.common.theme.ScreenUtil
 import com.trtc.uikit.livekit.voicelounge.MATCH
 import com.trtc.uikit.livekit.voicelounge.VoiceLoungeBag
 import com.trtc.uikit.livekit.voicelounge.WRAP
@@ -31,7 +32,6 @@ import com.trtc.uikit.livekit.voicelounge.addTo
 import com.trtc.uikit.livekit.voicelounge.dp
 import com.trtc.uikit.livekit.voicelounge.frameParams
 import com.trtc.uikit.livekit.voicelounge.living.bottombar.VoiceLoungeBottomBar
-import com.trtc.uikit.livekit.voicelounge.living.aitranscriber.VoiceLoungeAITranscriberStore
 import com.trtc.uikit.livekit.voicelounge.living.barrage.VoiceLoungeNoticeStore
 import com.trtc.uikit.livekit.voicelounge.living.coguest.VoiceLoungeCoGuestBannerView
 import com.trtc.uikit.livekit.voicelounge.living.giftrank.VoiceLoungeGiftRankStore
@@ -51,10 +51,9 @@ import io.trtc.tuikit.atomicxcore.api.device.DeviceStore
 import io.trtc.tuikit.atomicxcore.api.live.LiveAudienceListener
 import io.trtc.tuikit.atomicxcore.api.live.LiveAudienceStore
 import io.trtc.tuikit.atomicxcore.api.live.LiveUserInfo
-import io.trtc.tuikit.atomicxcore.api.view.AtomicLiveView
-import io.trtc.tuikit.atomicxcore.api.view.AtomicLiveViewChangeAdapter
-import io.trtc.tuikit.atomicxcore.api.view.AtomicLiveViewType
-import io.trtc.tuikit.atomicxcore.api.view.UnitInfo
+import io.trtc.tuikit.atomicxcore.api.live.Role
+import io.trtc.tuikit.atomicxcore.api.live.VoiceLounge
+import io.trtc.tuikit.atomicxcore.api.login.LoginStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -64,6 +63,22 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
+private class VoiceLoungeGiftNoticeLayout(
+    barrageViewportHeight: Int,
+    barrageBottom: Int,
+    barrageContentHeight: Int,
+    minimumNoticeBottom: Int,
+    welcomeSpace: Int,
+    spacing: Int,
+) {
+    val barrageHeightLimit = minOf(
+        barrageViewportHeight / 2,
+        (barrageBottom - minimumNoticeBottom - welcomeSpace - spacing).coerceAtLeast(0),
+    )
+    private val visibleHeight = minOf(barrageContentHeight, barrageHeightLimit)
+    val noticeBottom = maxOf(minimumNoticeBottom, barrageBottom - visibleHeight - welcomeSpace - spacing)
+}
+
 internal class VoiceLoungeLivingView(
     context: Context,
     private val liveID: String,
@@ -71,20 +86,15 @@ internal class VoiceLoungeLivingView(
     giftRankStore: VoiceLoungeGiftRankStore,
     clock: VoiceLoungeLiveClock,
     livingActions: VoiceLoungeLivingActions,
-    transcriberStore: VoiceLoungeAITranscriberStore,
 ) : FrameLayout(context) {
     var onClose: (() -> Unit)? = null
 
     val role: VoiceLoungeRole = seatStore.role
-    val coreView = AtomicLiveView(
-        context, null, 0,
-        if (role == VoiceLoungeRole.HOST) AtomicLiveViewType.PUSH_VIEW else AtomicLiveViewType.PLAY_VIEW,
-    )
 
     private val backgroundView = VoiceLoungeBackgroundView(context)
     private val backgroundDimView = View(context)
     private val headerView = VoiceLoungeTopBar(context, role, liveID, seatStore.settings, giftRankStore, clock)
-    private val seatStage = VoiceLoungeSeatAreaView(context, seatStore, transcriberStore, livingActions)
+    private val seatStage = VoiceLoungeSeatAreaView(context, seatStore, livingActions)
     private val messageListView = BarrageStreamView(context)
     private val audienceWelcomeView = AudienceWelcomeView(context)
     private val bottomBar = VoiceLoungeBottomBar(context, liveID, seatStore, livingActions)
@@ -116,7 +126,6 @@ internal class VoiceLoungeLivingView(
     private var captureVolume = 100
     private val musicView = com.trtc.uikit.livekit.voicelounge.living.music.VoiceLoungeMusicView(context)
     private var isMusicActive = false
-    private var isHostPaused = false
     private var isInBackground = false
 
     private var activatedLiveID = ""
@@ -163,30 +172,12 @@ internal class VoiceLoungeLivingView(
 
     private val settings: VoiceLoungeSettings get() = seatStore.settings
 
-    private val hiddenSeatViewProvider = object : AtomicLiveViewChangeAdapter {
-        override fun onCreateUnitView(unitInfo: UnitInfo?): View? = null
-
-        override fun onUpdateUnitView(unitInfo: UnitInfo?, view: View?) = Unit
-
-        override fun onVideoViewFrameChanged(left: Float, top: Float, right: Float, bottom: Float) = Unit
-
-        override fun onVolumeChanged(unitInfo: UnitInfo?, volume: Int, view: View?) {
-            val userID = unitInfo?.userID.orEmpty()
-            if (userID.isEmpty()) return
-            post { seatStore.applyUnitVolume(userID, volume) }
-        }
-    }
-
     init {
         setBackgroundColor(rgb(0.06f, 0.07f, 0.10f))
         clipChildren = false
-        coreView.setViewChangeAdapter(hiddenSeatViewProvider)
-        coreView.isClickable = false
-        coreView.isFocusable = false
         backgroundView.clipChildren = true
         backgroundDimView.setBackgroundColor(rgb(0.051f, 0.055f, 0.078f, 0.45f))
 
-        addView(coreView, frameParams(MATCH, MATCH))
         addView(backgroundView, frameParams(MATCH, MATCH))
         addView(backgroundDimView, frameParams(MATCH, MATCH))
         addView(headerView, frameParams(MATCH, dp(82), Gravity.TOP))
@@ -194,10 +185,6 @@ internal class VoiceLoungeLivingView(
         addView(messageListView, frameParams(0, 0, Gravity.BOTTOM or Gravity.START, start = dp(14)))
         addView(audienceWelcomeView, frameParams(MATCH, dp(28), Gravity.BOTTOM))
         addView(bottomBar, frameParams(MATCH, dp(62), Gravity.BOTTOM))
-        val bannerHeight = dp(VoiceLoungeCoGuestBannerView.HEIGHT)
-        addView(requestingView, frameParams(MATCH, bannerHeight, Gravity.BOTTOM, start = dp(14), end = dp(14)))
-        addView(invitationView, frameParams(MATCH, bannerHeight, Gravity.BOTTOM, start = dp(14), end = dp(14)))
-        addView(leavingView, frameParams(MATCH, bannerHeight, Gravity.BOTTOM, start = dp(14), end = dp(14)))
         val likeSizePx = dp(VoiceLoungeLikeButton.SIZE_DP)
         addView(
             likeButton,
@@ -208,6 +195,10 @@ internal class VoiceLoungeLivingView(
         addView(likeAnimationView, frameParams(MATCH, MATCH))
         addView(giftDisplayView, frameParams(MATCH, MATCH))
         addView(commentComposer, frameParams(MATCH, MATCH))
+        val bannerHeight = dp(VoiceLoungeCoGuestBannerView.HEIGHT)
+        addView(requestingView, frameParams(MATCH, bannerHeight, Gravity.BOTTOM, start = dp(14), end = dp(14)))
+        addView(invitationView, frameParams(MATCH, bannerHeight, Gravity.BOTTOM, start = dp(14), end = dp(14)))
+        addView(leavingView, frameParams(MATCH, bannerHeight, Gravity.BOTTOM, start = dp(14), end = dp(14)))
 
         giftDisplayView.setActive(false)
         likeAnimationView.setLikeStore(likeStore)
@@ -224,15 +215,16 @@ internal class VoiceLoungeLivingView(
         }
     }
 
-    fun activateInteractions(hostUserID: String) {
+    fun activateInteractions(hostUserID: String, lounge: VoiceLounge) {
         if (liveID.isEmpty()) return
-        deactivateInteractions()
+        clearInteractions()
         activatedLiveID = liveID
         this.hostUserID = hostUserID
         commentStore.activate(liveID, hostUserID)
         likeStore.setLiveID(liveID)
         headerView.activate()
         commentComposer.bind(liveID)
+        giftDisplayView.updateHostUserID(hostUserID)
         giftDisplayView.bind(liveID)
         giftDisplayView.setActive(true)
 
@@ -249,13 +241,27 @@ internal class VoiceLoungeLivingView(
                 if (activatedLiveID.isNotEmpty()) commentStore.appendGiftComment(gift)
             }
         }
+        giftBarrageStore.hostUserID = hostUserID
         giftBarrageStore.activate(liveID)
-        giftBarrageStore.setCollectionEnabled(!isHostPaused)
         giftBarrageStore.setApplicationActive(isHostStarted())
-        noticeStore.activate(liveID, role, settings.topic)
+        noticeStore.activate(liveID, role, settings.topic, lounge)
         activateAudienceWelcome()
         activateAudioEffects(scope)
+        activateMessageBan(scope)
         if (role == VoiceLoungeRole.HOST) activateMusic()
+    }
+
+    private fun activateMessageBan(scope: CoroutineScope) {
+        if (role != VoiceLoungeRole.AUDIENCE) return
+        scope.launch {
+            LiveAudienceStore.create(liveID).liveAudienceState.messageBannedUserList.map { users ->
+                val selfID = LoginStore.shared.loginState.loginUserInfo.value?.userID.orEmpty()
+                selfID.isNotEmpty() && users.any { it.userID == selfID }
+            }.distinctUntilChanged().collectLatest { banned ->
+                bottomBar.setCommentBanned(banned)
+                if (banned) commentComposer.dismiss()
+            }
+        }
     }
 
     private fun activateAudioEffects(scope: CoroutineScope) {
@@ -270,25 +276,39 @@ internal class VoiceLoungeLivingView(
         }
     }
 
-    private fun reapplySavedAudioEffects() {
+    fun reapplySavedAudioEffects() {
         val effects = AudioEffectStore.shared().audioEffectState
         AudioEffectStore.shared().setAudioChangerType(effects.audioChangerType.value)
         AudioEffectStore.shared().setAudioReverbType(effects.audioReverbType.value)
         AudioEffectStore.shared().setVoiceEarMonitorVolume(effects.earMonitorVolume.value)
-        AudioEffectStore.shared().setVoiceEarMonitorEnable(effects.isEarMonitorOpened.value)
+        VoiceLoungeVoiceTuner.setVoiceEarMonitorEnable(context, effects.isEarMonitorOpened.value)
         VoiceLoungeVoiceTuner.reapply()
         DeviceStore.shared().setCaptureVolume(captureVolume)
+    }
+
+    fun setHifiEnabled(enabled: Boolean) = headerView.setHifiEnabled(enabled)
+
+    fun setCaptureVolume(volume: Int) {
+        captureVolume = volume
+        DeviceStore.shared().setCaptureVolume(volume)
     }
 
     fun updateHostUserID(hostUserID: String) {
         if (activatedLiveID.isEmpty() || this.hostUserID == hostUserID) return
         this.hostUserID = hostUserID
         commentStore.activate(liveID, hostUserID)
+        giftBarrageStore.hostUserID = hostUserID
+        giftDisplayView.updateHostUserID(hostUserID)
     }
 
     fun showOpeningTopic() = noticeStore.showOpeningTopic()
 
     fun deactivateInteractions() {
+        clearInteractions()
+        VoiceLoungeVoiceTuner.reset()
+    }
+
+    private fun clearInteractions() {
         interactionScope?.cancel()
         interactionScope = null
         giftBarrageStore.deactivate()
@@ -307,19 +327,12 @@ internal class VoiceLoungeLivingView(
         giftDisplayView.reset()
         commentComposer.reset()
         commentComposer.bind("")
+        bottomBar.setCommentBanned(false)
         messageListView.prepareForReuse()
         dismissGiftPanel()
         audioEffectPanel.dismiss()
-        VoiceLoungeVoiceTuner.reset()
         deactivateMusic()
         activatedLiveID = ""
-    }
-
-    fun setHostPaused(paused: Boolean) {
-        isHostPaused = paused
-        updateMusicSuspension()
-        giftBarrageStore.setCollectionEnabled(!paused)
-        if (paused) dismissOverlays()
     }
 
     fun dismissOverlays() {
@@ -382,7 +395,7 @@ internal class VoiceLoungeLivingView(
         bottomBar.onComment = { presentCommentComposer() }
         likeButton.onLike = { sendLike() }
         bottomBar.onGift = { presentGiftPanel(null) }
-        seatStage.onSendGift = { userID, _ -> presentGiftPanel(userID) }
+        seatStage.onSendGift = { userID, name -> presentGiftPanel(userID, name) }
         bottomBar.onAudioEffects = { audioEffectPanel.show(captureVolume, settings.skin) }
         bottomBar.onBackgroundMusic = { if (isMusicActive) musicView.show() }
         messageListView.onVisibleContentHeightChanged = { height ->
@@ -391,6 +404,7 @@ internal class VoiceLoungeLivingView(
                 updateWelcomeLayout()
             }
         }
+        audienceWelcomeView.onOccupancyChanged = { updateGiftNoticeLayout() }
         musicView.bind(liveID)
     }
 
@@ -398,6 +412,8 @@ internal class VoiceLoungeLivingView(
         backgroundView.show(settings.background)
         noticeStore.updateTopic(settings.topic)
         musicView.applySkin(settings.skin)
+        val comments = commentStore.state.value
+        if (activatedLiveID.isNotEmpty() && comments.liveID == activatedLiveID) renderBarrage(comments.comments)
     }
 
     private fun bottomBarHeight(): Int = dp(62) + navigationBottom
@@ -451,18 +467,40 @@ internal class VoiceLoungeLivingView(
 
     private fun updateGiftNoticeLayout() {
         if (height <= 0) return
-        val welcomeTop = height - (audienceWelcomeView.layoutParams as LayoutParams).bottomMargin - dp(28)
-        giftDisplayView.updateNoticeLayout(welcomeTop - dp(4), seatContentBottom().takeIf { seatStage.bottom > 0 })
+        val spacing = ScreenUtil.dip2px(4f)
+        val welcomeSpace = if (audienceWelcomeView.isOccupied) {
+            (audienceWelcomeView.layoutParams as LayoutParams).height + dp(18) - dp(8)
+        } else 0
+        val visibleContent = if (messageListView.visibility == View.VISIBLE) {
+            minOf(messageListView.contentHeight, messageListView.height)
+        } else 0
+        val barrageParams = messageListView.layoutParams as LayoutParams
+        val reservedNoticeHeight = ScreenUtil.dip2px(44f * 2 + 4f)
+        val layout = VoiceLoungeGiftNoticeLayout(
+            barrageViewportHeight = barrageParams.height,
+            barrageBottom = height - barrageParams.bottomMargin,
+            barrageContentHeight = visibleContent,
+            minimumNoticeBottom = minOf(height, headerView.bottom + spacing + reservedNoticeHeight),
+            welcomeSpace = welcomeSpace,
+            spacing = spacing,
+        )
+        messageListView.setVisibleHeight(layout.barrageHeightLimit)
+        giftDisplayView.updateNoticeLayout(layout.noticeBottom, topBoundary = null)
     }
 
     private fun renderBarrage(comments: List<BarrageUIStore.Comment>) {
+        val hostName = settings.hostName
         messageListView.bind(comments.filter { it.gift != null || it.text.isNotEmpty() }.map {
             BarrageStreamView.Message(
                 id = it.id,
-                userName = it.senderName,
+                userName = if (it.gift == null && it.role == Role.OWNER && hostName.isNotEmpty()) {
+                    hostName
+                } else {
+                    it.senderName
+                },
                 content = it.text,
                 level = it.level,
-                isHost = it.isHost,
+                role = it.role,
                 gift = it.gift,
             )
         })
@@ -475,16 +513,22 @@ internal class VoiceLoungeLivingView(
     }
 
     private fun presentCommentComposer() {
+        if (commentStore.isSelfMessageBanned()) {
+            showCommentError(BarrageUIStore.sendErrorResource(10017))
+            return
+        }
         dismissGiftPanel()
         commentComposer.show()
     }
 
-    private fun presentGiftPanel(receiverID: String?) {
+    private fun presentGiftPanel(receiverID: String?, receiverName: String? = null) {
         if (activatedLiveID.isEmpty()) return
         commentComposer.dismiss()
         dismissGiftPanel()
         giftPresentationGeneration++
-        GiftSendPanelView.show(context, liveID, receiverID.orEmpty())
+        GiftSendPanelView.show(
+            context, liveID, receiverID.orEmpty(), receiverName = receiverName, hostUserID = hostUserID,
+        )
     }
 
     private fun dismissGiftPanel() {
@@ -551,7 +595,7 @@ internal class VoiceLoungeLivingView(
     }
 
     private fun showReceivedLikes(count: Int) {
-        if (activatedLiveID.isEmpty() || isHostPaused) return
+        if (activatedLiveID.isEmpty()) return
         likeButton.pulse()
         val center = likeButton.heartCenter(likeAnimationView)
         val origin = PointF(center[0], center[1])
@@ -566,7 +610,7 @@ internal class VoiceLoungeLivingView(
     }
 
     private fun showAudienceWelcome(user: LiveUserInfo) {
-        if (activatedLiveID.isEmpty() || user.userID.isEmpty() || isHostPaused) return
+        if (activatedLiveID.isEmpty() || user.userID.isEmpty()) return
         audienceWelcomeView.enqueue(
             AudienceWelcome(
                 userID = user.userID,
@@ -588,11 +632,10 @@ internal class VoiceLoungeLivingView(
         isMusicActive = false
         musicView.deactivate()
         musicView.dismissIfShowing()
-        isHostPaused = false
     }
 
     private fun updateMusicSuspension() {
-        if (isMusicActive) musicView.setSuspended(isHostPaused || isInBackground)
+        if (isMusicActive) musicView.setSuspended(isInBackground)
     }
 
 }
@@ -602,59 +645,34 @@ internal class VoiceLoungeLiveClock {
         private set
 
     private var startUptime: Long? = null
-    private var pausedDuration = 0L
-    private var pauseStartUptime: Long? = null
-
-    val isRunning: Boolean get() = startUptime != null
 
     val elapsedSeconds: Int
         get() {
             val start = startUptime ?: return 0
-            val now = SystemClock.elapsedRealtime()
-            val currentPause = pauseStartUptime?.let { now - it } ?: 0L
-            return maxOf(0L, (now - start - pausedDuration - currentPause) / 1000).toInt()
-        }
-
-    val currentPauseSeconds: Int
-        get() {
-            val pauseStart = pauseStartUptime ?: return 0
-            return maxOf(0L, (SystemClock.elapsedRealtime() - pauseStart) / 1000).toInt()
+            return maxOf(0L, (SystemClock.elapsedRealtime() - start) / 1000).toInt()
         }
 
     fun start() {
         startTimeMillis = System.currentTimeMillis()
         startUptime = SystemClock.elapsedRealtime()
-        pausedDuration = 0
-        pauseStartUptime = null
-    }
-
-    fun pause() {
-        if (!isRunning || pauseStartUptime != null) return
-        pauseStartUptime = SystemClock.elapsedRealtime()
-    }
-
-    fun resume() {
-        val pauseStart = pauseStartUptime ?: return
-        pausedDuration += SystemClock.elapsedRealtime() - pauseStart
-        pauseStartUptime = null
     }
 
     fun stop() {
         startTimeMillis = null
         startUptime = null
-        pausedDuration = 0
-        pauseStartUptime = null
     }
 }
 
 internal class VoiceLoungeLivingActions {
     var isMuted: () -> Boolean = { false }
-    var pauseLive: () -> Unit = {}
     var toggleMute: () -> Unit = {}
     var changeLayout: (VoiceLoungeSeatLayout) -> Unit = {}
     var changeTopic: (String) -> Unit = {}
-    var toggleTranscriber: (Boolean) -> Unit = {}
-    var confirm: (title: String, message: String, confirmTitle: String, action: () -> Unit) -> Unit = { _, _, _, _ -> }
+    var updateTranscriber: (com.trtc.uikit.livekit.voicelounge.settings.aitranscriber.VoiceLoungeAITranscriberPanel.State) -> Unit =
+        {}
+    var showTranscriberPanel: () -> Unit = {}
+    var confirm: (title: String, message: String, confirmTitle: String, action: () -> Unit) -> () -> Unit =
+        { _, _, _, _ -> {} }
 }
 
 internal enum class VoiceLoungeRole {
