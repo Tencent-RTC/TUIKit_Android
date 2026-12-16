@@ -7,8 +7,10 @@ import android.view.View
 import android.widget.FrameLayout
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.AppCompatTextView
+import androidx.core.content.ContextCompat
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.popup.RoomPopup
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.inroom.features.participants.participantlist.RoomParticipantListView
 import io.trtc.tuikit.atomicxcore.api.room.RoomStore
 import kotlinx.coroutines.CoroutineScope
@@ -64,10 +66,13 @@ class RoomParticipantButton @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
         if (roomID.isNotBlank()) observeParticipants()
     }
 
     override fun onDetachedFromWindow() {
+        popup.dismiss()
         subscribeJob?.cancel()
         subscribeJob = null
         super.onDetachedFromWindow()
@@ -77,6 +82,17 @@ class RoomParticipantButton @JvmOverloads constructor(
         super.setPressed(pressed)
         val scale = if (pressed) PRESSED_SCALE else 1f
         animate().setDuration(PRESSED_DURATION.toLong()).scaleX(scale).scaleY(scale)
+    }
+
+    private fun applyTheme() {
+        background = AppCompatResources.getDrawable(
+            context,
+            if (isActive) R.drawable.roomkit_bg_toolbar_button_active else R.drawable.roomkit_bg_toolbar_button,
+        )
+        findViewById<android.widget.ImageView>(R.id.icon).setImageDrawable(
+            AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_members),
+        )
+        countText.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
     }
 
     private fun showPopup() {

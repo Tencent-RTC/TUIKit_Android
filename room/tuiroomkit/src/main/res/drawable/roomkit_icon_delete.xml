@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="16dp"
+    android:viewportWidth="40"
+    android:viewportHeight="40">
+    <group android:translateX="4" android:translateY="2.847939">
+        <path
+            android:fillColor="@android:color/transparent"
+            android:pathData="M27,8.04349833 L27,34.26099 L5,34.26099 L5,8.04349833 Z"
+            android:strokeColor="@color/roomkit_danger"
+            android:strokeWidth="4" />
+        <path
+            android:fillColor="@color/roomkit_danger"
+            android:pathData="M9.14285714,0 L23.14285714,0 L23.14285714,4.02899889 L9.14285714,4.02899889 Z M0,6.04349833 L32,6.04349833 L32,10.07249722 L0,10.07249722 Z M14,15.1087458 L14,27.1957425 L10,27.1957425 L10,15.1087458 Z M22,15.1087458 L22,27.1957425 L18,27.1957425 L18,15.1087458 Z" />
+    </group>
+</vector>

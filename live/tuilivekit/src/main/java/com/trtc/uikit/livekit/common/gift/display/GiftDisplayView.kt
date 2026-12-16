@@ -21,6 +21,32 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
+object GiftDisplayConfig {
+    private val listeners = mutableSetOf<() -> Unit>()
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    @Volatile
+    var isLandscapeGiftAnimationEnabled = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                notifyListeners()
+            } else {
+                handler.post { notifyListeners() }
+            }
+        }
+
+    internal fun addListener(listener: () -> Unit): () -> Unit {
+        listeners.add(listener)
+        return { listeners.remove(listener) }
+    }
+
+    private fun notifyListeners() {
+        listeners.toList().forEach { it() }
+    }
+}
+
 /**
  * Owns the whole "gift received -> gift rendered" loop: it listens to [GiftStore] itself and
  * renders the result, so hosting views only inject the live ID instead of forwarding gift events.
@@ -43,8 +69,12 @@ internal class GiftDisplayView @JvmOverloads constructor(
     private var noticeBottom: Int? = null
     private var noticeTopBoundary: Int? = null
     private var liveID = ""
+    private var hostUserID: String? = null
     private var activatedLiveID: String? = null
     private var isSuspended = false
+    private var isLandscapeMode = false
+    private var isAnimationEnabled = true
+    private var removeConfigurationListener: (() -> Unit)? = null
     private var isActive = true
     private var sdkStore: GiftStore? = null
     private var listener: GiftListener? = null
@@ -95,11 +125,17 @@ internal class GiftDisplayView @JvmOverloads constructor(
         updateSubscription()
     }
 
+    fun updateHostUserID(hostUserID: String) {
+        this.hostUserID = hostUserID
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         lifecycleOwner = findViewTreeLifecycleOwner() ?: findLifecycleOwner(context)
         hostStarted = lifecycleOwner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) ?: true
         lifecycleOwner?.lifecycle?.addObserver(lifecycleObserver)
+        removeConfigurationListener = GiftDisplayConfig.addListener(::updateAnimationPresentation)
+        updateAnimationPresentation()
         updateSubscription()
     }
 
@@ -114,6 +150,8 @@ internal class GiftDisplayView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        removeConfigurationListener?.invoke()
+        removeConfigurationListener = null
         lifecycleOwner?.lifecycle?.removeObserver(lifecycleObserver)
         lifecycleOwner = null
         deactivate()
@@ -166,9 +204,21 @@ internal class GiftDisplayView @JvmOverloads constructor(
         updateSubscription()
     }
 
+    fun setLandscapeMode(landscape: Boolean) {
+        isLandscapeMode = landscape
+        updateAnimationPresentation()
+    }
+
+    private fun updateAnimationPresentation() {
+        val enabled = !isLandscapeMode || GiftDisplayConfig.isLandscapeGiftAnimationEnabled
+        if (isAnimationEnabled == enabled) return
+        isAnimationEnabled = enabled
+        if (!enabled) animationView.reset()
+    }
+
     private fun show(gift: GiftDisplayItem) {
         noticeView.enqueue(gift)
-        if (gift.isAdvanced) animationView.enqueue(gift.resourceURL)
+        if (gift.isAdvanced && isAnimationEnabled) animationView.enqueue(gift.resourceURL)
     }
 
     fun updatePreviewBottomInset(inset: Int) {
@@ -196,6 +246,19 @@ internal class GiftDisplayView @JvmOverloads constructor(
         store.setLanguage(LiveKitResources.giftLanguageCode)
         val listener = object : GiftListener() {
             override fun onReceiveGift(liveID: String, gift: Gift, count: Int, sender: LiveUserInfo) {
+                enqueue(liveID, gift, count, sender, null, hasReceiverEvent = false)
+            }
+
+            override fun onReceiveGiftWithReceiver(
+                liveID: String, gift: Gift, count: Int, sender: LiveUserInfo, receiver: LiveUserInfo?,
+            ) {
+                enqueue(liveID, gift, count, sender, receiver, hasReceiverEvent = true)
+            }
+
+            private fun enqueue(
+                liveID: String, gift: Gift, count: Int, sender: LiveUserInfo, receiver: LiveUserInfo?,
+                hasReceiverEvent: Boolean,
+            ) {
                 if (count <= 0) return
                 // Snapshot SDK values before handing the callback to the UI thread.
                 val item = GiftDisplayItem(
@@ -207,9 +270,14 @@ internal class GiftDisplayView @JvmOverloads constructor(
                     senderID = sender.userID,
                     senderName = sender.userName,
                     senderAvatarURL = sender.avatarURL,
+                    receiverID = receiver?.userID.orEmpty(),
+                    receiverName = receiver?.userName.orEmpty(),
                 )
                 activeScope.launch {
-                    if (activation == generation && liveID == activatedLiveID && canPresent) show(item)
+                    if (activation != generation || liveID != activatedLiveID || !canPresent) return@launch
+                    val hostID = hostUserID
+                    if (hasReceiverEvent != (hostID != null)) return@launch
+                    show(if (hostID.isNullOrEmpty() || item.receiverID == hostID) item.copy(receiverID = "") else item)
                 }
             }
         }
@@ -287,7 +355,9 @@ internal data class GiftDisplayItem(
     val senderID: String,
     val senderName: String,
     val senderAvatarURL: String,
+    val receiverID: String = "",
+    val receiverName: String = "",
 ) {
-    val comboKey: Pair<String, String> get() = senderID to giftID
+    val comboKey: Triple<String, String, String> get() = Triple(senderID, giftID, receiverID)
     val isAdvanced: Boolean get() = resourceURL.isNotEmpty()
 }

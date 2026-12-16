@@ -10,7 +10,7 @@
         android:scaleX="0.78"
         android:scaleY="0.78">
         <path
-            android:strokeColor="#FFFFFFFF"
+            android:strokeColor="@color/roomkit_fg_on_danger"
             android:strokeWidth="2"
             android:strokeLineCap="round"
             android:strokeLineJoin="round"

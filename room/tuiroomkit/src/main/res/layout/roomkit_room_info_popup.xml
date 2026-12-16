@@ -44,6 +44,7 @@
             android:orientation="horizontal">
 
             <TextView
+                android:id="@+id/info_host_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
@@ -71,6 +72,7 @@
             android:orientation="horizontal">
 
             <TextView
+                android:id="@+id/info_id_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
@@ -110,6 +112,7 @@
             android:visibility="gone">
 
             <TextView
+                android:id="@+id/info_password_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"

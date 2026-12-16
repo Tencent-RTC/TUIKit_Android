@@ -10,7 +10,6 @@ import android.widget.TextView
 import androidx.core.view.isVisible
 import com.tencent.qcloud.tuikit.tuicallkit.R
 import com.tencent.qcloud.tuikit.tuicallkit.call.CallKitConfig
-import com.tencent.qcloud.tuikit.tuicallkit.common.CallKitToast
 import io.trtc.tuikit.atomicxcore.api.call.CallStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +26,7 @@ internal class TopBarView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     internal var onInviteTap: (() -> Unit)? = null
+    internal var onMinimizeTap: (() -> Unit)? = null
 
     private val pipButton: ImageView
     private val timerLabel: TextView
@@ -40,9 +40,7 @@ internal class TopBarView @JvmOverloads constructor(
         inviteButton = findViewById(R.id.invite_button)
         pipButton.setColorFilter(Color.WHITE)
         inviteButton.setColorFilter(Color.WHITE)
-        pipButton.setOnClickListener {
-            CallKitToast.show(context.getString(R.string.tuicallkit_call_minimize_unsupported))
-        }
+        pipButton.setOnClickListener { onMinimizeTap?.invoke() }
         inviteButton.setOnClickListener { onInviteTap?.invoke() }
         pipButton.isVisible = CallKitConfig.shared.enableFloatWindow
 
@@ -67,9 +65,17 @@ internal class TopBarView @JvmOverloads constructor(
         timerLabel.alpha = 1f
     }
 
-    fun setImmersive(immersive: Boolean) {
-        pipButton.isVisible = CallKitConfig.shared.enableFloatWindow
-        inviteButton.isVisible = true
+    var isConcealed = false
+        private set
+
+    fun setConcealed(concealed: Boolean) {
+        isConcealed = concealed
+        animate().cancel()
+        alpha = if (concealed) 0f else 1f
+    }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        return !isConcealed && super.dispatchTouchEvent(ev)
     }
 
     override fun onDetachedFromWindow() {

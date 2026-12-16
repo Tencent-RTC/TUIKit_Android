@@ -7,8 +7,10 @@ import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
+import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import com.trtc.uikit.roomkit.R
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStatus
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStore
 import io.trtc.tuikit.atomicxcore.api.room.RoomParticipantStore
@@ -46,8 +48,22 @@ class RoomScreenSharingPlaceholderView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
         if (roomID.isNotBlank()) observeSharing()
         if (isVisible) startBlink()
+    }
+
+    private fun applyTheme() {
+        findViewById<View>(R.id.sharing_root).setBackgroundColor(
+            ContextCompat.getColor(context, R.color.roomkit_bg_share_placeholder),
+        )
+        findViewById<android.widget.TextView>(R.id.sharing_title).setTextColor(
+            ContextCompat.getColor(context, R.color.roomkit_fg_primary),
+        )
+        findViewById<android.widget.TextView>(R.id.sharing_hint).setTextColor(
+            ContextCompat.getColor(context, R.color.roomkit_fg_secondary),
+        )
     }
 
     override fun onDetachedFromWindow() {

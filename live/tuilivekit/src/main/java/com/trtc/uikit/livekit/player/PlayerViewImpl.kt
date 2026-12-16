@@ -5,9 +5,12 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -22,9 +25,13 @@ import com.trtc.uikit.livekit.common.setDebounceClickListener
 import com.trtc.uikit.livekit.common.beauty.AdvancedBeautySession
 import com.trtc.uikit.livekit.common.beauty.BeautyPreferences
 import com.trtc.uikit.livekit.common.theme.popover.AtomicPopover
-import com.trtc.uikit.livekit.common.theme.LiveToast
-import com.trtc.uikit.livekit.player.living.LivingView
+import com.trtc.uikit.livekit.player.living.PortraitLivingView
 import com.trtc.uikit.livekit.player.floating.FloatingPlayerManager
+import com.trtc.uikit.livekit.common.theme.ScreenUtil
+import com.trtc.uikit.livekit.common.theme.ScreenUtil.dp
+import com.trtc.uikit.livekit.player.living.LandscapeLivingView
+import com.trtc.uikit.livekit.common.PlayerOrientation
+import com.trtc.uikit.livekit.common.LandscapeManager
 import com.trtc.uikit.livekit.player.living.coguest.CoGuestStatus
 import com.trtc.uikit.livekit.player.preview.PreviewView
 import com.trtc.uikit.livekit.player.summary.SummaryView
@@ -43,15 +50,20 @@ import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 internal class PlayerViewImpl(
     private val host: PlayerView,
     private val liveID: String,
 ) {
-    private val logger = LiveKitLog.Companion.getComponentLogger("PlayerItemView")
+    private val logger = LiveKitLog.Companion.getComponentLogger("PlayerViewImpl")
     private val context: Context = host.context
     private val videoView: PlayerVideoView
-    private val overlayView: LivingView
+    private val overlayView: PortraitLivingView
     private val summaryView: SummaryView
     private val previewView: PreviewView
     private val closeButton: ImageButton
@@ -72,6 +84,16 @@ internal class PlayerViewImpl(
     private val screenAwake = LiveScreenAwake(host)
     private var screenActive = true
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var isLandscapeAvailable = false
+    private val orientationToggle = ImageView(context).apply {
+        setImageResource(R.drawable.livekit_landscape_switch)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        visibility = View.GONE
+    }
+    private val landscapeOverlay = LandscapeLivingView(context)
+    private val playerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var statisticsJob: Job? = null
+    private var orientation: PlayerOrientation = PlayerOrientation.PORTRAIT
     private val player: AtomicPlayer = FloatingPlayerManager.getAtomicPlayer(liveID) { playing, joined ->
         isPlaying = playing
         isJoinedChannel = joined
@@ -104,6 +126,8 @@ internal class PlayerViewImpl(
         }
     )
     val status: StateFlow<PlayerStatus> = _status.asStateFlow()
+    private val _isLandscape = MutableStateFlow(false)
+    val isLandscape: StateFlow<Boolean> = _isLandscape.asStateFlow()
 
     init {
         LayoutInflater.from(context).inflate(R.layout.livekit_player_item, host, true)
@@ -122,6 +146,7 @@ internal class PlayerViewImpl(
         }
         overlayView.onCoGuestUiStateChanged = ::handleCoGuestUiState
         overlayView.onFloatingWindowRequested = ::handleFloatingWindowRequested
+        overlayView.player = player
         overlayView.videoSeatRegions = {
             val status = currentStatus()
             if (isJoinedChannel && (status == PlayerStatus.IN_ROOM || status == PlayerStatus.CO_GUEST)) {
@@ -135,7 +160,82 @@ internal class PlayerViewImpl(
             overlayView.setCoHostConnected(videoView.isCoHostConnected)
             overlayView.refreshVideoGeometry()
         }
+        bindLandscape()
         applyStatusPresentation()
+    }
+
+    private fun bindLandscape() {
+        val toggleSize = 28.dp()
+        host.addView(
+            landscapeOverlay,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
+        )
+        host.addView(
+            orientationToggle,
+            FrameLayout.LayoutParams(toggleSize, toggleSize, Gravity.CENTER_VERTICAL or Gravity.END).apply {
+                rightMargin = ScreenUtil.dip2px(20f)
+                topMargin = ScreenUtil.dip2px(70f)
+            },
+        )
+        landscapeOverlay.visibility = View.GONE
+        landscapeOverlay.player = player
+        orientationToggle.setDebounceClickListener { applyOrientation(PlayerOrientation.LANDSCAPE) }
+        landscapeOverlay.onExitLandscape = { applyOrientation(PlayerOrientation.PORTRAIT) }
+    }
+
+    private fun applyOrientation(next: PlayerOrientation) {
+        if (next == PlayerOrientation.LANDSCAPE && !isLandscapeAvailable) return
+        if (orientation == next) return
+        orientation = next
+        // liveInfo must already be initialized before the landscape view owns the screen.
+        if (next == PlayerOrientation.LANDSCAPE) liveInfo?.let(landscapeOverlay::bindHostInfo)
+        LandscapeManager.apply(host.context, next)
+        val landscape = next == PlayerOrientation.LANDSCAPE
+        _isLandscape.value = landscape
+        landscapeOverlay.visibility = if (landscape) View.VISIBLE else View.GONE
+        orientationToggle.visibility = if (isLandscapeAvailable && !landscape) View.VISIBLE else View.GONE
+        overlayView.setLandscapeMode(landscape)
+        if (landscape) landscapeOverlay.showControls() else landscapeOverlay.closePanel()
+        applyStatusPresentation()
+    }
+
+    private fun startStatisticsObservation() {
+        statisticsJob?.cancel()
+        statisticsJob = playerScope.launch {
+            logger.info("开始监听分辨率：")
+            player.state.statistics.collect { statistics ->
+                logger.info("分辨率发生变化：width:${statistics.videoWidth}, height:${statistics.videoHeight}")
+                handleStatistics(statistics.videoWidth, statistics.videoHeight)
+            }
+        }
+    }
+
+    private fun update(videoWidth: Int, videoHeight: Int): Boolean {
+        val value = videoWidth > 0 && videoHeight > 0 && videoWidth > videoHeight
+        if (value == isLandscapeAvailable) return false
+        isLandscapeAvailable = value
+        return true
+    }
+
+    private fun reset() {
+        isLandscapeAvailable = false
+    }
+
+    private fun handleStatistics(videoWidth: Int, videoHeight: Int) {
+        if (!update(videoWidth, videoHeight)) return
+        logger.info("handleStatistics:")
+        val available = isLandscapeAvailable
+        orientationToggle.visibility =
+            if (available && orientation == PlayerOrientation.PORTRAIT) View.VISIBLE else View.GONE
+        if (!available && orientation == PlayerOrientation.LANDSCAPE) {
+            applyOrientation(PlayerOrientation.PORTRAIT)
+        }
+    }
+
+    private fun resetOrientation() {
+        reset()
+        applyOrientation(PlayerOrientation.PORTRAIT)
+        orientationToggle.visibility = View.GONE
     }
 
     fun setLiveInfo(liveInfo: LiveInfo) {
@@ -143,11 +243,13 @@ internal class PlayerViewImpl(
             backgroundCamera = null
             cameraRestoreID = null
             clearBackgroundMicrophone()
+            resetOrientation()
         }
         this.liveInfo = liveInfo
         videoView.setLiveInfo(liveInfo)
         previewView.bind(liveInfo)
         overlayView.bind(liveInfo)
+        landscapeOverlay.bindHostInfo(liveInfo)
         overlayView.setJoinedChannel(isJoinedChannel)
     }
 
@@ -203,6 +305,7 @@ internal class PlayerViewImpl(
         logger.info("stopPlay, roomId:$liveID, isPlaying:$isPlaying")
         if (isPlaying) {
             player.stopPlay()
+            resetOrientation()
             isPlaying = false
             if (currentStatus() == PlayerStatus.PLAYING) {
                 updateStatus(PlayerStatus.IDLE)
@@ -268,6 +371,7 @@ internal class PlayerViewImpl(
         screenActive = true
         AdvancedBeautySession.acquire(host)
         player.addListener(playerListener)
+        startStatisticsObservation()
         if (isPlaying || isJoinedChannel) player.setView(videoView.coreView)
         host.findViewTreeLifecycleOwner()?.let { owner ->
             lifecycleOwner = owner
@@ -290,6 +394,8 @@ internal class PlayerViewImpl(
         cameraRestoreID = null
         clearBackgroundMicrophone()
         player.removeListener(playerListener)
+        statisticsJob?.cancel()
+        statisticsJob = null
         if (!isPlayerHandedOver) {
             overlayView.deactivateCoGuest()
             overlayView.deactivateRoomFeatures()
@@ -509,6 +615,7 @@ internal class PlayerViewImpl(
         if (_status.value == next) return
         _status.value = next
         updateKeepScreenOn()
+        if (next == PlayerStatus.END) resetOrientation()
         applyStatusPresentation()
     }
 
@@ -523,7 +630,8 @@ internal class PlayerViewImpl(
         overlayView.visibility = if (showsOverlay) View.VISIBLE else View.GONE
         summaryView.visibility = if (showsSummary) View.VISIBLE else View.GONE
         videoView.visibility = if (showsSummary) View.GONE else View.VISIBLE
-        closeButton.visibility = if (showsOverlay) View.VISIBLE else View.GONE
+        closeButton.visibility =
+            if (showsOverlay && orientation == PlayerOrientation.PORTRAIT) View.VISIBLE else View.GONE
 
         if (showsSummary) {
             summaryView.bringToFront()
@@ -560,7 +668,6 @@ internal class PlayerViewImpl(
             finishRoom()
             showSummaryView(reasonText)
             AtomicPopover.dismissAll()
-            LiveToast.show(context, reasonText, LiveToast.Style.INFO)
         }
     }
 

@@ -3,18 +3,20 @@ package com.trtc.uikit.roomkit.inroom.features.roominfo.currentroominfo
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.res.ColorStateList
 import android.os.Handler
 import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.AppCompatImageView
-import java.util.IdentityHashMap
+import androidx.core.content.ContextCompat
 import com.trtc.uikit.roomkit.R
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import io.trtc.tuikit.atomicxcore.api.room.RoomInfo
 import io.trtc.tuikit.atomicxcore.api.room.RoomStore
+import java.util.IdentityHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,6 +31,8 @@ class RoomInfoPopup(context: Context) : LinearLayout(context) {
     private val passwordRow: View
     private val passwordValue: TextView
     private val invite: TextView
+    private val copyIcons: List<AppCompatImageView>
+    private val secondaryLabels: List<TextView>
     private var roomID: String = ""
     private var invitationText: String = ""
     private var subscribeJob: Job? = null
@@ -43,10 +47,52 @@ class RoomInfoPopup(context: Context) : LinearLayout(context) {
         passwordRow = findViewById(R.id.password_row)
         passwordValue = findViewById(R.id.password_value)
         invite = findViewById(R.id.info_invite)
+        copyIcons = listOf(findViewById(R.id.id_copy_icon), findViewById(R.id.password_copy_icon))
+        secondaryLabels = listOf(
+            findViewById(R.id.info_host_label),
+            findViewById(R.id.info_id_label),
+            findViewById(R.id.info_password_label),
+        )
 
-        bindCopyIcon(findViewById(R.id.id_copy_icon), idValue)
-        bindCopyIcon(findViewById(R.id.password_copy_icon), passwordValue)
+        bindCopyIcon(copyIcons[0], idValue)
+        bindCopyIcon(copyIcons[1], passwordValue)
         invite.setOnClickListener { handleInviteTap() }
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
+    }
+
+    private fun applyTheme() {
+        val primary = ContextCompat.getColor(context, R.color.roomkit_fg_primary)
+        listOf(titleText, hostName, idValue, passwordValue).forEach { it.setTextColor(primary) }
+        secondaryLabels.forEach {
+            it.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_secondary))
+        }
+        findViewById<View>(R.id.info_divider).background =
+            AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_info_divider)
+        copyIcons.forEach { icon ->
+            val copied = restoreTasks.containsKey(icon)
+            icon.setImageDrawable(
+                AppCompatResources.getDrawable(
+                    context,
+                    if (copied) R.drawable.roomkit_icon_check_success else R.drawable.roomkit_icon_copy_accent,
+                ),
+            )
+            icon.background = AppCompatResources.getDrawable(
+                context,
+                if (copied) R.drawable.roomkit_bg_info_copy_copied else R.drawable.roomkit_bg_info_copy,
+            )
+        }
+        val inviteCopied = restoreTasks.containsKey(invite)
+        invite.setTextColor(
+            ContextCompat.getColor(
+                context,
+                if (inviteCopied) R.color.roomkit_copy_success_fg else R.color.roomkit_fg_on_accent,
+            ),
+        )
+        invite.background = AppCompatResources.getDrawable(
+            context,
+            if (inviteCopied) R.drawable.roomkit_bg_info_invite_copied else R.drawable.roomkit_bg_info_invite,
+        )
     }
 
     fun init(roomID: String) {
@@ -83,19 +129,19 @@ class RoomInfoPopup(context: Context) : LinearLayout(context) {
     }
 
     private fun bindCopyIcon(icon: AppCompatImageView, value: TextView) {
-        icon.setBackgroundResource(R.drawable.roomkit_bg_info_copy)
+        icon.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_info_copy)
         icon.clipToOutline = true
         icon.setOnClickListener {
             copyToClipboard(value.text.toString())
             markCopied(
                 icon,
                 onCopied = {
-                    icon.setImageResource(R.drawable.roomkit_icon_check_success)
-                    icon.setBackgroundResource(R.drawable.roomkit_bg_info_copy_copied)
+                    icon.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_check_success))
+                    icon.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_info_copy_copied)
                 },
                 onRestore = {
-                    icon.setImageResource(R.drawable.roomkit_icon_copy_accent)
-                    icon.setBackgroundResource(R.drawable.roomkit_bg_info_copy)
+                    icon.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_copy_accent))
+                    icon.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_info_copy)
                 }
             )
         }
@@ -107,13 +153,13 @@ class RoomInfoPopup(context: Context) : LinearLayout(context) {
             invite,
             onCopied = {
                 invite.text = context.getString(R.string.roomkit_room_common_copied)
-                invite.setTextColor(COPIED_TEXT_COLOR)
-                invite.setBackgroundResource(R.drawable.roomkit_bg_info_invite_copied)
+                invite.setTextColor(ContextCompat.getColor(context, R.color.roomkit_copy_success_fg))
+                invite.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_info_invite_copied)
             },
             onRestore = {
                 invite.setText(R.string.roomkit_room_info_invitation)
-                invite.setTextColor(INVITE_TEXT_COLOR)
-                invite.setBackgroundResource(R.drawable.roomkit_bg_info_invite)
+                invite.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_on_accent))
+                invite.background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_info_invite)
             }
         )
     }
@@ -153,8 +199,5 @@ class RoomInfoPopup(context: Context) : LinearLayout(context) {
 
     private companion object {
         const val COPIED_MILLIS = 2000L
-        val COPIED_TEXT_COLOR = 0xFF2DAB4A.toInt()
-        val INVITE_TEXT_COLOR = 0xFFFFFFFF.toInt()
-        val ACCENT_ICON_COLOR = 0xFF0071E3.toInt()
     }
 }

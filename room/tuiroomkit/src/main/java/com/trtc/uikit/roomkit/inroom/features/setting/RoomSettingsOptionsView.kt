@@ -5,9 +5,14 @@ import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.content.ContextCompat
 import androidx.core.os.LocaleListCompat
 import com.trtc.uikit.roomkit.R
 import android.view.View
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
+import com.trtc.uikit.roomkit.base.theme.RoomThemeMode
+import com.trtc.uikit.roomkit.base.theme.themeDisplayName
 import com.trtc.uikit.roomkit.base.util.applyTopWindowInsets
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStore
 import io.trtc.tuikit.atomicxcore.api.device.VideoQuality
@@ -20,13 +25,17 @@ class RoomSettingsOptionsView @JvmOverloads constructor(
     private val mode: Mode,
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
-    enum class Mode { RESOLUTION, LANGUAGE }
+    enum class Mode { RESOLUTION, LANGUAGE, THEME }
 
     var navigationHost: RoomSettingsView.NavigationHost? = null
 
     private val navTitle: android.widget.TextView
     private val section: RoomSettingsSection
     private val deviceStore = DeviceStore.shared()
+    private val autoReturn = RoomSettingsAutoReturn(
+        schedule = { runnable, delayMillis -> postDelayed(runnable, delayMillis) },
+        cancel = { removeCallbacks(it) },
+    )
     private var navInsetsApplied = false
 
     init {
@@ -35,9 +44,16 @@ class RoomSettingsOptionsView @JvmOverloads constructor(
         section = findViewById(R.id.options_section)
 
         navTitle.text = context.getString(
-            if (mode == Mode.RESOLUTION) R.string.roomkit_settings_resolution else R.string.roomkit_settings_language
+            when (mode) {
+                Mode.RESOLUTION -> R.string.roomkit_settings_resolution
+                Mode.LANGUAGE -> R.string.roomkit_settings_language
+                Mode.THEME -> R.string.roomkit_settings_theme
+            }
         )
-        findViewById<View>(R.id.nav_back_button).setOnClickListener { navigationHost?.finishCurrent() }
+        findViewById<View>(R.id.nav_back_button).setOnClickListener {
+            autoReturn.cancel()
+            navigationHost?.finishCurrent()
+        }
 
         buildRows()
         refreshSelected()
@@ -45,10 +61,28 @@ class RoomSettingsOptionsView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
         if (!navInsetsApplied) {
             navInsetsApplied = true
             findViewById<View>(R.id.options_nav_bar).applyTopWindowInsets()
         }
+    }
+
+    override fun onDetachedFromWindow() {
+        autoReturn.cancel()
+        super.onDetachedFromWindow()
+    }
+
+    private fun applyTheme() {
+        getChildAt(0).setBackgroundColor(ContextCompat.getColor(context, R.color.roomkit_bg_canvas))
+        findViewById<View>(R.id.options_nav_bar).background =
+            AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_surface)
+        navTitle.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_primary))
+        val backButton = findViewById<View>(R.id.nav_back_button) as android.view.ViewGroup
+        (backButton.getChildAt(0) as android.widget.ImageView).setImageDrawable(
+            AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_back),
+        )
     }
 
     private fun buildRows() {
@@ -69,6 +103,14 @@ class RoomSettingsOptionsView @JvmOverloads constructor(
                 row.tag = option
                 section.addRow(row)
             }
+            Mode.THEME -> RoomThemeMode.entries.forEach { themeMode ->
+                val row = RoomSettingsRow.navigation(context).apply {
+                    title = context.getString(themeDisplayName(themeMode))
+                    onTap = { selectTheme(themeMode) }
+                }
+                row.tag = themeMode
+                section.addRow(row)
+            }
         }
     }
 
@@ -82,9 +124,14 @@ class RoomSettingsOptionsView @JvmOverloads constructor(
         finishAfterSelection()
     }
 
+    private fun selectTheme(themeMode: RoomThemeMode) {
+        RoomTheme.setMode(themeMode)
+        finishAfterSelection()
+    }
+
     private fun finishAfterSelection() {
         refreshSelected()
-        postDelayed({ navigationHost?.finishCurrent() }, AUTO_RETURN_DELAY_MS)
+        autoReturn.schedule(AUTO_RETURN_DELAY_MS) { navigationHost?.finishCurrent() }
     }
 
     private fun refreshSelected() {
@@ -94,6 +141,7 @@ class RoomSettingsOptionsView @JvmOverloads constructor(
             child.isChecked = when (mode) {
                 Mode.RESOLUTION -> child.tag == deviceStore.deviceState.localVideoQuality.value
                 Mode.LANGUAGE -> child.tag == currentLanguageOption()
+                Mode.THEME -> child.tag == RoomTheme.mode
             }
         }
     }
@@ -133,5 +181,29 @@ class RoomSettingsOptionsView @JvmOverloads constructor(
             VideoQuality.QUALITY_540P -> R.string.roomkit_settings_quality540_p
             else -> R.string.roomkit_settings_quality360_p
         }
+    }
+}
+
+internal class RoomSettingsAutoReturn(
+    private val schedule: (Runnable, Long) -> Unit,
+    private val cancel: (Runnable) -> Unit,
+) {
+    private var pending: Runnable? = null
+
+    fun schedule(delayMillis: Long, action: () -> Unit) {
+        cancel()
+        lateinit var callback: Runnable
+        callback = Runnable {
+            if (pending !== callback) return@Runnable
+            pending = null
+            action()
+        }
+        pending = callback
+        schedule(callback, delayMillis)
+    }
+
+    fun cancel() {
+        pending?.let(cancel)
+        pending = null
     }
 }

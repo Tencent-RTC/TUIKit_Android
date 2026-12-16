@@ -29,6 +29,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.ColorRes
+import androidx.annotation.StringRes
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.withTranslation
@@ -40,11 +41,12 @@ import com.bumptech.glide.Glide
 import com.bumptech.glide.request.target.CustomTarget
 import com.bumptech.glide.request.transition.Transition
 import com.trtc.uikit.livekit.R
+import com.trtc.uikit.livekit.common.barrage.emoji.BarrageEmojiConverter
 import com.trtc.uikit.livekit.common.gift.LiveGiftBarrage
 import com.trtc.uikit.livekit.common.theme.LevelBadgeDrawable
 import io.trtc.tuikit.atomicxcore.api.live.LiveUserInfo
+import io.trtc.tuikit.atomicxcore.api.live.Role
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
-import java.text.BreakIterator
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -204,7 +206,14 @@ class BarrageStreamView @JvmOverloads constructor(
         subscribeJob = CoroutineScope(Dispatchers.Main.immediate).launch {
             store.state.collectLatest { state ->
                 updateMessages(state.comments.map { comment ->
-                    Message(comment.id, comment.senderName, comment.text, comment.level, comment.isHost, comment.gift)
+                    Message(
+                        id = comment.id,
+                        userName = comment.senderName,
+                        content = comment.text,
+                        level = comment.level,
+                        role = comment.role,
+                        gift = comment.gift,
+                    )
                 })
             }
         }
@@ -215,7 +224,7 @@ class BarrageStreamView @JvmOverloads constructor(
         val userName: String,
         val content: String,
         val level: Int,
-        val isHost: Boolean = false,
+        val role: Role = Role.GENERAL_USER,
         val gift: LiveGiftBarrage? = null,
         val isSystemAnnouncement: Boolean = false,
     )
@@ -330,7 +339,7 @@ class BarrageStreamView @JvmOverloads constructor(
         val previous = messageAdapter.currentList
         val previousIDs = previous.mapTo(HashSet(), Message::id)
         val added = messages.filter { it.id !in previousIDs }
-        val hasNewHostComment = messages.lastOrNull()?.let { it.isHost && it.id !in previousIDs } == true
+        val hasNewHostComment = messages.lastOrNull()?.let { it.role == Role.OWNER && it.id !in previousIDs } == true
         val anchor = captureReadingAnchor(messages.mapTo(HashSet(), Message::id))
         val generation = ++submissionGeneration
         val touch = touchGeneration
@@ -576,8 +585,9 @@ private class LiveMessageAdapter : ListAdapter<BarrageStreamView.Message, Recycl
                 LayoutInflater.from(parent.context).inflate(R.layout.livekit_pusher_gift_message_row, parent, false)
             return GiftCommentRow(row).apply { metricsWillChange = { rowMetricsWillChange?.invoke() } }
         }
-        val label = LayoutInflater.from(parent.context)
-            .inflate(R.layout.livekit_pusher_live_message_item, parent, false) as AppCompatTextView
+        val label = LayoutInflater.from(parent.context).inflate(
+            R.layout.livekit_pusher_live_message_item, parent, false
+        ) as AppCompatTextView
         label.typeface = commentTypeface()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             label.breakStrategy = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -598,7 +608,7 @@ private class LiveMessageAdapter : ListAdapter<BarrageStreamView.Message, Recycl
             is GiftCommentRow -> holder.boundMessageID = message.id
         }
         when (holder) {
-            is GiftCommentRow -> message.gift?.let { holder.bind(it, maximumRowWidth) }
+            is GiftCommentRow -> message.gift?.let { holder.bind(it, message.role, maximumRowWidth) }
             is MessageViewHolder -> holder.bind(message, maximumRowWidth)
         }
     }
@@ -637,7 +647,7 @@ private class LiveMessageAdapter : ListAdapter<BarrageStreamView.Message, Recycl
         private fun makeText(message: BarrageStreamView.Message): SpannableStringBuilder {
             val text = SpannableStringBuilder()
             if (message.isSystemAnnouncement) {
-                text.append(message.content)
+                text.append(BarrageEmojiConverter.parse(label.context, displayContent(message.content), label.paint))
                 text.setSpan(
                     ForegroundColorSpan(ContextCompat.getColor(label.context, R.color.livekit_pusher_message_name)),
                     0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
@@ -645,8 +655,16 @@ private class LiveMessageAdapter : ListAdapter<BarrageStreamView.Message, Recycl
                 return text
             }
             appendBadge(text, LevelBadgeDrawable.forLevel(label.context, message.level))
-            if (message.isHost) {
-                appendBadge(text, LiveHostBadgeDrawable.create(label.context))
+            when (message.role) {
+                Role.OWNER -> appendBadge(
+                    text, LiveCommentBadgeDrawable.create(label.context, R.string.live_barrage_anchor)
+                )
+
+                Role.ADMIN -> appendBadge(
+                    text, LiveCommentBadgeDrawable.create(label.context, R.string.live_barrage_admin)
+                )
+
+                Role.GENERAL_USER -> Unit
             }
             val displayName = displayCommentUserName(message.userName)
             val sender = label.context.getString(R.string.livekit_pusher_message_sender_format, displayName)
@@ -659,7 +677,7 @@ private class LiveMessageAdapter : ListAdapter<BarrageStreamView.Message, Recycl
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
             )
             val bodyStart = text.length
-            text.append(displayContent(message.content))
+            text.append(BarrageEmojiConverter.parse(label.context, displayContent(message.content), label.paint))
             text.setSpan(
                 ForegroundColorSpan(ContextCompat.getColor(label.context, R.color.livekit_pusher_message_body)),
                 bodyStart,
@@ -670,14 +688,8 @@ private class LiveMessageAdapter : ListAdapter<BarrageStreamView.Message, Recycl
         }
 
         private fun displayContent(content: String): String {
-            val iterator = BreakIterator.getCharacterInstance().apply { setText(content) }
-            var end = iterator.first()
-            repeat(200) {
-                val next = iterator.next()
-                if (next == BreakIterator.DONE) return content
-                end = next
-            }
-            return if (end < content.length) content.substring(0, end) + "..." else content
+            if (BarrageEmojiConverter.visibleLength(content) <= 200) return content
+            return BarrageEmojiConverter.visiblePrefix(content, 200) + "..."
         }
 
         private fun appendBadge(text: SpannableStringBuilder, drawable: Drawable) {
@@ -773,8 +785,11 @@ private fun commentTypeface(): Typeface {
 
 private fun View.dimension(id: Int): Int = resources.getDimensionPixelSize(id)
 
-/** Host tag drawn inline before the name of a message sent by the broadcaster. */
-private class LiveHostBadgeDrawable private constructor(private val context: Context) : Drawable() {
+/** Host or administrator tag drawn inline before the sender name; both share one pill and differ only by title. */
+private class LiveCommentBadgeDrawable private constructor(
+    private val context: Context,
+    private val title: String,
+) : Drawable() {
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = color(R.color.livekit_pusher_message_host_fill)
     }
@@ -789,7 +804,6 @@ private class LiveHostBadgeDrawable private constructor(private val context: Con
         textAlign = Paint.Align.CENTER
         color = color(R.color.livekit_pusher_message_host_text)
     }
-    private val title = context.getString(R.string.live_barrage_anchor)
     private val height = context.resources.getDimensionPixelSize(R.dimen.livekit_comment_badge_height)
     private val width = maxOf(
         context.resources.getDimensionPixelSize(R.dimen.livekit_comment_host_min_width),
@@ -837,7 +851,8 @@ private class LiveHostBadgeDrawable private constructor(private val context: Con
     private fun color(@ColorRes resource: Int): Int = ContextCompat.getColor(context, resource)
 
     companion object {
-        fun create(context: Context): LiveHostBadgeDrawable = LiveHostBadgeDrawable(context)
+        fun create(context: Context, @StringRes titleRes: Int): LiveCommentBadgeDrawable =
+            LiveCommentBadgeDrawable(context, context.getString(titleRes))
     }
 }
 
@@ -846,6 +861,7 @@ internal class GiftCommentRow(itemView: View) : RecyclerView.ViewHolder(itemView
     var boundMessageID: String? = null
     var metricsWillChange: (() -> Unit)? = null
     private var comment: LiveGiftBarrage? = null
+    private var role: Role = Role.GENERAL_USER
     private var icon: Drawable? = null
     private var showsIcon = false
     private var iconTarget: CustomTarget<Drawable>? = null
@@ -863,12 +879,13 @@ internal class GiftCommentRow(itemView: View) : RecyclerView.ViewHolder(itemView
         label.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
     }
 
-    fun bind(comment: LiveGiftBarrage, maximumWidth: Int) {
+    fun bind(comment: LiveGiftBarrage, role: Role, maximumWidth: Int) {
         if (this.comment?.giftIconURL != comment.giftIconURL) {
             clearIcon()
             showsIcon = comment.giftIconURL.isNotEmpty()
         }
         this.comment = comment
+        this.role = role
         label.maxWidth = maximumWidth.coerceAtLeast(1)
         render()
         if (label.isAttachedToWindow) loadIcon()
@@ -916,9 +933,13 @@ internal class GiftCommentRow(itemView: View) : RecyclerView.ViewHolder(itemView
     private fun render() {
         val comment = comment ?: return
         val context = label.context
-        val sender = comment.senderName.ifEmpty { comment.senderID }
-            .ifEmpty { context.getString(R.string.livekit_common_viewer) }
-        val action = context.getString(R.string.livekit_common_gift_sent)
+        val sender = comment.senderName.ifEmpty { comment.senderID }.ifEmpty {
+            context.getString(R.string.livekit_common_viewer)
+        }
+        val receiver = comment.receiverName
+        val action = context.getString(
+            if (receiver.isEmpty()) R.string.livekit_common_gift_sent else R.string.livekit_common_gift_sent_to,
+        )
         val count = context.getString(R.string.livekit_pusher_gift_count_format, comment.count.toString())
         val text = SpannableStringBuilder()
         metricsWillChange?.invoke()
@@ -931,33 +952,40 @@ internal class GiftCommentRow(itemView: View) : RecyclerView.ViewHolder(itemView
             )
         }
 
-        val badge = LevelBadgeDrawable.forLevel(context, comment.senderLevel)
-        badge.setBounds(0, 0, badge.intrinsicWidth, badge.intrinsicHeight)
-        text.append("\uFFFC")
-        text.setSpan(
-            InlineBadgeSpan(
-                badge, label.dimension(R.dimen.livekit_comment_badge_spacing),
-                label.dimension(R.dimen.livekit_comment_badge_height)
-            ),
-            0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-        )
+        fun appendBadge(text: SpannableStringBuilder, drawable: Drawable) {
+            val start = text.length
+            text.append("\uFFFC")
+            drawable.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
+            text.setSpan(
+                InlineBadgeSpan(drawable, label.dimension(R.dimen.livekit_comment_badge_spacing), label.dimension(R.dimen.livekit_comment_badge_height)),
+                start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
+
+        appendBadge(text, LevelBadgeDrawable.forLevel(context, comment.senderLevel))
+        when (role) {
+            Role.OWNER -> appendBadge(text, LiveCommentBadgeDrawable.create(context, R.string.live_barrage_anchor))
+            Role.ADMIN -> appendBadge(text, LiveCommentBadgeDrawable.create(context, R.string.live_barrage_admin))
+            Role.GENERAL_USER -> Unit
+        }
         append(displayCommentUserName(sender), R.color.livekit_pusher_gift_message_sender)
         append(" $action ", R.color.livekit_pusher_gift_message_action)
+        if (receiver.isNotEmpty()) {
+            append(displayCommentUserName(receiver) + " ", R.color.livekit_pusher_gift_message_sender)
+        }
         append(comment.giftName + " ", R.color.livekit_pusher_gift_message_highlight)
         if (showsIcon) {
             val start = text.length
             text.append("\uFFFC")
-            text.setSpan(
-                GiftIconSpan(icon, label.dimension(R.dimen.livekit_comment_gift_icon_size)), start, text.length,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
+            text.setSpan(GiftIconSpan(icon, label.dimension(R.dimen.livekit_comment_gift_icon_size)), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             append(" ", R.color.livekit_pusher_gift_message_highlight)
         }
         val countStart = text.length
         append(count, R.color.livekit_pusher_gift_message_highlight)
         text.setSpan(StyleSpan(Typeface.BOLD), countStart, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         label.text = text
-        label.contentDescription = "$sender $action ${comment.giftName} $count"
+        val recipientDescription = if (receiver.isEmpty()) "" else "$receiver "
+        label.contentDescription = "$sender $action $recipientDescription${comment.giftName} $count"
     }
 }
 
@@ -984,32 +1012,6 @@ private class GiftIconSpan(private val drawable: Drawable?, private val size: In
 
 private fun displayCommentUserName(raw: String): String {
     val name = raw.replace(Regex("\\r\\n|[\\n\\r\\u000B\\u000C\\u0085\\u2028\\u2029]"), " ")
-    val iterator = BreakIterator.getCharacterInstance().apply { setText(name) }
-    var count = 0
-    iterator.first()
-    while (true) {
-        val next = iterator.next()
-        if (next == BreakIterator.DONE) return name
-        // Older Android Unicode tables split joined emoji, modifiers and flag pairs.
-        if (next < name.length && continuesCommentCharacter(name, next)) continue
-        count += 1
-        if (count == 20) return if (next < name.length) name.substring(0, next) + "…" else name
-    }
-}
-
-private fun continuesCommentCharacter(text: String, boundary: Int): Boolean {
-    val next = Character.codePointAt(text, boundary)
-    val previous = Character.codePointBefore(text, boundary)
-    val type = Character.getType(next)
-    if (previous == 0x200D || next == 0x200D || next in 0x1F3FB..0x1F3FF || next in 0xE0020..0xE007F || type == Character.NON_SPACING_MARK.toInt() || type == Character.COMBINING_SPACING_MARK.toInt() || type == Character.ENCLOSING_MARK.toInt()) return true
-    if (next !in 0x1F1E6..0x1F1FF) return false
-    var position = boundary
-    var regionalIndicators = 0
-    while (position > 0) {
-        val codePoint = Character.codePointBefore(text, position)
-        if (codePoint !in 0x1F1E6..0x1F1FF) break
-        regionalIndicators += 1
-        position -= Character.charCount(codePoint)
-    }
-    return regionalIndicators % 2 == 1
+    val prefix = BarrageEmojiConverter.plainPrefix(name, 20)
+    return if (prefix.length < name.length) prefix + "…" else name
 }

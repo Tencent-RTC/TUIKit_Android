@@ -148,8 +148,8 @@ class PusherLivingView @JvmOverloads constructor(
 
     private fun updateCoHostStatus() {
         val start = coHostState.connectionStartedAt
-        val top = coGuestGridRegions?.invoke()?.filter { !it.isEmpty && it.bottom > 0 && it.top < height }
-            ?.minOfOrNull { it.top }
+        val top =
+            coGuestGridRegions?.invoke()?.filter { !it.isEmpty && it.bottom > 0 && it.top < height }?.minOfOrNull { it.top }
         coHostStatus.isVisible = coHostState.isConnected && start != null && top != null && top >= dp(22)
         if (top != null) coHostStatus.translationY = top - dp(22)
         if (start != null) {
@@ -160,13 +160,12 @@ class PusherLivingView @JvmOverloads constructor(
     }
 
     private fun coHostSheets() = listOf<BottomSheetView>(coHostCandidates, coHostActions, coHostIncoming)
-    private fun normalSheets() = listOf<BottomSheetView>(
-        settingsView, musicView, audienceListView, audienceManageView, endConfirmationView, liveStatusView,
-        coGuestSettingsView, coGuestAudienceManageView
-    )
+    private fun normalSheets() =
+        listOf<BottomSheetView>(settingsView, musicView, audienceListView, audienceManageView, endConfirmationView,
+            liveStatusView, coGuestSettingsView, coGuestAudienceManageView)
 
     private fun showCoHost() {
-        if (coHostStore == null) return
+        if (coHostStore == null || (coGuestState.connected.isNotEmpty() && !coHostState.isConnected)) return
         if (coHostState.applicant != null) {
             showPendingCoHostInvitation(); return
         }
@@ -196,11 +195,12 @@ class PusherLivingView @JvmOverloads constructor(
         if (coHostState.applicant == null) {
             if (coHostIncoming.isShowing) coHostIncoming.dismiss(); return
         }
+        if (coGuestState.connected.isNotEmpty()) return
         if (!isAttachedToWindow || !isShown || windowVisibility != VISIBLE || coHostIncoming.isShowing || coHostTransitioning) return
         val activityState = findViewTreeLifecycleOwner()?.lifecycle?.currentState
         if (activityState != null && !activityState.isAtLeast(Lifecycle.State.RESUMED)) return
         transitionCoHost {
-            if (coHostState.applicant != null && (coHostState.applicantDeadline
+            if (coHostState.applicant != null && coGuestState.connected.isEmpty() && (coHostState.applicantDeadline
                     ?: 0) > System.currentTimeMillis()
             ) coHostIncoming.show()
         }
@@ -315,7 +315,13 @@ class PusherLivingView @JvmOverloads constructor(
             audienceStore?.toggleMessagePermission(it)
         }
         audienceManageView.onRemoveFromRoom = { audienceStore?.removeFromRoom(it) }
-        bottomToolbarView.onShowCoHost = { showCoHost() }
+        bottomToolbarView.onShowCoHost = {
+            if (coGuestState.connected.isNotEmpty() && !coHostState.isConnected) {
+                LiveToast.show(context, context.getString(R.string.livekit_coguest_end_before_cohost))
+            } else {
+                showCoHost()
+            }
+        }
         coHostCandidates.onInvite = { coHostStore?.invite(it) }
         coHostCandidates.onCancel = { coHostStore?.cancelInvitation(it) }
         coHostCandidates.onRefresh = { coHostStore?.refresh() }
@@ -326,8 +332,12 @@ class PusherLivingView @JvmOverloads constructor(
         coHostIncoming.onAccept = { coHostStore?.acceptInvitation() }
         coHostIncoming.onReject = { coHostStore?.rejectInvitation() }
         bottomToolbarView.onShowCoGuest = {
-            coGuestSettingsView.show()
-            coGuestActionHandler?.markApplicantsSeen()
+            if (coHostState.isConnected) {
+                LiveToast.show(context, context.getString(R.string.livekit_cohost_end_before_coguest))
+            } else {
+                coGuestSettingsView.show()
+                coGuestActionHandler?.markApplicantsSeen()
+            }
         }
         bottomToolbarView.onShowLivingSettings = {
             onRefreshSettings?.invoke()
@@ -364,9 +374,8 @@ class PusherLivingView @JvmOverloads constructor(
             findViewById<View>(R.id.livekit_pusher_living_bottom_scrim).apply {
                 layoutParams = layoutParams.apply { height = dp(152) + navigationBottom }
             }
-            headerSafeTop = insets.getInsets(
-                WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()
-            ).top
+            headerSafeTop =
+                insets.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()).top
             updateHeaderTop()
             updateInteractionLayout()
             insets
@@ -453,8 +462,7 @@ class PusherLivingView @JvmOverloads constructor(
 
     fun handleBackPressed(): Boolean =
         dismissCoHostIfShowing(coHostIncoming) || dismissCoHostIfShowing(coHostCandidates) || dismissCoHostIfShowing(
-            coHostActions
-        ) || pauseOverlay.isVisible || coGuestAudienceManageView.dismissIfShowing() || coGuestSettingsView.dismissIfShowing() || liveStatusView.dismissIfShowing() || endConfirmationView.dismissIfShowing() || audienceManageView.dismissIfShowing() || audienceListView.dismissIfShowing() || musicView.dismissIfShowing() || settingsView.dismissIfShowing() || commentComposerView.dismiss()
+            coHostActions) || pauseOverlay.isVisible || coGuestAudienceManageView.dismissIfShowing() || coGuestSettingsView.dismissIfShowing() || liveStatusView.dismissIfShowing() || endConfirmationView.dismissIfShowing() || audienceManageView.dismissIfShowing() || audienceListView.dismissIfShowing() || musicView.dismissIfShowing() || settingsView.dismissIfShowing() || commentComposerView.dismiss()
 
     fun dismissTransientUi() {
         dismissCoHost()
@@ -505,17 +513,15 @@ class PusherLivingView @JvmOverloads constructor(
         isMuted: Boolean,
         captureVolume: Int,
     ) {
-        headerView.updateNetworkQuality(
-            when (status.networkQuality) {
-                1 -> NetworkQuality.EXCELLENT
-                2 -> NetworkQuality.GOOD
-                3 -> NetworkQuality.POOR
-                4 -> NetworkQuality.BAD
-                5 -> NetworkQuality.VERY_BAD
-                6 -> NetworkQuality.DOWN
-                else -> NetworkQuality.UNKNOWN
-            }
-        )
+        headerView.updateNetworkQuality(when (status.networkQuality) {
+            1 -> NetworkQuality.EXCELLENT
+            2 -> NetworkQuality.GOOD
+            3 -> NetworkQuality.POOR
+            4 -> NetworkQuality.BAD
+            5 -> NetworkQuality.VERY_BAD
+            6 -> NetworkQuality.DOWN
+            else -> NetworkQuality.UNKNOWN
+        })
         liveStatusView.updateDeviceStatus(status, isMuted, captureVolume)
     }
 
@@ -614,9 +620,7 @@ class PusherLivingView @JvmOverloads constructor(
         val owner = findViewTreeLifecycleOwner() ?: return
         lifecycleOwner = owner
         owner.lifecycle.addObserver(lifecycleObserver)
-        giftBarrageStore.setApplicationActive(
-            owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-        )
+        giftBarrageStore.setApplicationActive(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     }
 
     override fun onDetachedFromWindow() {
@@ -659,7 +663,7 @@ class PusherLivingView @JvmOverloads constructor(
             PusherAudienceStore.Action.REMOVE -> R.string.livekit_pusher_audience_removed_toast
             PusherAudienceStore.Action.FOLLOW,
             PusherAudienceStore.Action.UNFOLLOW,
-                -> return
+            -> return
         }
         val user = audienceState.users.firstOrNull { it.userID == result.userID }
         val name = user?.userName?.ifEmpty { user.userID } ?: result.userID
@@ -754,8 +758,7 @@ class PusherLivingView @JvmOverloads constructor(
         giftBarrageStore.activate(liveID)
         giftBarrageStore.setCollectionEnabled(!isPaused)
         giftBarrageStore.setApplicationActive(
-            lifecycleOwner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
-        )
+            lifecycleOwner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true)
     }
 
     internal fun pauseComments() {
@@ -843,7 +846,7 @@ class PusherLivingView @JvmOverloads constructor(
                 userName = comment.senderName,
                 content = comment.text,
                 level = comment.level,
-                isHost = comment.isHost,
+                role = comment.role,
                 gift = comment.gift,
             )
         })
@@ -868,9 +871,10 @@ class PusherLivingView @JvmOverloads constructor(
         val viewportTop = viewportBottom - params.height
         val smallWindows =
             coGuestState.layout == CoGuestLayoutTemplate.floatLayout || coGuestState.layout == CoGuestLayoutTemplate.columnLayout
-        val edge = if (smallWindows) coGuestSmallWindowRegions?.invoke()
-            ?.filter { it.bottom > viewportTop && it.top < viewportBottom }
-            ?.minOfOrNull { it.left.toInt() - dp(8) } else null
+        val edge =
+            if (smallWindows) coGuestSmallWindowRegions?.invoke()?.filter { it.bottom > viewportTop && it.top < viewportBottom }?.minOfOrNull {
+                it.left.toInt() - dp(8)
+            } else null
         val resolved = maxOf(dp(17), minOf(defaultWidth, edge?.minus(dp(12)) ?: defaultWidth))
         if (params.width == resolved) return
         params.width = resolved
@@ -887,8 +891,9 @@ class PusherLivingView @JvmOverloads constructor(
     private fun interactionTopBoundary(): Int? {
         if (!usesGridCommentLayout) return null
         val bounds = RectF(0f, 0f, width.toFloat(), height.toFloat())
-        val bottom = coGuestGridRegions?.invoke()?.filter { !it.isEmpty && RectF.intersects(it, bounds) }
-            ?.maxOfOrNull { it.bottom } ?: height.toFloat()
+        val bottom = coGuestGridRegions?.invoke()?.filter {
+            !it.isEmpty && RectF.intersects(it, bounds)
+        }?.maxOfOrNull { it.bottom } ?: height.toFloat()
         // Keep the stage clear while SDK seats are waiting for their first valid layout.
         return (bottom.toInt() + dp(8)).coerceIn(0, height)
     }

@@ -10,6 +10,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.core.content.ContextCompat
 import com.trtc.uikit.roomkit.R
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 
 class MeetingLoadingView @JvmOverloads constructor(
     context: Context,
@@ -38,6 +39,19 @@ class MeetingLoadingView @JvmOverloads constructor(
         isClickable = true
         visibility = GONE
         alpha = 0f
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
+    }
+
+    private fun applyTheme() {
+        setBackgroundColor(ContextCompat.getColor(context, R.color.roomkit_bg_canvas))
+        spinner.setImageDrawable(ContextCompat.getDrawable(context, R.drawable.roomkit_loading_spinner))
+        findViewById<android.widget.TextView>(R.id.entering_text)
+            .setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_secondary))
     }
 
     fun show() {

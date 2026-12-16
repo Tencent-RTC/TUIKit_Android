@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.RadialGradient
 import android.graphics.RectF
@@ -37,6 +36,7 @@ import com.trtc.uikit.livekit.voicelounge.blackAlpha
 import com.trtc.uikit.livekit.voicelounge.dp
 import com.trtc.uikit.livekit.voicelounge.frameParams
 import com.trtc.uikit.livekit.voicelounge.linearParams
+import com.trtc.uikit.livekit.voicelounge.ovalDrawable
 import com.trtc.uikit.livekit.voicelounge.rgb
 import com.trtc.uikit.livekit.voicelounge.roundedDrawable
 import com.trtc.uikit.livekit.voicelounge.settings.theme.VoiceLoungeSkin
@@ -53,7 +53,6 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.max
 
 internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(context) {
     var onSetCaptureVolume: ((Int) -> Unit)? = null
@@ -63,7 +62,7 @@ internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(contex
 
     private val earMonitorSwitch = LiveSwitch(context)
     private val earMonitorVolumeRow = EffectVolumeRow(context, R.string.livekit_pusher_settings_ear_monitor_volume)
-    private val voiceVolumeRow = EffectVolumeRow(context, R.string.livekit_voiceroom_audio_voice_volume)
+    private val voiceVolumeRow = EffectVolumeRow(context, R.string.livekit_voicelounge_audio_voice_volume)
     private val reverbStrip = EffectCardStrip(context, reverbOptions())
     private val voiceStrip = EffectCardStrip(context, voiceOptions())
     private val formantPad = FormantPadView(context)
@@ -169,7 +168,7 @@ internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(contex
         space(6)
 
         val hint = TextView(context).apply {
-            text = context.getString(R.string.livekit_voiceroom_audio_formant_hint)
+            text = context.getString(R.string.livekit_voicelounge_audio_formant_hint)
             setTextColor(whiteAlpha(0.45f))
             gravity = Gravity.CENTER
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
@@ -180,7 +179,7 @@ internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(contex
 
     private fun setupBindings() {
         earMonitorSwitch.onCheckedChange = { enabled ->
-            if (scope != null) AudioEffectStore.shared().setVoiceEarMonitorEnable(enabled)
+            if (scope != null) tuner.setVoiceEarMonitorEnable(context, enabled)
         }
         earMonitorVolumeRow.onValueChanged = { value ->
             if (scope != null) AudioEffectStore.shared().setVoiceEarMonitorVolume(value.coerceIn(0, 100))
@@ -258,7 +257,7 @@ internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(contex
         val earLabel = TextView(context).apply {
             text = context.getString(R.string.livekit_pusher_settings_ear_monitor)
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
             includeFontPadding = false
         }
         earRow.addView(earLabel, frameParams(WRAP, WRAP, Gravity.CENTER_VERTICAL or Gravity.START))
@@ -305,7 +304,7 @@ internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(contex
             R.string.livekit_pusher_settings_voice_original, R.drawable.livekit_voicefx_v_none,
         ),
         EffectOption(
-            VoiceChoice.Custom, R.string.livekit_voiceroom_audio_voice_custom, R.drawable.livekit_voicefx_v_custom,
+            VoiceChoice.Custom, R.string.livekit_voicelounge_audio_voice_custom, R.drawable.livekit_voicefx_v_custom,
         ),
         EffectOption(
             VoiceChoice.Preset(AudioChangerType.CHILD),
@@ -392,14 +391,17 @@ internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(contex
         private val titleLabel = TextView(context).apply {
             text = title
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
             gravity = Gravity.CENTER
             includeFontPadding = false
             setShadowLayer(1.5f, 0f, 1f, blackAlpha(0.8f))
         }
-        private val checkView = CheckBadgeView(context)
+        private val checkView = ImageView(context).apply {
+            setImageResource(R.drawable.livekit_voicelounge_check_badge)
+        }
         private val border = GradientDrawable().apply {
             cornerRadius = context.dp(10).toFloat()
             setStroke(context.dp(1), whiteAlpha(0.08f))
@@ -450,45 +452,12 @@ internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(contex
         private fun update() {
             border.setStroke(context.dp(if (selected) 2 else 1), if (selected) skin.mid else whiteAlpha(0.08f))
             checkView.visibility = if (selected) View.VISIBLE else View.GONE
-            checkView.setBadgeColor(skin.mid)
+            checkView.background = ovalDrawable(skin.mid)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 outlineSpotShadowColor = skin.mid
                 outlineAmbientShadowColor = skin.mid
             }
             elevation = if (selected) context.dp(4).toFloat() else 0f
-        }
-    }
-
-    private class CheckBadgeView(context: Context) : View(context) {
-        private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        }
-        private val path = Path()
-
-        init {
-            bgPaint.color = Color.BLUE
-        }
-
-        fun setBadgeColor(color: Int) {
-            bgPaint.color = color
-            invalidate()
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            val size = max(width, height).toFloat()
-            canvas.drawCircle(size / 2f, size / 2f, size / 2f, bgPaint)
-            strokePaint.strokeWidth = size / 10f
-            val density = size / 12f
-            path.reset()
-            path.moveTo(3.7f * density, 6f * density)
-            path.lineTo(5.3f * density, 7.7f * density)
-            path.lineTo(8.3f * density, 4.3f * density)
-            canvas.drawPath(path, strokePaint)
         }
     }
 
@@ -507,10 +476,10 @@ internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(contex
         }
         private val pitchValue = TextView(context)
         private val formantValue = TextView(context)
-        private val tagLow = tagLabel(R.string.livekit_voiceroom_audio_pad_low)
-        private val tagHigh = tagLabel(R.string.livekit_voiceroom_audio_pad_high)
-        private val tagBright = tagLabel(R.string.livekit_voiceroom_audio_pad_bright)
-        private val tagThick = tagLabel(R.string.livekit_voiceroom_audio_pad_thick)
+        private val tagLow = tagLabel(R.string.livekit_voicelounge_audio_pad_low)
+        private val tagHigh = tagLabel(R.string.livekit_voicelounge_audio_pad_high)
+        private val tagBright = tagLabel(R.string.livekit_voicelounge_audio_pad_bright)
+        private val tagThick = tagLabel(R.string.livekit_voicelounge_audio_pad_thick)
         private var skin = VoiceLoungeSkin.defaultSkin
         private var pointX = 0f
         private var pointY = 0f
@@ -672,9 +641,9 @@ internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(contex
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.END
             }
-            titles.addView(readoutTitle(R.string.livekit_voiceroom_audio_pitch))
+            titles.addView(readoutTitle(R.string.livekit_voicelounge_audio_pitch))
             titles.addView(
-                readoutTitle(R.string.livekit_voiceroom_audio_formant), linearParams(WRAP, WRAP, top = context.dp(1))
+                readoutTitle(R.string.livekit_voicelounge_audio_formant), linearParams(WRAP, WRAP, top = context.dp(1))
             )
             pitchValue.applyReadoutValue()
             formantValue.applyReadoutValue()
@@ -691,20 +660,20 @@ internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(contex
         private fun tagLabel(@StringRes res: Int): TextView = TextView(context).apply {
             text = context.getString(res)
             setTextColor(whiteAlpha(0.4f))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             includeFontPadding = false
         }
 
         private fun readoutTitle(@StringRes res: Int): TextView = TextView(context).apply {
             text = context.getString(res)
             setTextColor(whiteAlpha(0.8f))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             includeFontPadding = false
         }
 
         private fun TextView.applyReadoutValue() {
             setTextColor(skin.textStrong)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             gravity = Gravity.END
             includeFontPadding = false
@@ -792,7 +761,7 @@ internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(contex
         }
         private val valueLabel = TextView(context).apply {
             setTextColor(whiteAlpha(0.72f))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             gravity = Gravity.END
             includeFontPadding = false
             text = "0"
@@ -800,7 +769,7 @@ internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(contex
         private val titleLabel = TextView(context).apply {
             text = context.getString(titleRes)
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
             includeFontPadding = false
         }
 

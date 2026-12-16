@@ -27,4 +27,11 @@
     <color name="tuicallkit_toast_background">#E014161C</color>
     <color name="tuicallkit_sheet_mask">#6B0A0C10</color>
     <color name="tuicallkit_call_panel_background">#F01C1C1E</color>
+    <color name="tuicallkit_perm_mask">#8506080E</color>
+    <color name="tuicallkit_perm_card_top">#FFFFFF</color>
+    <color name="tuicallkit_perm_card_bottom">#F2F3F5</color>
+    <color name="tuicallkit_perm_badge_tint">#EAF1FE</color>
+    <color name="tuicallkit_perm_title">#1F2329</color>
+    <color name="tuicallkit_perm_text">#5B6472</color>
+    <color name="tuicallkit_perm_line">#EEF0F2</color>
 </resources>

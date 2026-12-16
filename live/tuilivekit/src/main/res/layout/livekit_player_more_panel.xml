@@ -14,7 +14,7 @@
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:clickable="true"
-        android:contentDescription="@string/livekit_player_more_auto"
+        android:contentDescription="@string/livekit_player_more_resolution"
         android:focusable="true"
         android:gravity="center_horizontal"
         android:orientation="vertical"
@@ -46,7 +46,7 @@
             android:importantForAccessibility="no"
             android:includeFontPadding="false"
             android:singleLine="true"
-            android:text="@string/livekit_player_more_auto"
+            android:text="@string/livekit_player_more_resolution"
             android:textColor="#BFFFFFFF"
             android:textSize="11sp" />
     </LinearLayout>

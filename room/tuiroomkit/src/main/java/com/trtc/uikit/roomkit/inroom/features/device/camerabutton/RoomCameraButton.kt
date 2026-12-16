@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.error.ErrorLocalized
 import com.trtc.uikit.roomkit.base.service.RoomForegroundService
+import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.toast.RoomToast
 import com.trtc.uikit.roomkit.base.util.RoomDevicePermission
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
@@ -70,13 +71,19 @@ class RoomCameraButton @JvmOverloads constructor(
         setOnClickListener { toggle() }
     }
 
+    private fun applyTheme() {
+        background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_toolbar_button)
+        permissionBadge.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_ic_permission_badge))
+        applyIcon()
+    }
+
     private fun applyIcon() {
         if (isCameraOn) {
-            iconView.setImageResource(R.drawable.roomkit_icon_camera_on)
+            iconView.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_camera_on))
             alpha = 1f
             return
         }
-        iconView.setImageResource(R.drawable.roomkit_icon_camera_off)
+        iconView.setImageDrawable(AppCompatResources.getDrawable(context, R.drawable.roomkit_icon_camera_off))
         alpha = if (isRoomDisabled) ROOM_DISABLED_ALPHA else 1f
     }
 
@@ -91,6 +98,8 @@ class RoomCameraButton @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        RoomTheme.bind(this, ::applyTheme)
+        applyTheme()
         if (roomID.isNotBlank()) subscribe()
         hasPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED

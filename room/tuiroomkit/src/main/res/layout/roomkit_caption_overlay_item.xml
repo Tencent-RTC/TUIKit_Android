@@ -23,9 +23,10 @@
             <TextView
                 android:id="@+id/caption_name"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="16dp"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
+                android:gravity="center_vertical"
                 android:includeFontPadding="false"
                 android:singleLine="true"
                 android:textColor="@color/roomkit_caption_name"
@@ -40,27 +41,24 @@
                 android:visibility="gone" />
         </LinearLayout>
 
-        <com.trtc.uikit.roomkit.base.theme.TypewriterTextView
+        <TextView
             android:id="@+id/caption_source"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:ellipsize="start"
+            android:ellipsize="end"
             android:includeFontPadding="false"
-            android:lineSpacingMultiplier="1.45"
-            android:singleLine="true"
-            android:paddingEnd="5dp"
+            android:maxLines="5"
             android:textColor="@color/roomkit_fg_on_media"
             android:textSize="@dimen/roomkit_fs_lg" />
 
-        <com.trtc.uikit.roomkit.base.theme.TypewriterTextView
+        <TextView
             android:id="@+id/caption_translation"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="3dp"
-            android:ellipsize="start"
+            android:ellipsize="end"
             android:includeFontPadding="false"
-            android:lineSpacingMultiplier="1.4"
-            android:singleLine="true"
+            android:maxLines="5"
             android:textColor="@color/roomkit_caption_translation"
             android:textSize="12.75sp"
             android:visibility="gone" />

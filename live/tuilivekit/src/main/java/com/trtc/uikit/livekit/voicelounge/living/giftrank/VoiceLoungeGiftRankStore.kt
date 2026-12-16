@@ -7,9 +7,8 @@ import com.trtc.uikit.livekit.voicelounge.living.VoiceLoungeRole
 import io.trtc.tuikit.atomicxcore.api.gift.Gift
 import io.trtc.tuikit.atomicxcore.api.gift.GiftListener
 import io.trtc.tuikit.atomicxcore.api.gift.GiftStore
-import io.trtc.tuikit.atomicxcore.api.live.LiveListStore
 import io.trtc.tuikit.atomicxcore.api.live.LiveUserInfo
-import io.trtc.tuikit.atomicxcore.api.live.MetaDataCompletionHandler
+import io.trtc.tuikit.atomicxcore.api.live.VoiceLounge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,16 +26,24 @@ internal class VoiceLoungeGiftRankStore {
         val avatarURL: String,
         val coins: Long,
     ) {
-        fun toJson(): JSONObject = JSONObject().put("u", userID).put("n", name).put("a", avatarURL).put("c", coins)
+        fun toJson(): JSONObject =
+            JSONObject().put(KEY_USER_ID, userID).put(KEY_NAME, name).put(KEY_AVATAR_URL, avatarURL)
+                .put(KEY_COINS, coins)
 
         companion object {
+            const val KEY_USER_ID = "userId"
+            const val KEY_NAME = "name"
+            const val KEY_AVATAR_URL = "avatarUrl"
+            const val KEY_COINS = "coins"
+
             fun fromJson(json: JSONObject): Entry? {
-                if (!json.has("u") || !json.has("c")) return null
+                if (!json.has(KEY_USER_ID) || !json.has(KEY_COINS)) return null
+                val userID = json.optString(KEY_USER_ID)
                 return Entry(
-                    userID = json.optString("u"),
-                    name = json.optString("n"),
-                    avatarURL = json.optString("a"),
-                    coins = json.optLong("c"),
+                    userID = userID,
+                    name = json.optString(KEY_NAME).ifEmpty { userID },
+                    avatarURL = json.optString(KEY_AVATAR_URL),
+                    coins = json.optLong(KEY_COINS),
                 )
             }
         }
@@ -47,6 +54,7 @@ internal class VoiceLoungeGiftRankStore {
 
     private var liveID = ""
     private var store: GiftStore? = null
+    private var lounge: VoiceLounge? = null
     private var role = VoiceLoungeRole.AUDIENCE
     private var hostUserID = ""
     private val localTotals = LinkedHashMap<String, Entry>()
@@ -87,10 +95,11 @@ internal class VoiceLoungeGiftRankStore {
             return localGiftCount
         }
 
-    fun activate(liveID: String, role: VoiceLoungeRole, hostUserID: String) {
+    fun activate(liveID: String, role: VoiceLoungeRole, hostUserID: String, lounge: VoiceLounge) {
         if (liveID.isEmpty() || store != null) return
         this.role = role
         this.liveID = liveID
+        this.lounge = lounge
         this.hostUserID = hostUserID
         val store = GiftStore.create(liveID)
         this.store = store
@@ -99,8 +108,7 @@ internal class VoiceLoungeGiftRankStore {
         val activeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = activeScope
         activeScope.launch {
-            LiveListStore.shared().liveState.currentLive.filter { it.liveID == liveID }.map { it.metaData }
-                .collect { applyRemote(it) }
+            lounge.state.currentLounge.filter { it.liveID == liveID }.map { it.metaData }.collect { applyRemote(it) }
         }
         refresh()
     }
@@ -118,6 +126,7 @@ internal class VoiceLoungeGiftRankStore {
         VoiceLoungeMain.cancel(refreshRunnable)
         refreshToken += 1
         store = null
+        lounge = null
         liveID = ""
         localTotals.clear()
         remoteRanking = null
@@ -127,22 +136,10 @@ internal class VoiceLoungeGiftRankStore {
     }
 
     fun refresh() {
+        val lounge = lounge ?: return
         if (role != VoiceLoungeRole.AUDIENCE || liveID.isEmpty()) return
         refreshToken += 1
-        val token = refreshToken
-        val liveID = liveID
-        LiveListStore.shared().queryMetaData(
-            listOf(META_KEY, COUNT_META_KEY),
-            object : MetaDataCompletionHandler {
-                override fun onSuccess(metaData: HashMap<String, String>) {
-                    VoiceLoungeMain.post { if (token == refreshToken) applyRemote(metaData) }
-                }
-
-                override fun onFailure(code: Int, desc: String) {
-                    logger.error("query gift rank failed liveID=$liveID code=$code message=$desc")
-                }
-            },
-        )
+        applyRemote(lounge.state.currentLounge.value.metaData)
     }
 
     private fun applyRemote(metaData: Map<String, String>) {
@@ -181,12 +178,12 @@ internal class VoiceLoungeGiftRankStore {
         if (!receivedByHost || sender.userID.isEmpty()) return
         val add = gift.coins * count
         localGiftCount += count
-        val existing = localTotals[sender.userID]
-        localTotals[sender.userID] = existing?.copy(coins = existing.coins + add) ?: Entry(
-            userID = sender.userID,
+
+        val previous = localTotals[sender.userID] ?: Entry(sender.userID, "", "", 0)
+        localTotals[sender.userID] = previous.copy(
             name = sender.userName.ifEmpty { sender.userID },
-            avatarURL = sender.avatarURL,
-            coins = add,
+            avatarURL = sender.avatarURL.ifEmpty { previous.avatarURL },
+            coins = previous.coins + add,
         )
         changes.send()
         when (role) {
@@ -209,3 +206,4 @@ internal class VoiceLoungeGiftRankStore {
         private const val REFRESH_DELAY_MS = 2_500L
     }
 }
+

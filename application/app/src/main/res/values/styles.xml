@@ -29,6 +29,19 @@
         <item name="android:windowExitAnimation">@anim/app_popup_out_anim</item>
     </style>
 
+    <style name="CallAccessChip">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">28dp</item>
+        <item name="android:background">@drawable/callaccess_bg_chip</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/callaccess_text</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
     <style name="App.Switch" parent="Widget.AppCompat.CompoundButton.Switch">
         <item name="android:background">@null</item>
         <item name="android:thumb">@drawable/app_switch_thumb</item>
@@ -46,4 +59,5 @@
         <item name="android:stateListAnimator">@null</item>
         <item name="android:background">@drawable/app_bg_sheet_action_primary</item>
     </style>
+
 </resources>

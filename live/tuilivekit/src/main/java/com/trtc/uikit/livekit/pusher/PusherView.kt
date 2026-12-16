@@ -47,6 +47,7 @@ import com.trtc.uikit.livekit.pusher.settings.PusherSettingsState
 import com.trtc.uikit.livekit.common.beauty.AdvancedBeautySession
 import com.trtc.uikit.livekit.common.beauty.BeautyPreferences
 import com.trtc.uikit.livekit.common.beauty.BeautyPanel
+import io.trtc.tuikit.atomicxcore.api.device.DeviceState
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStatus
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStore
 import io.trtc.tuikit.atomicxcore.api.device.MirrorType
@@ -134,12 +135,10 @@ class PusherView @JvmOverloads constructor(
         isVisible = false
     }
     private val beautyPanel = BeautyPanel(context).apply {
-        setOptionTitles(
-            mapOf(
-                BeautyPanel.Kind.SMOOTH to R.string.livekit_pusher_beauty_smooth,
-                BeautyPanel.Kind.WHITENESS to R.string.livekit_pusher_beauty_whiteness,
-            )
-        )
+        setOptionTitles(mapOf(
+            BeautyPanel.Kind.SMOOTH to R.string.livekit_pusher_beauty_smooth,
+            BeautyPanel.Kind.WHITENESS to R.string.livekit_pusher_beauty_whiteness,
+        ))
     }
     private val prepareView = PusherPrepareView(context)
     private val livingView = PusherLivingView(context)
@@ -155,7 +154,10 @@ class PusherView @JvmOverloads constructor(
     private var presentationState = PusherPresentationState()
     private val settingsActionHandler = object : PusherSettingsActionHandling {
         override fun toggleMirror() {
-            val isEnabled = DeviceStore.shared().deviceState.localMirrorType.value != MirrorType.DISABLE
+            val deviceState = DeviceStore.shared().deviceState
+            if (!deviceState.isFrontCamera.value) return
+            val isEnabled = isMirrorEnabled(deviceState)
+            frontCameraMirrorEnabled = !isEnabled
             DeviceStore.shared().switchMirror(if (isEnabled) MirrorType.DISABLE else MirrorType.ENABLE)
             updateSettings { copy(isMirrorEnabled = !isEnabled) }
         }
@@ -213,6 +215,7 @@ class PusherView @JvmOverloads constructor(
     private var unmuteOperationID: UUID? = null
     private var didInitializeAudioSettings = false
     private var didInitializePreviewSettings = false
+    private var frontCameraMirrorEnabled: Boolean? = null
     private var didStartPreview = false
     private var isPreviewStarting = false
     private var needsDeviceCleanup = false
@@ -252,6 +255,7 @@ class PusherView @JvmOverloads constructor(
     }
     private val screenAwake = LiveScreenAwake(this)
     private var connectedGuestCount = 0
+    private var isCoHostConnected = false
     private var coGuestLayout = CoGuestLayoutTemplate.dynamicLayout
 
     init {
@@ -265,10 +269,9 @@ class PusherView @JvmOverloads constructor(
             coGuestBackgroundView,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT),
         )
-        addView(
-            videoView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
-                this.bottomMargin = bottomMargin
-            })
+        addView(videoView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
+            this.bottomMargin = bottomMargin
+        })
         listOf(prepareView, livingView, summaryView).forEach {
             addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         }
@@ -298,14 +301,11 @@ class PusherView @JvmOverloads constructor(
         coHostStateJob?.cancel()
         coGuestStateJob = null
         this.liveID = liveID
-        if (!didInitializeVideoQuality) {
-            didInitializeVideoQuality = true
-            DeviceStore.shared().updateVideoQuality(VideoQuality.QUALITY_720P)
-        }
         livingView.bind(liveID)
         summaryView.hide()
         summaryView.updateSummary(null)
         connectedGuestCount = 0
+        isCoHostConnected = false
         coGuestLayout = CoGuestLayoutTemplate.dynamicLayout
         if (liveID.isNotEmpty()) {
             val seatStore = LiveSeatStore.create(liveID)
@@ -386,18 +386,14 @@ class PusherView @JvmOverloads constructor(
             if (!didReleaseSession) prepareView.isVisible = phase == Phase.PREPARE && !beautyPanel.isShowing
         }
         prepareView.onRefreshSettings = ::refreshSettings
-        prepareView.onFlipCamera = {
-            DeviceStore.shared().switchCamera(!DeviceStore.shared().deviceState.isFrontCamera.value)
-        }
+        prepareView.onFlipCamera = ::switchCamera
         prepareView.settingsActionHandler = settingsActionHandler
         livingView.onRefreshSettings = ::refreshSettings
         livingView.onEnd = ::endLive
         livingView.onToggleMute = ::toggleMute
         livingView.onPause = ::pauseLive
         livingView.onResume = ::resumeLive
-        livingView.onFlipCamera = {
-            DeviceStore.shared().switchCamera(!DeviceStore.shared().deviceState.isFrontCamera.value)
-        }
+        livingView.onFlipCamera = ::switchCamera
         livingView.coGuestSmallWindowRegions = { videoView.coGuestSmallWindowRegions(livingView) }
         livingView.coGuestGridRegions = { videoView.coGuestGridRegions(livingView) }
         livingView.onCoGuestStageTap = { point ->
@@ -419,8 +415,22 @@ class PusherView @JvmOverloads constructor(
         val store = coHostStore ?: return
         coHostStateJob = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).launch {
             launch { store.errors.collect { if (phase == Phase.LIVING) livingView.showCoGuestToast(it) } }
+            launch {
+                store.applicantReceived.collect {
+                    val hasConnectedGuest = coGuestStore?.state?.value?.connected?.isNotEmpty() == true
+                    if (phase == Phase.LIVING && hasConnectedGuest) store.rejectInvitation()
+                }
+            }
             store.state.collectLatest { state ->
                 livingView.updateCoHost(state)
+                if (isCoHostConnected != state.isConnected) {
+                    isCoHostConnected = state.isConnected
+                    if (state.isConnected) {
+                        coGuestStore?.let { guestStore ->
+                            guestStore.rejectApplications(guestStore.state.value.applicants.map { it.userID })
+                        }
+                    }
+                }
                 updateCoGuestPresentation()
             }
         }
@@ -433,9 +443,18 @@ class PusherView @JvmOverloads constructor(
         val store = coGuestStore ?: return
         coGuestStateJob = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).launch {
             launch { store.toasts.collect { if (phase == Phase.LIVING) livingView.showCoGuestToast(it) } }
+            launch {
+                store.applicationReceived.collect { userID ->
+                    if (phase == Phase.LIVING && coHostStore?.state?.value?.isConnected == true) {
+                        store.rejectApplications(listOf(userID))
+                    }
+                }
+            }
             store.state.collectLatest { state ->
+                val wasCoGuestConnected = connectedGuestCount > 0
                 if (connectedGuestCount != state.connected.size || coGuestLayout != state.layout) {
                     connectedGuestCount = state.connected.size
+                    if (!wasCoGuestConnected && connectedGuestCount > 0) coHostStore?.rejectInvitation()
                     coGuestLayout = state.layout
                     updateCoGuestPresentation()
                 }
@@ -464,6 +483,9 @@ class PusherView @JvmOverloads constructor(
             deviceState.networkInfo,
         ).forEach { flow ->
             flow.onEach { updateDeviceStatus() }.launchIn(scope)
+        }
+        listOf(deviceState.isFrontCamera, deviceState.localMirrorType).forEach { flow ->
+            flow.onEach { refreshSettings() }.launchIn(scope)
         }
         seatStore?.liveSeatState?.avStatistics?.onEach { statistics ->
             val value = statistics.firstOrNull { it.userID.isEmpty() }
@@ -541,10 +563,23 @@ class PusherView @JvmOverloads constructor(
         )
     }
 
+    private fun switchCamera() {
+        val isFront = !DeviceStore.shared().deviceState.isFrontCamera.value
+        val mirrorEnabled = if (isFront) frontCameraMirrorEnabled ?: true else false
+        DeviceStore.shared().switchMirror(if (mirrorEnabled) MirrorType.ENABLE else MirrorType.DISABLE)
+        DeviceStore.shared().switchCamera(isFront)
+    }
+
+    private fun isMirrorEnabled(deviceState: DeviceState): Boolean {
+        if (deviceState.localMirrorType.value == MirrorType.AUTO) return deviceState.isFrontCamera.value
+        return deviceState.localMirrorType.value == MirrorType.ENABLE
+    }
+
     private fun makeSettingsState(): PusherSettingsState {
         val deviceState = DeviceStore.shared().deviceState
         return PusherSettingsState(
-            isMirrorEnabled = deviceState.localMirrorType.value != MirrorType.DISABLE,
+            isMirrorEnabled = isMirrorEnabled(deviceState),
+            isFrontCamera = deviceState.isFrontCamera.value,
             isMuted = presentationState.settings.isMuted,
             captureVolume = deviceState.captureVolume.value,
         )
@@ -584,13 +619,18 @@ class PusherView @JvmOverloads constructor(
                 if (!validatePreviewOperation(operationID)) return@post
                 val isFront = backgroundDevices?.isFront
                     ?: if (didInitializePreviewSettings) DeviceStore.shared().deviceState.isFrontCamera.value else true
-                if (!didInitializePreviewSettings) {
+                if (!didInitializePreviewSettings || frontCameraMirrorEnabled == null) {
                     didInitializePreviewSettings = true
-                    DeviceStore.shared().switchMirror(MirrorType.ENABLE)
-                    updateSettings { copy(isMirrorEnabled = true) }
+                    DeviceStore.shared().switchMirror(MirrorType.AUTO)
+                    updateSettings { copy(isMirrorEnabled = isFront) }
                 }
                 BeautyPreferences.restore(context)
                 needsDeviceCleanup = true
+                if (!didInitializeVideoQuality) {
+                    didInitializeVideoQuality = true
+                    DeviceStore.shared().updateVideoQuality(VideoQuality.QUALITY_1080P)
+                    AtomicPusher.shared().enableAdvancedFeature("enableMultiVideoQuality", true)
+                }
                 DeviceStore.shared().openLocalCamera(isFront, cameraPreviewHandler(operationID))
             }
         }
@@ -649,8 +689,7 @@ class PusherView @JvmOverloads constructor(
             mainHandler.post {
                 if (!validatePreviewOperation(operationID)) {
                     if (!didReleaseSession && (isPaused || lifecycleOwner?.lifecycle?.currentState?.isAtLeast(
-                            Lifecycle.State.STARTED
-                        ) != true)
+                            Lifecycle.State.STARTED) != true)
                     ) {
                         seatStore?.muteMicrophone()
                     }
@@ -692,6 +731,7 @@ class PusherView @JvmOverloads constructor(
 
     private fun stopPreview(closeMicrophone: Boolean = false) {
         previewOperationID = null
+        frontCameraMirrorEnabled = null
         if (needsDeviceCleanup) {
             DeviceStore.shared().closeLocalCamera()
             if (closeMicrophone) {
@@ -707,8 +747,7 @@ class PusherView @JvmOverloads constructor(
 
     private fun canCapture(): Boolean =
         isAttachedToWindow && !didReleaseSession && !isEndingLive && !isPaused && phase != Phase.SUMMARY && lifecycleOwner?.lifecycle?.currentState?.isAtLeast(
-            Lifecycle.State.RESUMED
-        ) == true
+            Lifecycle.State.RESUMED) == true
 
     private fun suspendCapture() {
         if (!isAttachedToWindow || didReleaseSession) return
@@ -725,8 +764,7 @@ class PusherView @JvmOverloads constructor(
 
     private fun startAudioServiceIfNeeded() {
         if (phase != Phase.LIVING || didReleaseSession || isEndingLive || !isAttachedToWindow || lifecycleOwner?.lifecycle?.currentState?.isAtLeast(
-                Lifecycle.State.RESUMED
-            ) != true || DeviceStore.shared().deviceState.microphoneStatus.value != DeviceStatus.ON
+                Lifecycle.State.RESUMED) != true || DeviceStore.shared().deviceState.microphoneStatus.value != DeviceStatus.ON
         ) return
         ownsAudioService = true
         LiveForegroundService.start(context)
@@ -835,9 +873,8 @@ class PusherView @JvmOverloads constructor(
         pusher.addListener(listener)
         pusherStateJob?.cancel()
         pusherStateJob = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).launch {
-            combine(
-                pusher.state.networkState, pusher.state.statistics, pusher.state.pusherInfo
-            ) { network, statistics, info ->
+            combine(pusher.state.networkState, pusher.state.statistics,
+                pusher.state.pusherInfo) { network, statistics, info ->
                 Triple(network, statistics, info.liveID)
             }.collect { (network, statistics, roomID) ->
                 if (!isCurrentPush(sessionID) || roomID != liveID) return@collect
@@ -1013,8 +1050,7 @@ class PusherView @JvmOverloads constructor(
                     if (unmuteOperationID != operationID) return@post
                     unmuteOperationID = null
                     if (!didReleaseSession && (isPaused || lifecycleOwner?.lifecycle?.currentState?.isAtLeast(
-                            Lifecycle.State.STARTED
-                        ) != true)
+                            Lifecycle.State.STARTED) != true)
                     ) {
                         seatStore.muteMicrophone()
                     }
@@ -1167,8 +1203,7 @@ class PusherView @JvmOverloads constructor(
     private fun updateKeepScreenOn() {
         val shouldKeepAwake =
             isAttachedToWindow && phase == Phase.LIVING && !didReleaseSession && lifecycleOwner?.lifecycle?.currentState?.isAtLeast(
-                Lifecycle.State.STARTED
-            ) == true
+                Lifecycle.State.STARTED) == true
         screenAwake.setEnabled(shouldKeepAwake)
     }
 
@@ -1234,15 +1269,13 @@ class PusherView @JvmOverloads constructor(
         val isLiving = phase == Phase.LIVING
         val isStageActive =
             isLiving && (coHostStore?.state?.value?.isConnected == true || connectedGuestCount > 0 || coGuestLayout != CoGuestLayoutTemplate.floatLayout)
-        videoView.updateCoGuestVideoState(
-            isLiving, coGuestLayout, connectedGuestCount, coHostStore?.state?.value?.isConnected == true
-        )
+        videoView.updateCoGuestVideoState(isLiving, coGuestLayout, connectedGuestCount,
+            coHostStore?.state?.value?.isConnected == true)
         val coHostBackground = coHostStore?.state?.value?.isConnected == true
         if (usesCoHostBackground != coHostBackground) {
             usesCoHostBackground = coHostBackground
             coGuestBackgroundView.setImageResource(
-                if (coHostBackground) R.drawable.livekit_cohost_stage_background else R.drawable.livekit_video_background
-            )
+                if (coHostBackground) R.drawable.livekit_cohost_stage_background else R.drawable.livekit_video_background)
         }
         coGuestBackgroundView.isVisible = isStageActive
         livingView.setCoGuestStageActive(isStageActive)

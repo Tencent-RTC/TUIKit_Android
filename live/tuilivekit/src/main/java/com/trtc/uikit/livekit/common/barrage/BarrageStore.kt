@@ -6,8 +6,10 @@ import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.common.log.LiveKitLog
 import com.trtc.uikit.livekit.common.gift.LiveGiftBarrage
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
+import io.trtc.tuikit.atomicxcore.api.barrage.Barrage
 import io.trtc.tuikit.atomicxcore.api.barrage.BarrageStore
 import io.trtc.tuikit.atomicxcore.api.live.LiveAudienceStore
+import io.trtc.tuikit.atomicxcore.api.live.Role
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +49,7 @@ internal class BarrageUIStore(private val context: Context) {
         val senderName: String,
         val text: String,
         val level: Int,
-        val isHost: Boolean = false,
+        val role: Role = Role.GENERAL_USER,
         val gift: LiveGiftBarrage? = null,
         val timestamp: Double,
     )
@@ -63,7 +65,10 @@ internal class BarrageUIStore(private val context: Context) {
     private var sessionID = UUID.randomUUID()
     private val pendingSends = mutableSetOf<UUID>()
     private var barrageStore: BarrageStore? = null
+    private var audienceStore: LiveAudienceStore? = null
     private var hostUserID = ""
+    private var adminUserIDs: Set<String> = emptySet()
+    private var barrages: List<Barrage> = emptyList()
     private var textComments: List<Comment> = emptyList()
     private var giftComments: List<Comment> = emptyList()
 
@@ -82,22 +87,28 @@ internal class BarrageUIStore(private val context: Context) {
         val currentScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = currentScope
         currentScope.launch {
-            store.barrageState.messageList.collectLatest { barrages ->
+            store.barrageState.messageList.collectLatest { messages ->
                 if (sessionID != currentSession) return@collectLatest
-                textComments = barrages.takeLast(100).map { barrage ->
-                    Comment(
-                        id = "${barrage.sequence}-${barrage.timestampInSecond}",
-                        senderName = barrage.sender.userName.ifEmpty { barrage.sender.userID }
-                            .ifEmpty { context.getString(R.string.livekit_common_viewer) },
-                        text = barrage.textContent,
-                        level = barrage.sender.level,
-                        isHost = hostUserID.isNotEmpty() && barrage.sender.userID == hostUserID,
-                        timestamp = barrage.timestampInSecond.toDouble(),
-                    )
-                }
-                rebuildComments()
+                barrages = messages.takeLast(100)
+                rebuildTextComments()
             }
         }
+        subscribeAdministrators(liveID, currentScope, currentSession)
+    }
+
+    private fun subscribeAdministrators(liveID: String, currentScope: CoroutineScope, session: UUID) {
+        val store = LiveAudienceStore.create(liveID)
+        audienceStore = store
+        currentScope.launch {
+            store.liveAudienceState.adminList.collectLatest { admins ->
+                if (sessionID != session) return@collectLatest
+                val adminIDs = admins.map { it.userID }.filter { it.isNotEmpty() }.toSet()
+                if (adminIDs == adminUserIDs) return@collectLatest
+                adminUserIDs = adminIDs
+                rebuildTextComments()
+            }
+        }
+        store.fetchAudienceList(null)
     }
 
     fun deactivate() {
@@ -106,7 +117,10 @@ internal class BarrageUIStore(private val context: Context) {
         scope?.cancel()
         scope = null
         barrageStore = null
+        audienceStore = null
         hostUserID = ""
+        adminUserIDs = emptySet()
+        barrages = emptyList()
         textComments = emptyList()
         giftComments = emptyList()
         mutableState.value = State()
@@ -158,16 +172,40 @@ internal class BarrageUIStore(private val context: Context) {
                 .ifEmpty { context.getString(R.string.livekit_common_viewer) },
             text = "",
             level = gift.senderLevel,
+            role = getRole(gift.senderID),
             gift = gift,
             timestamp = System.currentTimeMillis() / 1_000.0,
         )).takeLast(100)
         rebuildComments()
     }
 
+    private fun getRole(senderID: String): Role = when {
+        hostUserID.isNotEmpty() && senderID == hostUserID -> Role.OWNER
+        senderID in adminUserIDs -> Role.ADMIN
+        else -> Role.GENERAL_USER
+    }
+
+    private fun rebuildTextComments() {
+        textComments = barrages.map { barrage ->
+            Comment(
+                id = "${barrage.sequence}-${barrage.timestampInSecond}",
+                senderName = barrage.sender.userName.ifEmpty { barrage.sender.userID }
+                    .ifEmpty { context.getString(R.string.livekit_common_viewer) },
+                text = barrage.textContent,
+                level = barrage.sender.level,
+                role = getRole(barrage.sender.userID),
+                timestamp = barrage.timestampInSecond.toDouble(),
+            )
+        }
+        giftComments = giftComments.map { comment ->
+            comment.copy(role = getRole(comment.gift?.senderID.orEmpty()))
+        }
+        rebuildComments()
+    }
+
     private fun rebuildComments() {
         mutableState.value = state.value.copy(
-            comments = (textComments + giftComments)
-                .sortedWith(compareBy({ it.timestamp }, { it.id })).takeLast(100),
+            comments = (textComments + giftComments).sortedWith(compareBy({ it.timestamp }, { it.id })).takeLast(100),
         )
     }
 }
