@@ -11,9 +11,9 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.common.WindowThemeUtil
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 import io.trtc.tuikit.chat.uikit.components.userpicker.model.UserPickerData
 import io.trtc.tuikit.chat.uikit.components.widgets.DialogNavBar
 
@@ -154,12 +154,12 @@ internal class UserPickerDialog<T>(
         return current as? LifecycleOwner
     }
 
-    private fun updateConfirmState(colors: ColorTokens) {
+    private fun updateConfirmState(colors: ChatColorTokens) {
         val enabled = selectedItems.isNotEmpty() || allowEmptyConfirm
         navBar.setConfirmEnabled(enabled, colors)
     }
 
-    private fun getColors(): ColorTokens {
-        return ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    private fun getColors(): ChatColorTokens {
+        return ChatThemeStore.shared(context).themeState.value.colors
     }
 }

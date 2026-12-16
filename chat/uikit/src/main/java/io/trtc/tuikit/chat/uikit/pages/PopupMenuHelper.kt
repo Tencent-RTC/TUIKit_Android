@@ -27,8 +27,8 @@ import android.widget.PopupWindow
 import android.widget.TextView
 import androidx.annotation.DrawableRes
 import androidx.core.graphics.ColorUtils
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 import kotlin.math.ceil
 
 
@@ -66,7 +66,7 @@ class PopupMenuHelper(private val context: Context) {
 
         currentPopupWindow?.dismiss()
 
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
         val arrowHeight = dpF(6)
 
         val menuContentWidth = calculateMenuContentWidth(items)
@@ -115,7 +115,7 @@ class PopupMenuHelper(private val context: Context) {
         val arrowCenterX = anchorCenterX - popupX - shadowPadH
 
         bubbleLayout.setBubbleStyle(
-            bubbleColor = colors.bgColorDialog,
+            bubbleColor = colors.floatingColorDefault,
             isArrowOnTop = !showAbove,
             arrowCenterX = arrowCenterX
         )
@@ -157,7 +157,7 @@ class PopupMenuHelper(private val context: Context) {
 
     private fun buildMenuLayout(
         items: List<PopupMenuItem>,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         menuWidth: Int
     ): LinearLayout {
         val menuLayout = LinearLayout(context).apply {
@@ -168,7 +168,8 @@ class PopupMenuHelper(private val context: Context) {
             val itemContainer = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(16), dp(10), dp(16), dp(10))
+                setPadding(dp(18), 0, dp(18), 0)
+                minimumHeight = dp(ITEM_HEIGHT_DP)
                 isEnabled = item.enabled
                 isClickable = item.enabled
                 isFocusable = item.enabled
@@ -193,28 +194,28 @@ class PopupMenuHelper(private val context: Context) {
                     if (item.iconResId != 0) {
                         setImageResource(item.iconResId)
                         colorFilter = PorterDuffColorFilter(
-                            if (item.enabled) colors.textColorPrimary else colors.textColorDisable,
+                            if (item.enabled) colors.textColorFloating else colors.textColorDisable,
                             PorterDuff.Mode.SRC_IN
                         )
                     }
                 }
-                val iconSize = dp(20)
+                val iconSize = dp(ICON_SIZE_DP)
                 itemContainer.addView(
                     iconView,
                     LinearLayout.LayoutParams(iconSize, iconSize).apply {
-                        marginEnd = dp(8)
+                        marginEnd = dp(ICON_GAP_DP)
                     }
                 )
             }
 
             val textView = TextView(context).apply {
                 text = item.title
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.body.size)
                 typeface = Typeface.DEFAULT
                 includeFontPadding = false
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                setTextColor(if (item.enabled) colors.textColorPrimary else colors.textColorDisable)
+                setTextColor(if (item.enabled) colors.textColorFloating else colors.textColorDisable)
                 gravity = Gravity.CENTER_VERTICAL or Gravity.START
             }
             itemContainer.addView(
@@ -238,22 +239,22 @@ class PopupMenuHelper(private val context: Context) {
 
     private fun calculateMenuContentWidth(items: List<PopupMenuItem>): Int {
         val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = sp(16f)
+            textSize = sp(ChatThemeStore.shared(context).themeState.value.fonts.body.size)
             typeface = Typeface.DEFAULT
         }
         val maxTextWidth = items.maxOf { item ->
             ceil(textPaint.measureText(item.title).toDouble()).toInt()
         }
         val hasAnyIcon = items.any { it.iconResId != 0 }
-        val iconSpace = if (hasAnyIcon) dp(20) + dp(8) else 0
-        val contentPadding = dp(16) * 2
-        val minWidth = dp(72)
+        val iconSpace = if (hasAnyIcon) dp(ICON_SIZE_DP) + dp(ICON_GAP_DP) else 0
+        val contentPadding = dp(18) * 2
+        val minWidth = dp(MENU_MIN_WIDTH_DP)
         val maxWidth = context.resources.displayMetrics.widthPixels - dp(32)
         return (maxTextWidth + iconSpace + contentPadding).coerceIn(minWidth, maxWidth)
     }
 
     private fun createItemBackground(
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         isFirst: Boolean,
         isLast: Boolean
     ): Drawable {
@@ -269,13 +270,13 @@ class PopupMenuHelper(private val context: Context) {
             if (isLast) cornerRadius else 0f
         )
         val rippleColor = ColorStateList.valueOf(
-            ColorUtils.setAlphaComponent(colors.textColorPrimary, 30)
+            colors.floatingColorOperate
         )
-        val highlightColor = ColorUtils.setAlphaComponent(colors.textColorPrimary, 26)
+        val highlightColor = colors.floatingColorOperate
         val defaultBackground = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadii = radii
-            setColor(colors.bgColorDialog)
+            setColor(colors.floatingColorDefault)
         }
         val highlightBackground = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -291,20 +292,19 @@ class PopupMenuHelper(private val context: Context) {
         val maskDrawable = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadii = radii
-            setColor(colors.bgColorDialog)
+            setColor(colors.floatingColorDefault)
         }
         return RippleDrawable(rippleColor, stateBackground, maskDrawable)
     }
 
-    private fun createDivider(colors: ColorTokens): View {
+    private fun createDivider(colors: ChatColorTokens): View {
         return View(context).apply {
-            setBackgroundColor(colors.strokeColorSecondary)
+            setBackgroundColor(colors.strokeColorPrimary)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(1).coerceAtLeast(1)
+                1
             ).apply {
-                marginStart = dp(12)
-                marginEnd = dp(12)
+                marginStart = dp(54)
             }
         }
     }
@@ -432,3 +432,9 @@ class PopupMenuHelper(private val context: Context) {
         }
     }
 }
+
+// 01-02 / 05-02 plus menu: dark floating panel, 56pt rows, 22pt icons, 17pt text, min width 156pt.
+private const val ITEM_HEIGHT_DP = 56
+private const val ICON_SIZE_DP = 22
+private const val ICON_GAP_DP = 14
+private const val MENU_MIN_WIDTH_DP = 156

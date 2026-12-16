@@ -11,7 +11,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.chat.uikit.components.search.viewmodel.SearchGroupViewModel
-import io.trtc.tuikit.atomicx.theme.ThemeStore
 import io.trtc.tuikit.atomicxcore.api.search.GroupSearchInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 class SearchGroupPage(
     context: Context,
@@ -32,7 +32,7 @@ class SearchGroupPage(
     private val headerText: TextView
     private var viewScope: CoroutineScope? = null
     private var searchQuery = ""
-    private val themeStore = ThemeStore.shared(context)
+    private val themeStore = ChatThemeStore.shared(context)
 
     var onGroupClick: ((GroupSearchInfo) -> Unit)? = null
     var onQueryChange: ((String) -> Unit)? = null
@@ -48,7 +48,7 @@ class SearchGroupPage(
         addView(searchBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         headerText = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.pageTitle.size)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             text = context.getString(R.string.search_category_group)
             val dp16 = dpToPx(16)
@@ -66,7 +66,7 @@ class SearchGroupPage(
         addView(loadingView)
 
         emptyText = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.action.size)
             text = context.getString(R.string.search_cannot_found_group)
             gravity = Gravity.CENTER
             val dp16 = dpToPx(16)
@@ -178,7 +178,7 @@ class SearchGroupPage(
     }
 
     private fun applyTheme() {
-        val colors = themeStore.themeState.value.currentTheme.tokens.color
+        val colors = themeStore.themeState.value.colors
         setBackgroundColor(colors.bgColorOperate)
         headerText.setTextColor(colors.textColorPrimary)
         emptyText.setTextColor(colors.textColorSecondary)
@@ -203,7 +203,7 @@ private class GroupListAdapter(
     override fun getItemCount() = groups.size
 
     override fun onBindViewHolder(holder: VH, position: Int) {
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
         holder.view.bindGroup(groups[position], keywords, colors, context) {
             onClick(groups[position])
         }

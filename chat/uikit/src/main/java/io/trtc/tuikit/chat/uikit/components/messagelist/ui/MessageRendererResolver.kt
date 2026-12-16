@@ -13,6 +13,7 @@ import io.trtc.tuikit.chat.uikit.components.messagelist.ui.messagerenderers.Stre
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.messagerenderers.SystemMessageRenderer
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.messagerenderers.TextMessageRenderer
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.messagerenderers.VideoMessageRenderer
+import io.trtc.tuikit.chat.uikit.components.messagelist.utils.CallMessageModel
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.CallMessageParser
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.CallParticipantType
 import io.trtc.tuikit.chat.uikit.components.common.jsonData2Dictionary
@@ -24,7 +25,8 @@ import io.trtc.tuikit.atomicxcore.api.message.MessageStatus
 import io.trtc.tuikit.atomicxcore.api.message.MessageType
 
 internal class MessageRendererResolver(
-    customRules: List<MessageRenderRule>
+    customRules: List<MessageRenderRule>,
+    private val parseCallMessage: (MessageInfo) -> CallMessageModel? = CallMessageParser::parse
 ) {
     private val rules = customRules.sortedByDescending { it.priority }
     private val visualRules = rules.filter { it.contentRenderer != null || it.cellRenderer != null }
@@ -36,6 +38,13 @@ internal class MessageRendererResolver(
 
     sealed class ResolvedRenderer {
         abstract val viewType: Int
+
+        val supportsHighlight: Boolean
+            get() = when (this) {
+                is CustomCell -> false
+                is CustomContent -> renderer.renderConfig.showMessageMeta
+                is BuiltInContent -> renderer.renderConfig.showMessageMeta
+            }
 
         data class CustomCell(
             val renderer: MessageCellRenderer,
@@ -83,11 +92,15 @@ internal class MessageRendererResolver(
             )
         }
 
-        val builtIn = resolveBuiltIn(message)
+        val builtIn = resolveBuiltIn(message, parseCallMessage)
         return ResolvedRenderer.BuiltInContent(
             renderer = builtIn.renderer,
             viewType = builtIn.viewType
         )
+    }
+
+    fun supportsHighlight(message: MessageInfo): Boolean {
+        return resolve(message).supportsHighlight
     }
 
     fun isDefaultBuiltInRenderer(message: MessageInfo): Boolean {
@@ -153,7 +166,10 @@ internal class MessageRendererResolver(
         private const val CUSTOM_VIEW_TYPE_BASE = 1000
         private const val CUSTOM_VIEW_TYPE_HASH_MASK = 0x3FFFFFFF
 
-        private fun resolveBuiltIn(message: MessageInfo): BuiltInResolution {
+        private fun resolveBuiltIn(
+            message: MessageInfo,
+            parseCallMessage: (MessageInfo) -> CallMessageModel?
+        ): BuiltInResolution {
             if (message.messageType == MessageType.CUSTOM) {
                 val chatbotData = ChatbotMessageProtocol.parse(message)
                 if (chatbotData?.source == ChatbotMessageSource.FLOW ||
@@ -161,7 +177,7 @@ internal class MessageRendererResolver(
                 ) {
                     return BuiltInResolution(chatbotMessageRenderer, CHATBOT_VIEW_TYPE)
                 }
-                val callModel = CallMessageParser.parse(message)
+                val callModel = parseCallMessage(message)
                 if (callModel != null) {
                     return if (callModel.participantType == CallParticipantType.GROUP) {
                         BuiltInResolution(callingTipsMessageRenderer, CALLING_TIPS_VIEW_TYPE)

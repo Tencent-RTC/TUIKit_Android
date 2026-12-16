@@ -18,17 +18,15 @@ import io.trtc.tuikit.chat.uikit.components.chatsetting.viewmodel.GroupChatSetti
 import io.trtc.tuikit.chat.uikit.components.common.displayName
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
 import io.trtc.tuikit.chat.uikit.components.common.WindowThemeUtil
-import io.trtc.tuikit.atomicx.theme.ThemeStore
 import io.trtc.tuikit.chat.uikit.components.widgets.ActionItem
 import io.trtc.tuikit.chat.uikit.components.widgets.ActionSheet
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import android.graphics.drawable.GradientDrawable
 import android.widget.HorizontalScrollView
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
 import io.trtc.tuikit.chat.uikit.components.widgets.DialogNavBar
 import io.trtc.tuikit.chat.uikit.components.widgets.Switch
 import io.trtc.tuikit.chat.uikit.components.widgets.SwitchSize
-import io.trtc.tuikit.atomicx.widget.basicwidget.toast.AtomicToast
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatToast
 import io.trtc.tuikit.atomicxcore.api.group.GroupMember
 import io.trtc.tuikit.atomicxcore.api.group.GroupMemberRole
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +36,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatMetrics
 
 class GroupManagementView(
     private val context: Context,
@@ -54,11 +55,10 @@ class GroupManagementView(
     private var silencedRecyclerView: RecyclerView? = null
     private var adminPreviewRow: LinearLayout? = null
     private var adminSection: LinearLayout? = null
-    private var adminSectionSpacer: View? = null
     private var canManageAdmins: Boolean = false
 
     fun show() {
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
         val dm = context.resources.displayMetrics
 
         dialog = Dialog(context, android.R.style.Theme_NoTitleBar).apply {
@@ -81,11 +81,9 @@ class GroupManagementView(
         }
 
         rootLayout.addView(buildTopBar(colors, dm))
-        adminSectionSpacer = buildSpacer(10f, colors.bgColorTopBar, dm)
-        rootLayout.addView(adminSectionSpacer)
         adminSection = buildAdminSection(colors, dm)
         rootLayout.addView(adminSection)
-        addSpacer(rootLayout, 10f, colors.bgColorTopBar, dm)
+        addSpacer(rootLayout, ChatMetrics.GROUP_GAP.toFloat(), colors.bgColorDefault, dm)
         rootLayout.addView(buildMuteAllSection(colors, dm))
         rootLayout.addView(buildMuteExplanation(colors, dm))
 
@@ -148,7 +146,6 @@ class GroupManagementView(
 
     private fun updateAdminSectionVisibility(visible: Boolean) {
         adminSection?.visibility = if (visible) View.VISIBLE else View.GONE
-        adminSectionSpacer?.visibility = View.VISIBLE
     }
 
     fun dismiss() {
@@ -161,7 +158,7 @@ class GroupManagementView(
         silencedRecyclerView?.visibility = visibility
     }
 
-    private fun buildTopBar(colors: ColorTokens, dm: android.util.DisplayMetrics): LinearLayout {
+    private fun buildTopBar(colors: ChatColorTokens, dm: android.util.DisplayMetrics): LinearLayout {
         val wrapper = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -196,7 +193,7 @@ class GroupManagementView(
         return wrapper
     }
 
-    private fun buildAdminSection(colors: ColorTokens, dm: android.util.DisplayMetrics): LinearLayout {
+    private fun buildAdminSection(colors: ChatColorTokens, dm: android.util.DisplayMetrics): LinearLayout {
         val sectionLayout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
@@ -216,7 +213,7 @@ class GroupManagementView(
                     dp2px(16f, dm).toInt(),
                     dp2px(12f, dm).toInt(),
                     dp2px(16f, dm).toInt(),
-                    dp2px(16f, dm).toInt()
+                    dp2px(14f, dm).toInt()
                 )
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -253,7 +250,7 @@ class GroupManagementView(
         return sectionLayout
     }
 
-    private fun renderAdminPreviewItems(admins: List<GroupMember>, colors: ColorTokens) {
+    private fun renderAdminPreviewItems(admins: List<GroupMember>, colors: ChatColorTokens) {
         val dm = context.resources.displayMetrics
         adminPreviewRow?.removeAllViews()
 
@@ -283,7 +280,7 @@ class GroupManagementView(
 
     private fun createAdminMemberItem(
         member: GroupMember,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         dm: android.util.DisplayMetrics
     ): View {
         val itemWidth = dp2px(40f, dm).toInt()
@@ -306,7 +303,9 @@ class GroupManagementView(
 
             addView(
                 Avatar(context).apply {
-                    layoutParams = LinearLayout.LayoutParams(avatarSize, avatarSize)
+                    layoutParams = LinearLayout.LayoutParams(avatarSize, avatarSize).apply {
+                        topMargin = dp2px(2f, dm).toInt()
+                    }
                     setContent(
                         Avatar.AvatarContent.Image(
                             url = member.avatarURL,
@@ -337,7 +336,7 @@ class GroupManagementView(
 
     private fun createAdminActionItem(
         isAdd: Boolean,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         dm: android.util.DisplayMetrics
     ): View {
         val itemWidth = dp2px(40f, dm).toInt()
@@ -365,16 +364,24 @@ class GroupManagementView(
 
             addView(
                 FrameLayout(context).apply {
-                    layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
+                    layoutParams = LinearLayout.LayoutParams(iconSize, iconSize).apply {
+                        topMargin = dp2px(2f, dm).toInt()
+                    }
                     background = GradientDrawable().apply {
-                        setColor(colors.bgColorInput)
+                        setColor(android.graphics.Color.TRANSPARENT)
                         cornerRadius = iconCornerRadius
+                        setStroke(
+                            dp2px(1.5f, dm).toInt().coerceAtLeast(1),
+                            colors.textColorTertiary,
+                            dp2px(4f, dm),
+                            dp2px(3f, dm)
+                        )
                     }
                     addView(
                         TextView(context).apply {
                             text = symbol
                             setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-                            setTextColor(colors.textColorSecondary)
+                            setTextColor(colors.textColorTertiary)
                             gravity = Gravity.CENTER
                             layoutParams = FrameLayout.LayoutParams(
                                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -457,22 +464,22 @@ class GroupManagementView(
     }
 
     private fun showAdminOperationFailed(desc: String) {
-        AtomicToast.show(
+        ChatToast.show(
             context,
             context.getString(R.string.chat_setting_admin_operation_failed, desc),
-            style = AtomicToast.Style.ERROR
+            style = ChatToast.Style.ERROR
         )
     }
 
     private fun showMuteOperationFailed(desc: String) {
-        AtomicToast.show(
+        ChatToast.show(
             context,
             context.getString(R.string.chat_setting_mute_operation_failed, desc),
-            style = AtomicToast.Style.ERROR
+            style = ChatToast.Style.ERROR
         )
     }
 
-    private fun buildMuteAllSection(colors: ColorTokens, dm: android.util.DisplayMetrics): LinearLayout {
+    private fun buildMuteAllSection(colors: ChatColorTokens, dm: android.util.DisplayMetrics): LinearLayout {
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -510,16 +517,16 @@ class GroupManagementView(
         }
     }
 
-    private fun buildMuteExplanation(colors: ColorTokens, dm: android.util.DisplayMetrics): TextView {
+    private fun buildMuteExplanation(colors: ChatColorTokens, dm: android.util.DisplayMetrics): TextView {
         return TextView(context).apply {
             text = context.getString(R.string.chat_setting_mute_all_tips)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(colors.textColorTertiary)
             setPadding(
                 dp2px(16f, dm).toInt(),
-                dp2px(4f, dm).toInt(),
+                dp2px(8f, dm).toInt(),
                 dp2px(16f, dm).toInt(),
-                dp2px(16f, dm).toInt()
+                dp2px(8f, dm).toInt()
             )
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -528,7 +535,7 @@ class GroupManagementView(
         }
     }
 
-    private fun buildAddMuteSection(colors: ColorTokens, dm: android.util.DisplayMetrics): LinearLayout {
+    private fun buildAddMuteSection(colors: ChatColorTokens, dm: android.util.DisplayMetrics): LinearLayout {
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -550,14 +557,14 @@ class GroupManagementView(
                 TextView(context).apply {
                     text = "+"
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-                    setTextColor(colors.textColorLink)
+                    setTextColor(colors.textColorSecondary)
                 }
             )
             addView(
                 TextView(context).apply {
                     text = context.getString(R.string.chat_setting_select_muted_member)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                    setTextColor(colors.textColorLink)
+                    setTextColor(colors.textColorSecondary)
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
@@ -632,7 +639,7 @@ class GroupManagementView(
 
     private class SilencedMemberAdapter(
         private val context: Context,
-        private val colors: ColorTokens,
+        private val colors: ChatColorTokens,
         private val onLongClick: (GroupMember) -> Unit
     ) : RecyclerView.Adapter<SilencedMemberAdapter.ViewHolder>() {
 

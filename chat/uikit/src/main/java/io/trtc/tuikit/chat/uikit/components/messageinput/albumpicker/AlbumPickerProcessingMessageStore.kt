@@ -15,6 +15,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
+internal interface AlbumPickerPlaceholderHandle {
+    fun updateMediaPath(mediaPath: String)
+    fun complete()
+}
+
 internal data class AlbumPickerPlaceholderInfo(
     val placeholderID: String,
     val mediaType: AlbumMediaType,
@@ -32,6 +37,8 @@ internal object AlbumPickerProcessingMessageStore {
 
     val messagesByConversation: StateFlow<Map<String, List<MessageInfo>>> =
         _messagesByConversation.asStateFlow()
+
+    internal var senderInfoProvider: () -> MessageSenderInfo = ::defaultSenderInfo
 
     fun upsert(conversationID: String, info: AlbumPickerPlaceholderInfo) {
         _messagesByConversation.update { current ->
@@ -70,6 +77,35 @@ internal object AlbumPickerProcessingMessageStore {
         }
     }
 
+    fun removeByMediaPaths(conversationID: String, mediaPaths: Set<String>) {
+        if (mediaPaths.isEmpty()) {
+            return
+        }
+        _messagesByConversation.update { current ->
+            val messages = current[conversationID].orEmpty()
+            val updated = messages.filterNot { message ->
+                val path = localMediaPath(message)
+                path != null && path in mediaPaths
+            }
+            if (updated.size == messages.size) {
+                return@update current
+            }
+            if (updated.isEmpty()) {
+                current - conversationID
+            } else {
+                current + (conversationID to updated)
+            }
+        }
+    }
+
+    fun isPlaceholder(message: MessageInfo): Boolean {
+        return message.msgID.startsWith(PLACEHOLDER_ID_PREFIX)
+    }
+
+    fun sentMediaPaths(messages: List<MessageInfo>): Set<String> {
+        return messages.mapNotNull { localMediaPath(it) }.toSet()
+    }
+
     fun localMediaPath(message: MessageInfo): String? {
         return when (val payload = message.messagePayload) {
             is ImageMessagePayload -> payload.originalImagePath?.takeIf { it.isNotEmpty() }
@@ -89,22 +125,26 @@ internal object AlbumPickerProcessingMessageStore {
         } else {
             conversationID.removePrefix(ConversationIDUtil.C2C_PREFIX)
         }
-        val loginUserInfo = LoginStore.shared.loginState.loginUserInfo.value
         return MessageInfo(
             msgID = info.placeholderID,
             status = MessageStatus.SENDING,
             timestamp = timestamp,
-            from = MessageSenderInfo(
-                userID = loginUserInfo?.userID.orEmpty(),
-                avatarURL = loginUserInfo?.avatarURL,
-                nickname = loginUserInfo?.nickname
-            ),
+            from = senderInfoProvider(),
             to = targetId,
             isSentBySelf = true,
             conversationType = if (isGroup) ConversationType.GROUP else ConversationType.C2C,
             messageType = if (info.mediaType == AlbumMediaType.VIDEO) MessageType.VIDEO else MessageType.IMAGE,
             messagePayload = makePlaceholderPayload(info),
             uploadMediaProgress = info.progress.coerceIn(0, MAX_PROGRESS)
+        )
+    }
+
+    private fun defaultSenderInfo(): MessageSenderInfo {
+        val loginUserInfo = LoginStore.shared.loginState.loginUserInfo.value
+        return MessageSenderInfo(
+            userID = loginUserInfo?.userID.orEmpty(),
+            avatarURL = loginUserInfo?.avatarURL,
+            nickname = loginUserInfo?.nickname
         )
     }
 
@@ -147,6 +187,7 @@ internal object AlbumPickerProcessingMessageStore {
         }
     }
 
+    internal const val PLACEHOLDER_ID_PREFIX = "album_picker_processing_"
     private const val MILLIS_PER_SECOND = 1000
     private const val MAX_PROGRESS = 100
     private const val DEFAULT_VIDEO_TYPE = "mp4"

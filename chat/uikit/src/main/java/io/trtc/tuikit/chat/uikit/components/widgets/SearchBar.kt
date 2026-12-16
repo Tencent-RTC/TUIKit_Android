@@ -19,24 +19,27 @@ import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.chat.uikit.components.common.expandTouchTarget
 import io.trtc.tuikit.chat.uikit.components.common.hideKeyboard
 import io.trtc.tuikit.chat.uikit.components.common.showKeyboard
-import io.trtc.tuikit.atomicx.theme.ThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatMetrics
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 data class SearchBarConfig(
     val showBack: Boolean = false,
     val showCancel: Boolean = false,
-    val inputHeightDp: Int = 40,
+    val inputHeightDp: Int = ChatMetrics.SEARCH_BAR_HEIGHT,
     val hint: CharSequence? = null,
     val debounceMs: Long = 300L,
-    val searchIconRes: Int = R.drawable.search_ic_search,
+    val searchIconRes: Int = R.drawable.chat_ic_search,
     val clearIconRes: Int = R.drawable.search_ic_search_clear,
     val backIconRes: Int = R.drawable.uikit_ic_back,
-    val paddingHorizontalDp: Int = 16,
-    val paddingVerticalDp: Int = 10,
+    val paddingHorizontalDp: Int = ChatMetrics.SEARCH_BAR_MARGIN_H,
+    val paddingVerticalDp: Int = 4,
     val paddingBottomDp: Int = paddingVerticalDp,
-    val inputCornerRadiusDp: Int = 10,
+    val inputCornerRadiusDp: Int = ChatMetrics.SEARCH_BAR_RADIUS,
     val searchIconMarginStartDp: Int = 8,
     val inputTextPaddingStartDp: Int = 36,
-    val expandTouchTargets: Boolean = true
+    val expandTouchTargets: Boolean = true,
+    // true: full-page search (03-01) — white bar with a grey input; false: grey top bar with a white input.
+    val onSurface: Boolean = false
 )
 
 open class SearchBar @JvmOverloads constructor(
@@ -204,20 +207,20 @@ open class SearchBar @JvmOverloads constructor(
     }
 
     fun applyTheme() {
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
-        setBackgroundColor(colors.bgColorOperate)
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
+        setBackgroundColor(if (config.onSurface) colors.listColorDefault else colors.bgColorTopBar)
         backButton.setImageResource(config.backIconRes)
-        backButton.imageTintList = ColorStateList.valueOf(colors.textColorSecondary)
+        backButton.imageTintList = ColorStateList.valueOf(colors.textColorPrimary)
         searchIcon.setImageResource(config.searchIconRes)
         searchIcon.setColorFilter(colors.textColorTertiary)
         editText.setTextColor(colors.textColorPrimary)
         editText.setHintTextColor(colors.textColorTertiary)
         clearButton.setImageResource(config.clearIconRes)
         clearButton.setColorFilter(colors.textColorPrimary)
-        cancelButton.setTextColor(colors.textColorPrimary)
+        cancelButton.setTextColor(colors.textColorLink)
 
         val bg = GradientDrawable().apply {
-            setColor(colors.bgColorInput)
+            setColor(if (config.onSurface) colors.buttonColorSecondaryDefault else colors.bgColorInput)
             cornerRadius = dpToPx(config.inputCornerRadiusDp).toFloat()
         }
         inputContainer.background = bg

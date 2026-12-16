@@ -59,4 +59,12 @@
     <string name="demo_ai_agent_custom_desc">어시스턴트 ID 입력</string>
     <string name="demo_ai_agent_custom_edit">수정</string>
     <string name="demo_ai_agent_custom_go">체험하기</string>
+    <string name="demo_logout">로그아웃</string>
+    <string name="demo_logout_confirm_desc">로그아웃해도 기록 데이터는 삭제되지 않으며, 다음에 로그인할 때도 이 계정을 계속 사용할 수 있습니다.</string>
+    <string name="demo_theme_color_red">빨강</string>
+    <string name="demo_theme_color_orange">주황</string>
+    <string name="demo_theme_color_yellow">노랑</string>
+    <string name="demo_theme_color_green">초록</string>
+    <string name="demo_theme_color_blue">파랑</string>
+    <string name="demo_theme_color_purple">보라</string>
 </resources>

@@ -15,9 +15,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.DesignTokenSet
-import io.trtc.tuikit.atomicx.widget.basicwidget.popover.AtomicPopover
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatPopover
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatMetrics
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeState
 
 class TextInputDialog(
     private val context: Context,
@@ -32,7 +33,7 @@ class TextInputDialog(
 ) {
 
     fun show() {
-        val tokens = ThemeStore.shared(context).themeState.value.currentTheme.tokens
+        val tokens = ChatThemeStore.shared(context).themeState.value
         val res = context.resources
         val dm = res.displayMetrics
 
@@ -57,9 +58,9 @@ class TextInputDialog(
 
         val titleView = TextView(context).apply {
             text = title
-            textSize = tokens.font.bold16.size
+            textSize = tokens.fonts.semibold17.size
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(tokens.color.textColorPrimary)
+            setTextColor(tokens.colors.textColorPrimary)
             gravity = Gravity.CENTER
             textDirection = View.TEXT_DIRECTION_LOCALE
         }
@@ -97,13 +98,13 @@ class TextInputDialog(
                 filters = arrayOf(android.text.InputFilter.LengthFilter(maxLength))
             }
             setText(initialText)
-            textSize = tokens.font.regular16.size
-            setTextColor(tokens.color.textColorPrimary)
-            setHintTextColor(tokens.color.textColorTertiary)
+            textSize = tokens.fonts.regular16.size
+            setTextColor(tokens.colors.textColorPrimary)
+            setHintTextColor(tokens.colors.textColorTertiary)
             background = GradientDrawable().apply {
-                setColor(tokens.color.bgColorDialog)
+                setColor(tokens.colors.bgColorDialog)
                 cornerRadius = inputCornerPx
-                setStroke(strokeWidthPx, tokens.color.strokeColorPrimary)
+                setStroke(strokeWidthPx, tokens.colors.strokeColorPrimary)
             }
             setPadding(
                 inputPaddingHorizontalPx,
@@ -133,8 +134,8 @@ class TextInputDialog(
         if (showCounter) {
             val counterView = TextView(context).apply {
                 text = formatCounter(editText.text?.length ?: 0, maxLength)
-                textSize = tokens.font.regular12.size
-                setTextColor(tokens.color.textColorTertiary)
+                textSize = tokens.fonts.regular12.size
+                setTextColor(tokens.colors.textColorTertiary)
                 gravity = Gravity.END
                 textDirection = View.TEXT_DIRECTION_LOCALE
             }
@@ -157,7 +158,7 @@ class TextInputDialog(
             })
         }
 
-        val popover = AtomicPopover(context, AtomicPopover.PanelGravity.CENTER).apply {
+        val popover = ChatPopover(context, ChatPopover.PanelGravity.CENTER).apply {
             setContent(rootLayout)
             setCancelable(true)
             setCanceledOnTouchOutside(true)
@@ -165,12 +166,12 @@ class TextInputDialog(
 
         val confirmButton = TextView(context).apply {
             text = context.getString(R.string.uikit_confirm)
-            textSize = tokens.font.regular16.size
+            textSize = tokens.fonts.regular16.size
             typeface = Typeface.DEFAULT
-            setTextColor(tokens.color.textColorButton)
+            setTextColor(tokens.colors.textColorButton)
             gravity = Gravity.CENTER
             textDirection = View.TEXT_DIRECTION_LOCALE
-            background = createPillButtonBackground(tokens, buttonHeightPx / 2f)
+            background = createPillButtonBackground(tokens, ChatMetrics.pxF(ChatMetrics.BUTTON_RADIUS))
             isClickable = true
             isFocusable = true
             setOnClickListener {
@@ -207,9 +208,9 @@ class TextInputDialog(
 
     private fun formatCounter(current: Int, max: Int): String = "$current/$max"
 
-    private fun createPillButtonBackground(tokens: DesignTokenSet, radiusPx: Float): GradientDrawable {
+    private fun createPillButtonBackground(tokens: ChatThemeState, radiusPx: Float): GradientDrawable {
         return GradientDrawable().apply {
-            setColor(tokens.color.buttonColorPrimaryDefault)
+            setColor(tokens.colors.buttonColorPrimaryDefault)
             cornerRadius = radiusPx
         }
     }

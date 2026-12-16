@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Chat_UIKit_Theme" parent="Theme.AppCompat.Light.NoActionBar">
-        <item name="colorPrimary">#147AFF</item>
-        <item name="colorPrimaryDark">#0B5CC5</item>
-        <item name="colorAccent">#147AFF</item>
+        <item name="colorPrimary">@color/chat_uikit_brand</item>
+        <item name="colorPrimaryDark">@color/chat_uikit_brand</item>
+        <item name="colorAccent">@color/chat_uikit_brand</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowTranslucentStatus">false</item>

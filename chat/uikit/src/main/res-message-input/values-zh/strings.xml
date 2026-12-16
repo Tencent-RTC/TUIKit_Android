@@ -23,6 +23,7 @@
     <string name="message_input_slide_to_transcribe_hint">滑到转文字</string>
     <string name="message_input_release_transcribe_hint">松开转文字</string>
     <string name="message_input_transcribe_to_text">转文字</string>
+    <string name="message_input_transcribe_glyph">文</string>
     <string name="message_input_realtime_transcribing">识别中…</string>
     <string name="message_input_auto_stop_countdown">%1$d秒之后将停止录音</string>
     <string name="message_input_convert_to_text_failed">转文字失败</string>
@@ -43,4 +44,5 @@
     <string name="message_input_message_type_animate_emoji">[动画表情]</string>
     <string name="message_input_chatbot_stop">停止回答</string>
     <string name="message_input_chatbot_waiting_tips">请等待继续或点击停止回答</string>
+    <string name="message_input_group_call_in_progress">当前群组已有正在进行的通话</string>
 </resources>

@@ -5,9 +5,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.view.View
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
-internal class SelectionCheckBoxView(context: Context) : View(context) {
+public class SelectionCheckBoxView(context: Context) : View(context) {
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -27,9 +27,9 @@ internal class SelectionCheckBoxView(context: Context) : View(context) {
 
     private var isChecked = false
     private var isLocked = false
-    private var currentColors: ColorTokens? = null
+    private var currentColors: ChatColorTokens? = null
 
-    fun setCheckedState(checked: Boolean, locked: Boolean, colors: ColorTokens) {
+    fun setCheckedState(checked: Boolean, locked: Boolean, colors: ChatColorTokens) {
         isChecked = checked
         isLocked = locked
         currentColors = colors
@@ -45,7 +45,7 @@ internal class SelectionCheckBoxView(context: Context) : View(context) {
         val iconRadius = width * 0.375f
 
         if (isChecked) {
-            fillPaint.color = if (isLocked) colors.textColorLinkDisabled else colors.textColorLink
+            fillPaint.color = if (isLocked) colors.buttonColorPrimaryDisabled else colors.checkboxColorSelected
             canvas.drawCircle(cx, cy, radius, fillPaint)
 
             iconPaint.color = if (isLocked) colors.textColorButtonDisabled else colors.textColorButton
@@ -55,7 +55,7 @@ internal class SelectionCheckBoxView(context: Context) : View(context) {
             checkPath.lineTo(cx + iconRadius * 0.5f, cy - iconRadius * 0.35f)
             canvas.drawPath(checkPath, iconPaint)
         } else {
-            strokePaint.color = colors.scrollbarColorDefault
+            strokePaint.color = colors.textColorDisable
             canvas.drawCircle(cx, cy, radius - strokePaint.strokeWidth / 2f, strokePaint)
 
             if (isLocked) {

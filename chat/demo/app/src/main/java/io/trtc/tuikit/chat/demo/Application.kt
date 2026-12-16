@@ -3,9 +3,7 @@ package io.trtc.tuikit.chat.demo
 import io.trtc.tuikit.chat.demo.common.AppConstants
 
 import android.app.Application
-import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
@@ -14,9 +12,10 @@ import io.trtc.tuikit.chat.uikit.components.config.AppBuilderConfig
 import io.trtc.tuikit.chat.app.R
 import io.trtc.tuikit.atomicxcore.api.login.LoginListener
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
-import io.trtc.tuikit.atomicxcore.api.message.CustomMessagePayload
+import io.trtc.tuikit.chat.demo.customMessages.CustomLinkMessageManager
 import io.trtc.tuikit.chat.demo.customerservice.CustomerServiceManager
 import io.trtc.tuikit.chat.demo.login.LocalLoginActivity
+import io.trtc.tuikit.chat.uikit.components.room.ChatRoomModule
 
 class Application : Application() {
 
@@ -44,12 +43,14 @@ class Application : Application() {
             MMKV.defaultMMKV().encode(AppConstants.KEY_CALLS_TAB_DEFAULT_OFF_MIGRATED, true)
         }
 
+        ChatRoomEventSubscriber.ensureSubscribed()
         CustomLinkMessageManager.registerMessageSummary()
         CustomerServiceManager.registerSummary()
         LoginStore.shared.addLoginListener(loginListener)
     }
 
     private fun redirectToLogin(messageResId: Int) {
+        ChatRoomModule.resetAccount()
         MMKV.defaultMMKV().encode(AppConstants.KEY_LOGIN_USER, "")
         MMKV.defaultMMKV().encode(AppConstants.KEY_LOGIN_USER_SIG, "")
         MMKV.defaultMMKV().encode(AppConstants.KEY_LOGIN_TOKEN, "")
@@ -71,5 +72,4 @@ class Application : Application() {
             AppCompatDelegate.setApplicationLocales(targetLocales)
         }
     }
-
 }

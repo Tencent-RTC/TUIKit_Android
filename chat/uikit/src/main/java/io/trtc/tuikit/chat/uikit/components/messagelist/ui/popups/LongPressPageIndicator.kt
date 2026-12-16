@@ -7,12 +7,12 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.core.graphics.ColorUtils
 import androidx.viewpager2.widget.ViewPager2
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 internal class LongPressPageIndicator(
     private val context: Context,
     private val density: Float,
-    private val colors: ColorTokens
+    private val colors: ChatColorTokens
 ) {
 
     fun areaHeight(): Int = LongPressDimens.pageIndicatorAreaHeight(density)
@@ -20,7 +20,7 @@ internal class LongPressPageIndicator(
     fun build(pageCount: Int): LinearLayout {
         val dotSize = LongPressDimens.pageIndicatorDotSize(density)
         val spacing = LongPressDimens.pageIndicatorDotSpacing(density)
-        val activeColor = colors.textColorPrimary
+        val activeColor = colors.textColorFloating
         val inactiveColor = inactiveColor()
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -55,7 +55,7 @@ internal class LongPressPageIndicator(
     }
 
     fun attach(pager: ViewPager2, indicator: LinearLayout) {
-        val activeColor = colors.textColorPrimary
+        val activeColor = colors.textColorFloating
         val inactiveColor = inactiveColor()
         pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
@@ -70,7 +70,7 @@ internal class LongPressPageIndicator(
 
     private fun inactiveColor(): Int {
         return ColorUtils.setAlphaComponent(
-            colors.textColorPrimary,
+            colors.textColorFloating,
             LongPressDimens.PAGE_INDICATOR_INACTIVE_ALPHA
         )
     }

@@ -12,9 +12,10 @@ import io.trtc.tuikit.chat.uikit.components.emojipicker.EmojiSpanHelper
 import io.trtc.tuikit.chat.uikit.components.messagelist.config.MessageListConfigProtocol
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderer
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import io.trtc.tuikit.atomicxcore.api.message.TextMessagePayload
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 class TextMessageRenderer : MessageRenderer {
 
@@ -22,10 +23,10 @@ class TextMessageRenderer : MessageRenderer {
         return CompactTextMessageView(context).apply {
             val density = context.resources.displayMetrics.density
             val horizontalPadding = (12 * density).toInt()
-            val verticalPadding = (8 * density).toInt()
+            val verticalPadding = (9 * density).toInt()
             setPadding(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            setLineSpacing(0f, 1.3f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.body.size)
+            setLineSpacing(0f, 1.2f)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -38,7 +39,7 @@ class TextMessageRenderer : MessageRenderer {
         message: MessageInfo,
         viewModel: MessageListViewModel,
         config: MessageListConfigProtocol,
-        colors: ColorTokens
+        colors: ChatColorTokens
     ) {
         val textView = view as TextView
         textView.setTextColor(
@@ -52,7 +53,8 @@ class TextMessageRenderer : MessageRenderer {
             context = textView.context,
             text = rawText,
             textSizePx = textView.textSize,
-            requestView = textView
+            requestView = textView,
+            inlineEmojiSizePx = EmojiSpanHelper.inlineEmojiSizePx(textView)
         ) { spanned ->
             if (textView.getTag(R.id.message_list_text_bind_token_tag) == bindToken) {
                 textView.text = spanned
@@ -87,12 +89,9 @@ private class CompactTextMessageView(context: Context) : AppCompatTextView(conte
         val maxLineWidth = (0 until textLayout.lineCount)
             .maxOfOrNull { line -> kotlin.math.ceil(textLayout.getLineWidth(line).toDouble()).toInt() }
             ?: return
-        val compactWidth = TextMessageMeasurePolicy.resolveCompactWidth(
-            measuredWidth = measuredWidth,
-            maxLineWidth = maxLineWidth,
-            horizontalPadding = compoundPaddingLeft + compoundPaddingRight,
-            maxWidth = messageMaxWidth
-        )
+        val contentWidth = (maxLineWidth + compoundPaddingLeft + compoundPaddingRight).coerceAtLeast(0)
+        val cappedWidth = if (messageMaxWidth > 0) minOf(contentWidth, messageMaxWidth) else contentWidth
+        val compactWidth = minOf(measuredWidth, cappedWidth).coerceAtLeast(0)
         if (compactWidth in 1 until measuredWidth) {
             super.onMeasure(
                 MeasureSpec.makeMeasureSpec(compactWidth, MeasureSpec.EXACTLY),

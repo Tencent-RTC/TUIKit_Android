@@ -72,4 +72,6 @@
     <string name="chat_setting_select_chat_background">Select Chat Background</string>
     <string name="chat_setting_chat_background_default">Default</string>
     <string name="chat_setting_chat_background_custom">Custom</string>
+    <string name="chat_setting_quit_group_sheet_desc">You will no longer receive messages from this group after leaving.</string>
+    <string name="chat_setting_clear">Clear</string>
 </resources>

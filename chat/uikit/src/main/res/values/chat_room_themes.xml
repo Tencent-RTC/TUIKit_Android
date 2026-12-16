@@ -1,0 +1,8 @@
+<resources>
+    <style name="Chat_Room_Theme" parent="Chat_UIKit_Theme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+</resources>

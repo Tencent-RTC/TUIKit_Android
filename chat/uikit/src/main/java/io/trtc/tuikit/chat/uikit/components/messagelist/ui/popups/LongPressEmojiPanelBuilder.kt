@@ -18,16 +18,19 @@ import io.trtc.tuikit.chat.uikit.components.emojipicker.RecentEmojiManager
 import io.trtc.tuikit.chat.uikit.components.emojipicker.model.Emoji
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.reactions.MessageReactionPanelPolicy
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import kotlin.math.roundToInt
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 private const val MAX_QUICK_EMOJI_COUNT = 11
+private const val FLOATING_DIVIDER_ALPHA = 20
+private const val QUICK_MORE_BG_ALPHA = 36
 
 internal class LongPressEmojiPanelBuilder(
     private val context: Context,
     private val density: Float,
-    private val colors: ColorTokens,
+    private val colors: ChatColorTokens,
     private val message: MessageInfo,
     private val viewModel: MessageListViewModel,
     private val onDismiss: () -> Unit,
@@ -82,8 +85,8 @@ internal class LongPressEmojiPanelBuilder(
             addView(
                 TextView(context).apply {
                     text = context.getString(R.string.message_list_menu_reaction)
-                    setTextColor(colors.textColorPrimary)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                    setTextColor(colors.textColorFloating)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.caption.size)
                     gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
@@ -91,7 +94,7 @@ internal class LongPressEmojiPanelBuilder(
             addView(
                 ImageView(context).apply {
                     setImageResource(R.drawable.message_list_menu_reaction_collapse_icon)
-                    imageTintList = ColorStateList.valueOf(colors.textColorPrimary)
+                    imageTintList = ColorStateList.valueOf(colors.textColorFloating)
                     contentDescription = context.getString(R.string.message_list_reaction_collapse)
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     isClickable = true
@@ -129,7 +132,7 @@ internal class LongPressEmojiPanelBuilder(
 
     private fun buildRowDivider(): View {
         return View(context).apply {
-            setBackgroundColor(ColorUtils.setAlphaComponent(colors.strokeColorPrimary, 140))
+            setBackgroundColor(ColorUtils.setAlphaComponent(colors.textColorFloating, FLOATING_DIVIDER_ALPHA))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 1
@@ -164,8 +167,7 @@ internal class LongPressEmojiPanelBuilder(
         }
     }
 
-    private fun buildEmojiCell(emoji: Emoji, cellSize: Int): View {
-        val padding = 5.dp
+    private fun buildEmojiCell(emoji: Emoji, cellSize: Int, padding: Int = 5.dp): View {
         return ImageView(context).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
             setPadding(padding, padding, padding, padding)
@@ -200,7 +202,7 @@ internal class LongPressEmojiPanelBuilder(
 
     private fun buildMoreCell(cellSize: Int): View {
         val buttonSize = 24.dp
-        val buttonBackgroundColor = colors.dropdownColorHover
+        val buttonBackgroundColor = ColorUtils.setAlphaComponent(colors.textColorFloating, QUICK_MORE_BG_ALPHA)
         return FrameLayout(context).apply {
             background = LongPressDrawables.createEmojiCellRipple(colors, cellSize)
             contentDescription = context.getString(R.string.message_list_reaction_expand)
@@ -214,11 +216,54 @@ internal class LongPressEmojiPanelBuilder(
                         setColor(buttonBackgroundColor)
                     }
                     setImageResource(R.drawable.message_list_menu_more_icon)
-                    imageTintList = ColorStateList.valueOf(colors.textColorPrimary)
+                    imageTintList = ColorStateList.valueOf(colors.textColorFloating)
                     setPadding(5.dp, 5.dp, 5.dp, 5.dp)
                     scaleType = ImageView.ScaleType.FIT_CENTER
                 },
                 FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.CENTER)
+            )
+        }
+    }
+
+    // Ardot 02-05 #271:81：菜单顶部的快捷表情行，末尾「更多」展开完整回应面板
+    fun buildQuickRow(onMore: () -> Unit, rowContentWidthPx: Int = Int.MAX_VALUE): View {
+        val emojiSize = if (rowContentWidthPx == Int.MAX_VALUE) {
+            LongPressDimens.quickEmojiSize(density)
+        } else {
+            LongPressDimens.quickEmojiSize(density, rowContentWidthPx)
+        }
+        val quickEmojis = getQuickEmojis().take(LongPressDimens.QUICK_EMOJI_COUNT)
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val hPadding = LongPressDimens.quickEmojiRowHorizontalPadding(density)
+            setPadding(hPadding, 0, hPadding, 0)
+            quickEmojis.forEach { emoji ->
+                addView(
+                    FrameLayout(context).apply {
+                        addView(
+                            buildEmojiCell(emoji, emojiSize, padding = 0),
+                            FrameLayout.LayoutParams(emojiSize, emojiSize, Gravity.CENTER)
+                        )
+                    },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                )
+            }
+            addView(
+                FrameLayout(context).apply {
+                    addView(
+                        ImageView(context).apply {
+                            setImageResource(R.drawable.message_list_menu_quick_more_icon)
+                            contentDescription = context.getString(R.string.message_list_reaction_expand)
+                            isClickable = true
+                            isFocusable = true
+                            background = LongPressDrawables.createEmojiCellRipple(colors, emojiSize)
+                            setOnClickListener { onMore() }
+                        },
+                        FrameLayout.LayoutParams(emojiSize, emojiSize, Gravity.CENTER)
+                    )
+                },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
             )
         }
     }

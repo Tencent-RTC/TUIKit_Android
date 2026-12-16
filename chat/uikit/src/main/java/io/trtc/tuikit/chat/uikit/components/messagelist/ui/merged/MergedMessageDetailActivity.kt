@@ -36,9 +36,7 @@ import io.trtc.tuikit.chat.uikit.components.common.expandTouchTarget
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListDisplayMapper
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModelFactory
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
-import io.trtc.tuikit.atomicx.widget.basicwidget.toast.AtomicToast
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatToast
 import io.trtc.tuikit.atomicxcore.api.message.MergedMessageListCompletionHandler
 import io.trtc.tuikit.atomicxcore.api.message.MergedMessagePayload
 import io.trtc.tuikit.atomicxcore.api.message.MessageActionStore
@@ -57,6 +55,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.applyChatFont
 
 class MergedMessageDetailActivity : AppCompatActivity() {
 
@@ -127,7 +128,7 @@ class MergedMessageDetailActivity : AppCompatActivity() {
         }
     }
 
-    private val themeStore by lazy { ThemeStore.shared(this) }
+    private val themeStore by lazy { ChatThemeStore.shared(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -204,7 +205,9 @@ class MergedMessageDetailActivity : AppCompatActivity() {
             enableQuoteNavigation = true,
             showMessageReadReceipt = false,
             showInlineMessageTime = true,
+            alwaysShowNickname = true,
             fillAvailableWidth = true,
+            isInMergedDetailView = true,
             resolver = rendererResolver
         )
 
@@ -250,7 +253,7 @@ class MergedMessageDetailActivity : AppCompatActivity() {
 
         scope?.launch {
             themeStore.themeState.collectLatest { themeState ->
-                applyColors(themeState.currentTheme.tokens.color)
+                applyColors(themeState.colors)
                 adapter.notifyDataSetChanged()
             }
         }
@@ -301,20 +304,23 @@ class MergedMessageDetailActivity : AppCompatActivity() {
     }
 
     private fun applyTheme() {
-        applyColors(themeStore.themeState.value.currentTheme.tokens.color)
+        applyColors(themeStore.themeState.value.colors)
     }
 
-    private fun applyColors(colors: ColorTokens) {
-        rootContainer.setBackgroundColor(colors.bgColorOperate)
-        topBar.setBackgroundColor(colors.bgColorOperate)
+    private fun applyColors(colors: ChatColorTokens) {
+        rootContainer.setBackgroundColor(colors.listColorDefault)
+        topBar.setBackgroundColor(colors.listColorDefault)
         titleView.setTextColor(colors.textColorPrimary)
-        backButton.imageTintList = ColorStateList.valueOf(colors.textColorSecondary)
-        dividerView.setBackgroundColor(colors.strokeColorSecondary)
-        recyclerView.setBackgroundColor(colors.bgColorOperate)
-        window.setBackgroundDrawable(ColorDrawable(colors.bgColorOperate))
+        titleView.applyChatFont(ChatThemeStore.shared(this).themeState.value.fonts.navTitle)
+        backButton.imageTintList = ColorStateList.valueOf(colors.textColorPrimary)
+        dividerView.setBackgroundColor(colors.strokeColorPrimary)
+        // ProgressBar 默认取主题 colorAccent（静态品牌色），显式染色才能跟随切换后的主题
+        loadingView.indeterminateTintList = ColorStateList.valueOf(colors.buttonColorPrimaryDefault)
+        recyclerView.setBackgroundColor(colors.listColorDefault)
+        window.setBackgroundDrawable(ColorDrawable(colors.listColorDefault))
 
         val controller = WindowInsetsControllerCompat(window, window.decorView)
-        val isLight = isColorLight(colors.bgColorOperate)
+        val isLight = isColorLight(colors.listColorDefault)
         controller.isAppearanceLightStatusBars = isLight
         controller.isAppearanceLightNavigationBars = isLight
     }
@@ -354,18 +360,18 @@ class MergedMessageDetailActivity : AppCompatActivity() {
     }
 
     private fun showQuotedOriginalUnreachableToast() {
-        AtomicToast.show(
+        ChatToast.show(
             this,
             getString(R.string.message_list_quote_original_unreachable),
-            style = AtomicToast.Style.INFO
+            style = ChatToast.Style.INFO
         )
     }
 
     private fun showQuotedOriginalFilteredToast() {
-        AtomicToast.show(
+        ChatToast.show(
             this,
             getString(R.string.message_list_quote_original_filtered),
-            style = AtomicToast.Style.INFO
+            style = ChatToast.Style.INFO
         )
     }
 

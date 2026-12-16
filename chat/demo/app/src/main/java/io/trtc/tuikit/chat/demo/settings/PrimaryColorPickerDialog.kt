@@ -20,9 +20,11 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.app.R
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ThemeColorPresets
+import io.trtc.tuikit.chat.uikit.components.common.theme.applyChatFont
 import kotlin.math.max
 import kotlin.math.min
 
@@ -41,7 +43,8 @@ class PrimaryColorPickerDialog private constructor(
         private const val SLIDER_SHADOW_PADDING_DP = 4f
         private const val BUTTON_MIN_WIDTH_DP = 72f
         private const val BUTTON_MIN_HEIGHT_DP = 44f
-        private const val DEFAULT_PRIMARY_COLOR = "#1C66E5"
+        private const val DEFAULT_PRIMARY_COLOR = ChatThemeStore.WECHAT_PRIMARY_HEX
+        private const val PRESET_SWATCH_SIZE_DP = 32f
 
         fun show(
             context: Context,
@@ -63,8 +66,8 @@ class PrimaryColorPickerDialog private constructor(
     }
 
     private val dialog = Dialog(context)
-    private val themeColors: ColorTokens
-        get() = ThemeStore.shared(dialog.context).themeState.value.currentTheme.tokens.color
+    private val themeColors: ChatColorTokens
+        get() = ChatThemeStore.shared(dialog.context).themeState.value.colors
 
     private val hsv = FloatArray(3)
     private lateinit var previewView: View
@@ -72,6 +75,10 @@ class PrimaryColorPickerDialog private constructor(
     private lateinit var hueBar: GradientSliderBar
     private lateinit var saturationBar: GradientSliderBar
     private lateinit var brightnessBar: GradientSliderBar
+    // Exact preset hex while the color comes from a preset; cleared when a slider moves, so confirming
+    // a preset persists its hex unchanged (HSV round-trips may shift it by one).
+    private var selectedPresetHex: String? = ThemeColorPresets.presetFor(selectedHex)?.primaryHex
+    private val presetChecks = mutableMapOf<String, View>()
 
     private fun showInternal() {
         val activity = dialog.context as? Activity
@@ -113,12 +120,13 @@ class PrimaryColorPickerDialog private constructor(
             TextView(context).apply {
                 text = context.getString(R.string.demo_settings_primary_color_title)
                 setTextColor(colors.textColorPrimary)
-                textSize = 16f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                applyChatFont(ChatThemeStore.shared(context).themeState.value.fonts.navTitle)
                 gravity = Gravity.CENTER
             },
             matchWidthParams(bottom = dp(12f))
         )
+
+        content.addView(buildPresetRow(context, colors, ::dp), matchWidthParams(bottom = dp(16f)))
 
         previewView = View(context)
         updatePreviewBackground()
@@ -131,7 +139,7 @@ class PrimaryColorPickerDialog private constructor(
         )
 
         hexLabel = TextView(context).apply {
-            text = toHexColor(currentColor())
+            text = selectedPresetHex ?: toHexColor(currentColor())
             setTextColor(colors.textColorSecondary)
             textSize = 13f
             gravity = Gravity.CENTER
@@ -143,6 +151,7 @@ class PrimaryColorPickerDialog private constructor(
             setGradientColors(hueGradientColors())
             setOnProgressChangedListener { progress ->
                 hsv[0] = progress * 360f
+                clearPresetSelection()
                 refreshDependentBars()
                 notifyPreviewChanged()
             }
@@ -160,6 +169,7 @@ class PrimaryColorPickerDialog private constructor(
             setGradientColors(saturationGradientColors())
             setOnProgressChangedListener { progress ->
                 hsv[1] = progress
+                clearPresetSelection()
                 brightnessBar.setGradientColors(brightnessGradientColors())
                 notifyPreviewChanged()
             }
@@ -177,6 +187,7 @@ class PrimaryColorPickerDialog private constructor(
             setGradientColors(brightnessGradientColors())
             setOnProgressChangedListener { progress ->
                 hsv[2] = progress
+                clearPresetSelection()
                 saturationBar.setGradientColors(saturationGradientColors())
                 notifyPreviewChanged()
             }
@@ -216,7 +227,7 @@ class PrimaryColorPickerDialog private constructor(
         }
         val confirmBtn = TextView(context).apply {
             text = context.getString(android.R.string.ok)
-            setTextColor(colors.textColorLink)
+            setTextColor(colors.buttonColorPrimaryDefault)
             textSize = 16f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             gravity = Gravity.CENTER
@@ -224,7 +235,7 @@ class PrimaryColorPickerDialog private constructor(
             minHeight = dp(BUTTON_MIN_HEIGHT_DP)
             setPadding(dp(16f), dp(10f), dp(16f), dp(10f))
             setOnClickListener {
-                onColorSelected(toHexColor(currentColor()))
+                onColorSelected(selectedPresetHex ?: toHexColor(currentColor()))
                 dialog.dismiss()
             }
         }
@@ -262,15 +273,15 @@ class PrimaryColorPickerDialog private constructor(
         content: LinearLayout,
         label: String,
         bar: GradientSliderBar,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         dp: (Float) -> Int,
         last: Boolean = false
     ) {
         content.addView(
             TextView(content.context).apply {
                 text = label
-                setTextColor(colors.textColorSecondary)
-                textSize = 11f
+                setTextColor(colors.textColorPrimary)
+                textSize = ChatThemeStore.shared(context).themeState.value.fonts.action.size
             },
             matchWidthParams(bottom = dp(4f))
         )
@@ -294,12 +305,80 @@ class PrimaryColorPickerDialog private constructor(
     }
 
     private fun resetSelectionToDefault() {
-        Color.colorToHSV(parseSafeColor(DEFAULT_PRIMARY_COLOR), hsv)
+        selectPreset(DEFAULT_PRIMARY_COLOR)
+    }
+
+    private fun buildPresetRow(context: Context, colors: ChatColorTokens, dp: (Float) -> Int): View {
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val nameRes = mapOf(
+            "red" to R.string.demo_theme_color_red,
+            "orange" to R.string.demo_theme_color_orange,
+            "yellow" to R.string.demo_theme_color_yellow,
+            "green" to R.string.demo_theme_color_green,
+            "blue" to R.string.demo_theme_color_blue,
+            "purple" to R.string.demo_theme_color_purple,
+        )
+        for (preset in ThemeColorPresets.all) {
+            val swatchSize = dp(PRESET_SWATCH_SIZE_DP)
+            val swatch = FrameLayout(context).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(parseSafeColor(preset.primaryHex))
+                }
+            }
+            val check = TextView(context).apply {
+                text = "\u2713"
+                setTextColor(Color.WHITE)
+                textSize = 16f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                gravity = Gravity.CENTER
+            }
+            swatch.addView(check, FrameLayout.LayoutParams(swatchSize, swatchSize))
+            presetChecks[preset.primaryHex] = check
+            val item = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                addView(swatch, LinearLayout.LayoutParams(swatchSize, swatchSize))
+                addView(
+                    TextView(context).apply {
+                        text = nameRes[preset.nameKey]?.let { context.getString(it) } ?: preset.nameKey
+                        setTextColor(colors.textColorSecondary)
+                        textSize = 12f
+                        gravity = Gravity.CENTER
+                        maxLines = 1
+                    },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                        .apply { topMargin = dp(4f) }
+                )
+                setOnClickListener { selectPreset(preset.primaryHex) }
+            }
+            row.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        refreshPresetChecks()
+        return row
+    }
+
+    private fun selectPreset(hex: String) {
+        Color.colorToHSV(parseSafeColor(hex), hsv)
+        selectedPresetHex = hex
         hueBar.progress = hsv[0] / 360f
         saturationBar.progress = hsv[1]
         brightnessBar.progress = hsv[2]
         refreshDependentBars()
         notifyPreviewChanged()
+        refreshPresetChecks()
+    }
+
+    private fun clearPresetSelection() {
+        if (selectedPresetHex == null) return
+        selectedPresetHex = null
+        refreshPresetChecks()
+    }
+
+    private fun refreshPresetChecks() {
+        presetChecks.forEach { (hex, check) ->
+            check.visibility = if (hex == selectedPresetHex) View.VISIBLE else View.INVISIBLE
+        }
     }
 
     private fun refreshDependentBars() {
@@ -309,7 +388,7 @@ class PrimaryColorPickerDialog private constructor(
 
     private fun notifyPreviewChanged() {
         updatePreviewBackground()
-        hexLabel.text = toHexColor(currentColor())
+        hexLabel.text = selectedPresetHex ?: toHexColor(currentColor())
         updateThumbColors()
     }
 

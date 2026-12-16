@@ -6,16 +6,13 @@ import io.trtc.tuikit.chat.uikit.components.messagelist.ui.BubbleStyle
 object MessageBubbleBinder {
     fun resolveBubbleStyle(
         bubbleStyle: BubbleStyle,
-        hasReactions: Boolean,
         config: MessageListConfigProtocol? = null,
         isLeftAligned: Boolean = true,
         isSelf: Boolean = false
     ): MessageBubbleStyleBinding {
-        val wrapMediaInDefaultBubble = bubbleStyle == BubbleStyle.NONE && hasReactions
-        val effectiveStyle = if (wrapMediaInDefaultBubble) BubbleStyle.DEFAULT else bubbleStyle
+        val effectiveStyle = bubbleStyle
         return MessageBubbleStyleBinding(
             effectiveStyle = effectiveStyle,
-            wrapMediaInDefaultBubble = wrapMediaInDefaultBubble,
             appearance = resolveAppearance(
                 effectiveStyle = effectiveStyle,
                 config = config,
@@ -54,6 +51,5 @@ object MessageBubbleBinder {
 
 data class MessageBubbleStyleBinding(
     val effectiveStyle: BubbleStyle,
-    val wrapMediaInDefaultBubble: Boolean,
     val appearance: MessageBubbleAppearance? = null
 )

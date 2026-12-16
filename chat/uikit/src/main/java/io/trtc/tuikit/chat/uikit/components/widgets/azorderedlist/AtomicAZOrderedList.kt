@@ -17,8 +17,8 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.SimpleItemAnimator
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
 import io.trtc.tuikit.chat.uikit.components.widgets.azorderedlist.pinyinhelper.Pinyin
 import kotlinx.coroutines.CoroutineScope
@@ -50,12 +50,11 @@ class AtomicAZOrderedList @JvmOverloads constructor(
     companion object {
         private const val INDEX_BAR_END_PADDING_DP = 8f
         private const val INDEX_BAR_VERTICAL_PADDING_DP = 16f
-        private const val ITEM_HEIGHT_DP = 60f
+        private const val ITEM_HEIGHT_DP = 56f
         private const val ITEM_HORIZONTAL_PADDING_DP = 16f
         private const val AVATAR_TEXT_SPACING_DP = 12f
         private const val HEADER_HORIZONTAL_PADDING_DP = 16f
         private const val HEADER_VERTICAL_PADDING_DP = 6f
-        private const val ITEM_TEXT_SIZE_SP = 18f
         private const val HEADER_TEXT_SIZE_SP = 14f
         private const val DIVIDER_HEIGHT_DP = 0.5f
         private const val DIVIDER_LEFT_MARGIN_DP = 68f
@@ -272,14 +271,14 @@ class AtomicAZOrderedList @JvmOverloads constructor(
 
                 holder is SectionHeaderViewHolder && item is FlatItem.SectionHeader -> {
                     holder.textView.text = item.letter
-                    holder.textView.setTextColor(colors.textColorTertiary)
-                    holder.itemView.setBackgroundColor(colors.bgColorInput)
+                    holder.textView.setTextColor(colors.textColorSecondary)
+                    holder.itemView.setBackgroundColor(colors.listColorDefault)
                 }
 
                 holder is DataItemViewHolder && item is FlatItem.DataItem -> {
                     holder.textView.text = item.item.label
                     holder.textView.setTextColor(colors.textColorPrimary)
-                    holder.itemView.setBackgroundColor(colors.bgColorOperate)
+                    holder.itemView.setBackgroundColor(colors.listColorDefault)
                     holder.avatar.setContent(
                         Avatar.AvatarContent.Image(item.item.avatarUrl, item.item.label)
                     )
@@ -320,16 +319,16 @@ class AtomicAZOrderedList @JvmOverloads constructor(
                 RecyclerView.LayoutParams.MATCH_PARENT,
                 RecyclerView.LayoutParams.WRAP_CONTENT
             )
-            setBackgroundColor(colors.bgColorInput)
+            setBackgroundColor(colors.listColorDefault)
             setPadding(hPad, vPad, hPad, vPad)
 
             val textView = TextView(context).apply {
                 tag = "sectionText"
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, HEADER_TEXT_SIZE_SP)
-                setTextColor(colors.textColorTertiary)
+                setTextColor(colors.textColorSecondary)
                 textAlignment = TEXT_ALIGNMENT_VIEW_START
                 textDirection = TEXT_DIRECTION_LOCALE
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                typeface = Typeface.DEFAULT
                 layoutParams = LayoutParams(
                     LayoutParams.WRAP_CONTENT,
                     LayoutParams.WRAP_CONTENT
@@ -384,7 +383,7 @@ class AtomicAZOrderedList @JvmOverloads constructor(
 
         val textView = TextView(context).apply {
             tag = "label"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, ITEM_TEXT_SIZE_SP)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.body.size)
             setTextColor(colors.textColorPrimary)
             textAlignment = TEXT_ALIGNMENT_VIEW_START
             textDirection = TEXT_DIRECTION_LOCALE
@@ -425,8 +424,8 @@ class AtomicAZOrderedList @JvmOverloads constructor(
             val isRtl = parent.layoutDirection == LAYOUT_DIRECTION_RTL
             textPaint.textAlign = if (isRtl) Paint.Align.RIGHT else Paint.Align.LEFT
             textPaint.textSize = dp2px(HEADER_TEXT_SIZE_SP, dm)
-            textPaint.color = colors.textColorTertiary
-            headerPaint.color = colors.bgColorInput
+            textPaint.color = colors.textColorSecondary
+            headerPaint.color = colors.listColorDefault
 
             val currentItem = flatItems.getOrNull(firstVisiblePos) ?: return
             val currentLetter = when (currentItem) {
@@ -469,7 +468,7 @@ class AtomicAZOrderedList @JvmOverloads constructor(
         override fun onDrawOver(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
             val dm = parent.context.resources.displayMetrics
             val colors = getColors()
-            dividerPaint.color = colors.strokeColorPrimary
+            dividerPaint.color = colors.strokeColorSecondary
             val dividerHeight = dp2px(DIVIDER_HEIGHT_DP, dm).coerceAtLeast(1f)
             val startMargin = dp2px(DIVIDER_LEFT_MARGIN_DP, dm)
             val isRtl = parent.layoutDirection == LAYOUT_DIRECTION_RTL
@@ -525,8 +524,8 @@ class AtomicAZOrderedList @JvmOverloads constructor(
         super.onAttachedToWindow()
         viewScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         viewScope?.launch {
-            ThemeStore.shared(context).themeState.collectLatest {
-                val colors = it.currentTheme.tokens.color
+            ChatThemeStore.shared(context).themeState.collectLatest {
+                val colors = it.colors
                 setBackgroundColor(colors.bgColorOperate)
                 listAdapter.notifyDataSetChanged()
             }
@@ -539,8 +538,8 @@ class AtomicAZOrderedList @JvmOverloads constructor(
         viewScope = null
     }
 
-    private fun getColors(): ColorTokens {
-        return ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    private fun getColors(): ChatColorTokens {
+        return ChatThemeStore.shared(context).themeState.value.colors
     }
 
 }

@@ -3,44 +3,12 @@
     <string name="video_recorder_empty">""</string>
     <string name="video_recorder_torch">闪光灯</string>
     <string name="video_recorder_aspect">屏比</string>
-    <string name="video_recorder_beauty">美颜</string>
 
     <string name="video_recorder_confirm">确定</string>
     <string name="video_recorder_cancel">取消</string>
     <string name="video_recorder_close">关闭</string>
-    <string name="video_recorder_strength">强度</string>
     <string name="video_recorder_setup">设置</string>
     <string name="video_recorder_common_none">无</string>
-
-    <string name="video_recorder_setting_panel_beauty">美颜</string>
-    <string name="video_recorder_setting_panel_filter">滤镜</string>
-
-    <string name="video_recorder_beauty_cancel">关闭</string>
-    <string name="video_recorder_panel_style_smooth">磨皮</string>
-    <string name="video_recorder_panel_style_natural">美颜(自然)</string>
-    <string name="video_recorder_panel_style_pitu">美颜(天天P图)</string>
-    <string name="video_recorder_panel_white">美白</string>
-    <string name="video_recorder_panel_ruddy">红润</string>
-
-    <string name="video_recorder_panel_filter_standard">标准</string>
-    <string name="video_recorder_panel_filter_baixi">白皙</string>
-    <string name="video_recorder_panel_filter_ziran">自然</string>
-    <string name="video_recorder_panel_filter_cheery">樱红</string>
-    <string name="video_recorder_panel_filter_cloud">云裳</string>
-    <string name="video_recorder_panel_filter_pure">纯真</string>
-    <string name="video_recorder_panel_filter_orchid">白兰</string>
-    <string name="video_recorder_panel_filter_vitality">元气</string>
-    <string name="video_recorder_panel_filter_super">超脱</string>
-    <string name="video_recorder_panel_filter_fragrance">香氛</string>
-    <string name="video_recorder_panel_filter_white">美白</string>
-    <string name="video_recorder_panel_filter_romantic">浪漫</string>
-    <string name="video_recorder_panel_filter_fresh">清新</string>
-    <string name="video_recorder_panel_filter_beautiful">唯美</string>
-    <string name="video_recorder_panel_filter_pink">粉嫩</string>
-    <string name="video_recorder_panel_filter_reminiscence">怀旧</string>
-    <string name="video_recorder_panel_filter_blues">蓝调</string>
-    <string name="video_recorder_panel_filter_cool">清凉</string>
-    <string name="video_recorder_panel_filter_Japanese">日系</string>
 
     <string name="video_recorder_default_bgm_name">未知音乐名</string>
     <string name="video_recorder_default_time">00:00</string>

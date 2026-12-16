@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import io.trtc.tuikit.chat.uikit.components.chatsetting.utils.ChatSettingBackgroundStore
 import io.trtc.tuikit.chat.uikit.components.common.ConversationIDUtil
 import io.trtc.tuikit.chat.uikit.components.common.EventBus
+import io.trtc.tuikit.chat.uikit.components.conversationlist.utils.ConversationUnreadClearer
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.contact.ContactInfo
 import io.trtc.tuikit.atomicxcore.api.contact.ContactStore
@@ -55,6 +56,8 @@ class GroupChatSettingViewModel(
     private val chatBackgroundStore = ChatSettingBackgroundStore(context.applicationContext)
     private val _chatBackgroundImageUri = MutableStateFlow(chatBackgroundStore.getImageUri(conversationID))
     val chatBackgroundImageUri: StateFlow<String?> = _chatBackgroundImageUri.asStateFlow()
+
+    fun currentChatBackgroundUri(): String? = chatBackgroundStore.getImageUri(conversationID)
 
     private val currentUserID: String
         get() = LoginStore.shared.loginState.loginUserInfo.value?.userID ?: ""
@@ -346,7 +349,7 @@ class GroupChatSettingViewModel(
     }
 
     fun clearChatHistory() {
-        _conversationListStore.clearConversationMessages(conversationID, emptyHandler())
+        ConversationUnreadClearer.clearMessages(_conversationListStore, conversationID)
     }
 
     fun setChatBackground(imageUri: String?) {

@@ -12,10 +12,10 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.tencent.mmkv.MMKV
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.app.R
 import io.trtc.tuikit.chat.demo.common.AppConstants
 import io.trtc.tuikit.chat.demo.signature.GenerateTestUserSig
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class LocalLoginActivity : BaseLoginActivity() {
 
@@ -41,7 +41,7 @@ class LocalLoginActivity : BaseLoginActivity() {
         bindViews()
         setupCommonLoginViews()
         applyWindowInsets()
-        applyThemeColors(themeStore.themeState.value.currentTheme.tokens.color)
+        applyThemeColors(chatThemeStore.themeState.value.colors)
         setupLoginInteractions()
         prefillLastLocalUserId()
     }
@@ -115,7 +115,7 @@ class LocalLoginActivity : BaseLoginActivity() {
         ViewCompat.requestApplyInsets(loginRoot)
     }
 
-    override fun applyThemeColors(colors: ColorTokens) {
+    override fun applyThemeColors(colors: ChatColorTokens) {
         if (!contentReady) {
             return
         }
@@ -125,7 +125,7 @@ class LocalLoginActivity : BaseLoginActivity() {
         editUserId.setTextColor(colors.textColorPrimary)
         editUserId.setHintTextColor(colors.textColorTertiary)
         editDivider.setBackgroundColor(colors.strokeColorPrimary)
-        updateBackgroundPreservingPadding(btnLogin, createButtonBackground(colors))
+        updateBackgroundPreservingPadding(btnLogin, createButtonBackground())
         btnLogin.setTextColor(createButtonTextColors(colors))
     }
 

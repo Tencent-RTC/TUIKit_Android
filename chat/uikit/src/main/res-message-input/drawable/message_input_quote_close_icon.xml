@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ardot 02-03 #269:83 (ec48e4aac1)：引用预览条关闭按钮的白色叉；圆底 textColorTertiary 由代码绘制 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="16dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+    <group
+        android:scaleX="0.375"
+        android:scaleY="0.375"
+        android:translateX="6.25"
+        android:translateY="6.25">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M13.0607,1.0607L8.1213,6L13.0607,10.9393Q13.5181,11.3712 13.5,12Q13.5181,12.6288 13.0607,13.0607Q12.6288,13.5181 12,13.5Q11.3712,13.5181 10.9393,13.0607L6,8.1213L1.0607,13.0607Q0.6288,13.5181 0,13.5Q-0.6288,13.5181 -1.0607,13.0607Q-1.5181,12.6288 -1.5,12Q-1.5181,11.3712 -1.0607,10.9393L3.8787,6L-1.0607,1.0607Q-1.5181,0.6288 -1.5,0Q-1.5181,-0.6288 -1.0607,-1.0607Q-0.6288,-1.5181 0,-1.5Q0.6288,-1.5181 1.0607,-1.0607L6,3.8787L10.9393,-1.0607Q11.3712,-1.5181 12,-1.5Q12.6288,-1.5181 13.0607,-1.0607Q13.5181,-0.6288 13.5,0Q13.5181,0.6288 13.0607,1.0607Z" />
+    </group>
+</vector>

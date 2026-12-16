@@ -6,8 +6,11 @@ import androidx.lifecycle.viewModelScope
 import io.trtc.tuikit.chat.uikit.components.chatsetting.utils.ChatSettingBackgroundStore
 import io.trtc.tuikit.chat.uikit.components.common.ConversationIDUtil
 import io.trtc.tuikit.chat.uikit.components.common.EventBus
+import io.trtc.tuikit.chat.uikit.components.conversationlist.utils.ConversationUnreadClearer
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
+import io.trtc.tuikit.atomicxcore.api.contact.ContactInfo
 import io.trtc.tuikit.atomicxcore.api.contact.ContactStore
+import io.trtc.tuikit.atomicxcore.api.contact.GetContactInfoCompletionHandler
 import io.trtc.tuikit.atomicxcore.api.conversation.ConversationInfo
 import io.trtc.tuikit.atomicxcore.api.conversation.ConversationListStore
 import io.trtc.tuikit.atomicxcore.api.conversation.GetConversationInfoCompletionHandler
@@ -16,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
@@ -30,9 +34,16 @@ class C2CChatSettingViewModel(
     private val _contactStore: ContactStore = ContactStore.shared
     private val _contactState = _contactStore.state
 
-    private val userInfo = _contactState.friendList
+    private val fetchedInfo = MutableStateFlow<ContactInfo?>(null)
+
+    private val friendInfo = _contactState.friendList
         .map { list -> list.firstOrNull { it.userID == userID } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private fun profileField(pick: (ContactInfo) -> String?): StateFlow<String> =
+        combine(friendInfo, fetchedInfo) { friend, fetched ->
+            friend?.let(pick)?.takeIf { it.isNotEmpty() } ?: fetched?.let(pick).orEmpty()
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, "")
 
     private val _conversationListStore: ConversationListStore = ConversationListStore.create()
 
@@ -41,21 +52,17 @@ class C2CChatSettingViewModel(
     private val _chatBackgroundImageUri = MutableStateFlow(chatBackgroundStore.getImageUri(conversationID))
     val chatBackgroundImageUri: StateFlow<String?> = _chatBackgroundImageUri.asStateFlow()
 
+    fun currentChatBackgroundUri(): String? = chatBackgroundStore.getImageUri(conversationID)
+
     private val conversationInfo = MutableStateFlow<ConversationInfo?>(null)
 
-    val nickname: StateFlow<String> = userInfo
-        .map { it?.nickname ?: "" }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+    val nickname: StateFlow<String> = profileField { it.nickname }
 
-    val avatar: StateFlow<String> = userInfo
-        .map { it?.avatarURL ?: "" }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+    val avatar: StateFlow<String> = profileField { it.avatarURL }
 
-    val aboutMe: StateFlow<String> = userInfo
-        .map { it?.aboutMe ?: "" }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+    val aboutMe: StateFlow<String> = profileField { it.aboutMe }
 
-    val friendRemark: StateFlow<String> = userInfo
+    val friendRemark: StateFlow<String> = friendInfo
         .map { it?.friendRemark ?: "" }
         .stateIn(viewModelScope, SharingStarted.Eagerly, "")
 
@@ -74,6 +81,15 @@ class C2CChatSettingViewModel(
     init {
         _contactStore.loadBlackList()
         _contactStore.loadFriends()
+        _contactStore.getContactInfo(
+            userIDList = listOf(userID),
+            completion = object : GetContactInfoCompletionHandler {
+                override fun onSuccess(contactInfoList: List<ContactInfo>) {
+                    fetchedInfo.value = contactInfoList.firstOrNull { it.userID == userID } ?: contactInfoList.firstOrNull()
+                }
+                override fun onFailure(code: Int, desc: String) {}
+            }
+        )
         _conversationListStore.getConversationInfo(
             conversationID = conversationID,
             completion = object : GetConversationInfoCompletionHandler {
@@ -135,7 +151,7 @@ class C2CChatSettingViewModel(
     }
 
     fun clearChatHistory() {
-        _conversationListStore.clearConversationMessages(conversationID, emptyHandler())
+        ConversationUnreadClearer.clearMessages(_conversationListStore, conversationID)
     }
 
     fun setChatBackground(imageUri: String?) {

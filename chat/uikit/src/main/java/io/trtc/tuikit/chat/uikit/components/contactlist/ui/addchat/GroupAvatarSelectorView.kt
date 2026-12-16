@@ -12,9 +12,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 internal class GroupAvatarSelectorView(
     context: Context,
@@ -84,7 +84,7 @@ internal class GroupAvatarSelectorView(
                 GradientDrawable().apply {
                     setColor(Color.TRANSPARENT)
                     this.cornerRadius = cornerRadius
-                    setStroke(strokeWidth, colors.textColorLink)
+                    setStroke(strokeWidth, colors.buttonColorPrimaryDefault)
                 }
             } else {
                 null
@@ -173,7 +173,7 @@ internal class GroupAvatarSelectorView(
         return scrollView
     }
 
-    private fun getColors(): ColorTokens {
-        return ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    private fun getColors(): ChatColorTokens {
+        return ChatThemeStore.shared(context).themeState.value.colors
     }
 }

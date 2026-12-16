@@ -16,17 +16,13 @@ class SearchBarView @JvmOverloads constructor(
             SearchBarConfig(
                 showBack = false,
                 showCancel = true,
-                inputHeightDp = 40,
                 debounceMs = 300L,
-                searchIconRes = R.drawable.search_ic_search,
                 clearIconRes = R.drawable.search_ic_search_clear,
-                paddingHorizontalDp = 16,
-                paddingVerticalDp = 10,
-                paddingBottomDp = 16,
-                inputCornerRadiusDp = 10,
-                searchIconMarginStartDp = 12,
-                inputTextPaddingStartDp = 30,
-                expandTouchTargets = true
+                paddingVerticalDp = 8,
+                paddingBottomDp = 8,
+                inputTextPaddingStartDp = 32,
+                expandTouchTargets = true,
+                onSurface = true
             )
         )
     }

@@ -22,37 +22,50 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.cardview.widget.CardView
 import com.google.gson.Gson
-import com.tencent.imsdk.v2.V2TIMGroupListener
-import com.tencent.imsdk.v2.V2TIMManager
-import com.tencent.imsdk.v2.V2TIMUserFullInfo
-import com.tencent.imsdk.v2.V2TIMValueCallback
+import io.trtc.tuikit.atomicxcore.api.group.GetGroupInfoCompletionHandler
+import io.trtc.tuikit.atomicxcore.api.group.GetMemberInfoCompletionHandler
+import io.trtc.tuikit.atomicxcore.api.group.GroupInfo
+import io.trtc.tuikit.atomicxcore.api.group.GroupMember
+import io.trtc.tuikit.atomicxcore.api.group.GroupMemberStore
+import io.trtc.tuikit.atomicxcore.api.group.GroupStore
+import io.trtc.tuikit.atomicxcore.api.login.LoginStore
+import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
+import io.trtc.tuikit.atomicxcore.api.message.MessageType
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.chat.uikit.components.common.AtomicCallEventPublisher
 import io.trtc.tuikit.chat.uikit.components.common.ConversationIDUtil
-import io.trtc.tuikit.atomicx.theme.ThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.messagelist.utils.CallMessageParser
+import io.trtc.tuikit.chat.uikit.components.messagelist.utils.CallParticipantType
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
-import io.trtc.tuikit.atomicxcore.api.login.LoginStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 
 internal class MessageListJoinCallBannerController(
     private val context: Context,
-    private val container: FrameLayout
+    private val container: FrameLayout,
+    private val onCollapsedHeightChanged: (Int) -> Unit = {}
 ) {
     private var currentGroupId: String? = null
     private var currentCallId: String? = null
+    private var currentRawState: MessageListJoinCallBannerState? = null
+    private var latestAttributes: Map<String, String>? = null
+    private var bannerScope: CoroutineScope? = null
+    private var refreshDebounceJob: Job? = null
+    private var groupMemberStore: GroupMemberStore? = null
+    private val memberCache = mutableMapOf<String, GroupMember>()
     private var bannerView: MessageListJoinCallBannerView? = null
-
-    private val groupListener = object : V2TIMGroupListener() {
-        override fun onGroupAttributeChanged(groupID: String?, groupAttributeMap: MutableMap<String?, String>?) {
-            if (groupID.isNullOrEmpty() || groupID != currentGroupId) {
-                return
-            }
-            render(groupAttributeMap)
-        }
-    }
+    private var lastReportedCollapsedHeight: Int = 0
 
     fun bind(conversationID: String) {
         val groupId = ConversationIDUtil.groupIdOrNull(conversationID)
-        if (groupId == currentGroupId) {
+        if (groupId == currentGroupId && (groupId == null || bannerScope != null)) {
             return
         }
         release()
@@ -61,46 +74,130 @@ internal class MessageListJoinCallBannerController(
             return
         }
         currentGroupId = groupId
-        V2TIMManager.getInstance().addGroupListener(groupListener)
-        V2TIMManager.getGroupManager().getGroupAttributes(
-            groupId,
-            listOf(KEY_GROUP_ATTRIBUTE),
-            object : V2TIMValueCallback<Map<String?, String?>?> {
-                override fun onSuccess(map: Map<String?, String?>?) {
-                    if (groupId != currentGroupId) {
-                        return
+        val memberStore = GroupMemberStore.create(groupId)
+        groupMemberStore = memberStore
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        bannerScope = scope
+
+        scope.launch {
+            var previousObservedAttributes: Map<String, String>? = null
+            combine(
+                GroupStore.shared.state.joinedGroupList,
+                LoginStore.shared.loginState.loginUserInfo
+            ) { groups, loginUser ->
+                groups.firstOrNull { it.groupID == groupId } to loginUser?.userID
+            }.collect { (groupInfo, currentUserId) ->
+                if (groupId != currentGroupId) {
+                    return@collect
+                }
+                val observedAttributes = groupInfo?.groupAttributes
+                if (observedAttributes != null) {
+                    previousObservedAttributes = observedAttributes
+                    latestAttributes = observedAttributes
+                    render(observedAttributes, currentUserId)
+                } else if (previousObservedAttributes != null) {
+                    previousObservedAttributes = null
+                    scheduleGroupAttributesRefresh(groupId)
+                } else if (latestAttributes != null) {
+                    render(latestAttributes, currentUserId)
+                }
+            }
+        }
+
+        loadGroupAttributes(groupId)
+    }
+
+    fun onReceiveNewMessage(message: MessageInfo) {
+        val groupId = currentGroupId ?: return
+        if (bannerScope == null || message.messageType != MessageType.CUSTOM) {
+            return
+        }
+        val isGroupCallSignal = runCatching {
+            val callModel = CallMessageParser.parse(message)
+            callModel != null && callModel.participantType == CallParticipantType.GROUP
+        }.getOrDefault(false)
+        if (!isGroupCallSignal) {
+            return
+        }
+        scheduleGroupAttributesRefresh(groupId)
+    }
+
+    fun release() {
+        refreshDebounceJob?.cancel()
+        refreshDebounceJob = null
+        bannerScope?.cancel()
+        bannerScope = null
+        currentGroupId = null
+        currentRawState = null
+        latestAttributes = null
+        groupMemberStore = null
+        memberCache.clear()
+        hide()
+    }
+
+    private fun scheduleGroupAttributesRefresh(groupId: String) {
+        val scope = bannerScope ?: return
+        refreshDebounceJob?.cancel()
+        refreshDebounceJob = scope.launch {
+            delay(GROUP_ATTRIBUTES_REFRESH_DEBOUNCE_MS)
+            if (currentGroupId == groupId) {
+                loadGroupAttributes(groupId)
+            }
+        }
+    }
+
+    private fun loadGroupAttributes(groupId: String) {
+        GroupStore.shared.getGroupInfo(
+            groupID = groupId,
+            completion = object : GetGroupInfoCompletionHandler {
+                override fun onSuccess(groupInfo: GroupInfo) {
+                    val scope = bannerScope ?: return
+                    scope.launch {
+                        if (groupId != currentGroupId) {
+                            return@launch
+                        }
+                        val fromList = GroupStore.shared.state.joinedGroupList.value
+                            .firstOrNull { it.groupID == groupId }
+                        val resolved = fromList ?: groupInfo
+                        val attributes = resolved.groupAttributes ?: emptyMap()
+                        latestAttributes = attributes
+                        render(attributes, LoginStore.shared.loginState.loginUserInfo.value?.userID)
                     }
-                    render(map)
                 }
 
-                override fun onError(code: Int, desc: String) {
-                    if (groupId != currentGroupId) {
-                        return
+                override fun onFailure(code: Int, desc: String) {
+                    val scope = bannerScope ?: return
+                    scope.launch {
+                        if (groupId != currentGroupId) {
+                            return@launch
+                        }
+                        if (latestAttributes == null) {
+                            hide()
+                        }
                     }
-                    hide()
                 }
             }
         )
     }
 
-    fun release() {
-        V2TIMManager.getInstance().removeGroupListener(groupListener)
-        currentGroupId = null
-        hide()
-    }
-
-    private fun render(attributes: Map<String?, String?>?) {
-        val currentUserId = LoginStore.shared.loginState.loginUserInfo.value?.userID
+    private fun render(attributes: Map<String, String>?, currentUserId: String?) {
         val state = MessageListJoinCallBannerStateParser.parse(
             raw = attributes?.get(KEY_GROUP_ATTRIBUTE),
             currentUserId = currentUserId
         )
         if (state == null || state.callId.isEmpty()) {
+            currentRawState = null
             hide()
             return
         }
+        currentRawState = state
         currentCallId = state.callId
         val view = bannerView ?: MessageListJoinCallBannerView(context).also {
+            it.onCollapsedHeightChanged = { height ->
+                if (container.visibility == View.VISIBLE) {
+                    notifyCollapsedHeight(height)
+                }
+            }
             bannerView = it
             container.addView(
                 it,
@@ -110,58 +207,93 @@ internal class MessageListJoinCallBannerController(
                 )
             )
         }
-        view.bind(state)
+        view.bind(enrichWithCachedMembers(state))
         container.visibility = View.VISIBLE
-        fetchUserProfiles(state, view)
+        val collapsedHeight = view.computeCollapsedHeight()
+        if (collapsedHeight > 0) {
+            notifyCollapsedHeight(collapsedHeight)
+        }
+        fetchMemberProfiles(state, view)
     }
 
     private fun hide() {
         currentCallId = null
         container.visibility = View.GONE
         bannerView?.bind(null)
+        notifyCollapsedHeight(0)
     }
 
-    private fun fetchUserProfiles(
+    private fun notifyCollapsedHeight(height: Int) {
+        if (lastReportedCollapsedHeight == height) {
+            return
+        }
+        lastReportedCollapsedHeight = height
+        onCollapsedHeightChanged(height)
+    }
+
+    private fun enrichWithCachedMembers(state: MessageListJoinCallBannerState): MessageListJoinCallBannerState {
+        if (memberCache.isEmpty()) {
+            return state
+        }
+        return state.copy(
+            users = state.users.map { user ->
+                memberCache[user.id]?.let { member ->
+                    user.copy(
+                        displayName = member.friendRemark?.takeIf { it.isNotBlank() }
+                            ?: member.nameCard?.takeIf { it.isNotBlank() }
+                            ?: member.nickname?.takeIf { it.isNotBlank() }
+                            ?: user.displayName,
+                        avatarUrl = member.avatarURL?.takeIf { it.isNotBlank() } ?: user.avatarUrl
+                    )
+                } ?: user
+            }
+        )
+    }
+
+    private fun fetchMemberProfiles(
         state: MessageListJoinCallBannerState,
         view: MessageListJoinCallBannerView
     ) {
+        val groupId = currentGroupId ?: return
+        val memberStore = groupMemberStore ?: return
         val userIds = state.users.map { it.id }.filter { it.isNotEmpty() }
         if (userIds.isEmpty()) {
             return
         }
-        V2TIMManager.getInstance().getUsersInfo(
-            userIds,
-            object : V2TIMValueCallback<List<V2TIMUserFullInfo>?> {
-                override fun onSuccess(profiles: List<V2TIMUserFullInfo>?) {
-                    if (currentCallId != state.callId || container.visibility != View.VISIBLE || bannerView !== view) {
-                        return
-                    }
-                    val profileByUserId = profiles.orEmpty().associateBy { it.userID }
-                    if (profileByUserId.isEmpty()) {
-                        return
-                    }
-                    view.bind(
-                        state.copy(
-                            users = state.users.map { user ->
-                                profileByUserId[user.id]?.let { profile ->
-                                    user.copy(
-                                        displayName = profile.nickName?.takeIf { it.isNotBlank() } ?: user.displayName,
-                                        avatarUrl = profile.faceUrl?.takeIf { it.isNotBlank() } ?: user.avatarUrl
-                                    )
-                                } ?: user
+        memberStore.getMemberInfo(
+            userIDList = userIds,
+            completion = object : GetMemberInfoCompletionHandler {
+                override fun onSuccess(memberInfoList: List<GroupMember>) {
+                    val scope = bannerScope ?: return
+                    scope.launch {
+                        if (currentGroupId != groupId ||
+                            currentCallId != state.callId ||
+                            container.visibility != View.VISIBLE ||
+                            bannerView !== view
+                        ) {
+                            return@launch
+                        }
+                        if (memberInfoList.isEmpty()) {
+                            return@launch
+                        }
+                        memberInfoList.forEach { member ->
+                            if (member.userID.isNotEmpty()) {
+                                memberCache[member.userID] = member
                             }
-                        )
-                    )
+                        }
+                        val latestState = currentRawState ?: return@launch
+                        view.bind(enrichWithCachedMembers(latestState))
+                    }
                 }
 
-                override fun onError(code: Int, desc: String) = Unit
+                override fun onFailure(code: Int, desc: String) = Unit
             }
         )
     }
 }
 
 private class MessageListJoinCallBannerView(context: Context) : LinearLayout(context) {
-    private val themeColors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    private val themeColors = ChatThemeStore.shared(context).themeState.value.colors
     private val card: CardView
     private val cardContent: LinearLayout
     private val headerRow: LinearLayout
@@ -176,9 +308,13 @@ private class MessageListJoinCallBannerView(context: Context) : LinearLayout(con
     private var boundCallId: String? = null
     private var isExpanded: Boolean = false
     private var expandAnimator: ValueAnimator? = null
+    private var lastReportedCollapsedHeight: Int = -1
+    var onCollapsedHeightChanged: ((Int) -> Unit)? = null
 
     init {
         orientation = VERTICAL
+        clipChildren = false
+        clipToPadding = false
         setPadding(10.dp, 6.dp, 10.dp, 8.dp)
 
         card = CardView(context).apply {
@@ -188,6 +324,8 @@ private class MessageListJoinCallBannerView(context: Context) : LinearLayout(con
             setCardBackgroundColor(themeColors.bgColorOperate)
             useCompatPadding = true
             preventCornerOverlap = true
+            isClickable = true
+            isFocusable = true
         }
         addView(card, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
@@ -268,6 +406,23 @@ private class MessageListJoinCallBannerView(context: Context) : LinearLayout(con
             setTextColor(themeColors.textColorPrimary)
         }
         expandedContent.addView(joinButton, LayoutParams(LayoutParams.MATCH_PARENT, 48.dp))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val collapsedHeight = computeCollapsedHeight()
+        if (collapsedHeight > 0 && collapsedHeight != lastReportedCollapsedHeight) {
+            lastReportedCollapsedHeight = collapsedHeight
+            onCollapsedHeightChanged?.invoke(collapsedHeight)
+        }
+    }
+
+    fun computeCollapsedHeight(): Int {
+        val headerHeight = headerRow.height
+        if (headerHeight <= 0) {
+            return 0
+        }
+        return paddingTop + paddingBottom + card.paddingTop + card.paddingBottom + headerHeight
     }
 
     fun bind(state: MessageListJoinCallBannerState?) {
@@ -572,6 +727,7 @@ private class ChevronView(context: Context) : View(context) {
 }
 
 private const val KEY_GROUP_ATTRIBUTE = "inner_attr_kit_info"
+private const val GROUP_ATTRIBUTES_REFRESH_DEBOUNCE_MS = 500L
 private const val AVATAR_SIZE_DP = 52
 private const val AVATAR_SPACING_DP = 14
 private const val MAX_VISIBLE_AVATAR_COUNT = 4

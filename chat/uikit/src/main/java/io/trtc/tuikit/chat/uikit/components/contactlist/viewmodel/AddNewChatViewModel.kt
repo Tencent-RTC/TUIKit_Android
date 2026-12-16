@@ -176,7 +176,9 @@ class AddNewChatViewModel(
             }
             _uiState.value = currentState.copy(
                 groupFlowStep = GroupFlowStep.GROUP_SETTINGS,
-                groupName = ensuredGroupName
+                groupName = ensuredGroupName,
+                // 默认群头像：从预设头像列表随机取一个
+                groupAvatarUrl = currentState.groupAvatarUrl ?: getGroupAvatarUrls().randomOrNull()
             )
         }
     }

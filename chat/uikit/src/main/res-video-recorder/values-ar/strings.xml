@@ -4,47 +4,13 @@
     <string name="video_recorder_empty">""</string>
     <string name="video_recorder_torch">الشعلة</string>
     <string name="video_recorder_aspect">النسبة</string>
-    <string name="video_recorder_beauty">الجمال</string>
 
     <string name="video_recorder_confirm">تأكيد</string>
     <string name="video_recorder_cancel">إلغاء</string>
     <string name="video_recorder_close">إغلاق</string>
-    <string name="video_recorder_strength">القوة</string>
     <string name="video_recorder_setup">إعداد</string>
     <string name="video_recorder_common_none">لا شيء</string>
     <string name="video_recorder_palm_out">كف اليد</string>
-
-    <string name="video_recorder_setting_panel_style">الأسلوب</string>
-    <string name="video_recorder_setting_panel_beauty">الجمال</string>
-    <string name="video_recorder_setting_panel_filter">الفلتر</string>
-
-    <string name="video_recorder_beauty_cancel">إلغاء</string>
-    <string name="video_recorder_panel_style_smooth">ناعم</string>
-    <string name="video_recorder_panel_style_natural">جمال طبيعي</string>
-    <string name="video_recorder_panel_style_pitu">جمال (PS)</string>
-
-    <string name="video_recorder_panel_white">أبيض</string>
-    <string name="video_recorder_panel_ruddy">متورد</string>
-
-    <string name="video_recorder_panel_filter_standard">قياسي</string>
-    <string name="video_recorder_panel_filter_ziran">طبيعي</string>
-    <string name="video_recorder_panel_filter_baixi">أشقر</string>
-    <string name="video_recorder_panel_filter_cheery">مبهج</string>
-    <string name="video_recorder_panel_filter_cloud">سحاب</string>
-    <string name="video_recorder_panel_filter_pure">نقي</string>
-    <string name="video_recorder_panel_filter_orchid">أوركيد</string>
-    <string name="video_recorder_panel_filter_vitality">حيوية</string>
-    <string name="video_recorder_panel_filter_super">سوبر</string>
-    <string name="video_recorder_panel_filter_fragrance">عطر</string>
-    <string name="video_recorder_panel_filter_white">أبيض</string>
-    <string name="video_recorder_panel_filter_romantic">رومانسي</string>
-    <string name="video_recorder_panel_filter_fresh">منعش</string>
-    <string name="video_recorder_panel_filter_beautiful">جمالي</string>
-    <string name="video_recorder_panel_filter_pink">وردي</string>
-    <string name="video_recorder_panel_filter_reminiscence">حنين</string>
-    <string name="video_recorder_panel_filter_blues">بلوز</string>
-    <string name="video_recorder_panel_filter_cool">بارد</string>
-    <string name="video_recorder_panel_filter_Japanese">حلو</string>
 
     <string name="video_recorder_default_bgm_name">اسم موسيقى غير معروف</string>
     <string name="video_recorder_default_time">00:00</string>

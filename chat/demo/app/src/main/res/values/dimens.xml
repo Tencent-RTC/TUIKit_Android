@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- UIKit Metrics tabBarH (excluding home indicator). -->
+    <dimen name="demo_tab_bar_height">49dp</dimen>
+    <!-- 无系统导航栏 inset 时 Tab 栏底部保底留白（对齐微信 Android：文字底到屏幕底约 8.6dp）。 -->
+    <dimen name="demo_tab_bar_min_bottom_gap">5dp</dimen>
+    <dimen name="demo_settings_row_height">50dp</dimen>
+    <dimen name="demo_settings_group_gap">8dp</dimen>
+    <!-- Divider starts where the row title starts: 16 padding + 24 icon + 12 gap. -->
+    <dimen name="demo_settings_divider_inset">52dp</dimen>
+    <dimen name="demo_nav_bar_height">44dp</dimen>
+    <!-- 「我的」头像上沿与「通讯录」搜索框上沿对齐：状态栏下 navBarH 44（同微信）。 -->
+    <dimen name="demo_me_profile_top_padding">44dp</dimen>
+    <dimen name="demo_button_width">184dp</dimen>
+    <dimen name="demo_button_height">48dp</dimen>
+</resources>

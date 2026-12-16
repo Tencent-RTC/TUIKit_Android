@@ -4,7 +4,7 @@ import android.net.Uri
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.chat.uikit.components.videoplayer.VideoData
 import io.trtc.tuikit.chat.uikit.components.videoplayer.VideoPlayer
-import io.trtc.tuikit.atomicx.widget.basicwidget.toast.AtomicToast
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatToast
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.message.MediaQuality
 import io.trtc.tuikit.atomicxcore.api.message.MessageActionStore
@@ -43,7 +43,7 @@ internal class MessageVideoPlaybackController(
     private val downloadResource: (MessageInfo, MessageMediaFileType, CompletionHandler) -> Unit = ::defaultDownloadResource,
     private val playVideo: (VideoData) -> Unit = VideoPlayer::play,
     private val showWarning: (Context, Int) -> Unit = { context, resId ->
-        AtomicToast.show(context, context.getString(resId), style = AtomicToast.Style.WARNING)
+        ChatToast.show(context, context.getString(resId), style = ChatToast.Style.WARNING)
     },
     private val playVideoSource: ((MessageVideoPlaybackSource) -> Unit)? = null
 ) : MessageVideoPlaybackLauncher {

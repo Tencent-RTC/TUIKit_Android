@@ -258,7 +258,6 @@ object SupportAgentCatalog {
     /** 按当前登录的 SDKAppID 拉取目录，只返回属于该应用的助手；请求失败时回传 null，调用方沿用旧快照。回调始终在主线程。 */
     private fun requestDirectory(onResult: (List<AIAssistantAgent>?) -> Unit) {
         if (isPlaceholderHost()) {
-            // 业务服务器地址未配置：视为目录为空，界面会引导用户先配置自己的助手。
             warnPlaceholder()
             mainHandler.post { onResult(emptyList()) }
             return

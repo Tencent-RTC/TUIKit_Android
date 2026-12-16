@@ -1,10 +1,13 @@
 package io.trtc.tuikit.chat.uikit.pages
+import io.trtc.tuikit.chat.uikit.components.widgets.ActionItem
+import io.trtc.tuikit.chat.uikit.components.widgets.ActionSheet
 
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -14,8 +17,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import io.trtc.tuikit.chat.uikit.components.common.AtomicCallEventPublisher
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.message.MessageInputStore
 import io.trtc.tuikit.atomicxcore.api.message.SendMessagePayload
@@ -40,6 +41,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 /**
  * 体验 Demo 用来引导第一次打开 AI 首页的可选配置。不传时页面保持原样。
@@ -66,6 +69,10 @@ class AIAssistantTrialPrompt(
     val callUiOptions: AICallUiOptions? = null,
     /** 按当前助手提供通话页选项（如示例话术），返回 null 时使用 [callUiOptions]。 */
     val callUiOptionsForAgent: ((AIAssistantAgent) -> AICallUiOptions?)? = null,
+    /** 是否显示标题栏右上角的语音通话入口。 */
+    val showCallButton: Boolean = true,
+    /** 宿主接管标题点击（如自带的助手下拉菜单），参数为标题区域；传入后标题始终带下拉箭头，不再使用内置的助手切换。 */
+    val onTitleClick: ((anchor: View) -> Unit)? = null,
 )
 
 /**
@@ -75,7 +82,7 @@ class AIAssistantTrialPrompt(
  */
 class AIAssistantPageView(context: Context) : FrameLayout(context) {
 
-    private val themeStore = ThemeStore.shared(context)
+    private val themeStore = ChatThemeStore.shared(context)
     private val usageReporter = AIAssistantUsageReporter()
     /** 当前设备能否发起 AI 语音通话（实时识别 + Opus 解码都可用）。 */
     val isVoiceCallSupported =
@@ -90,7 +97,8 @@ class AIAssistantPageView(context: Context) : FrameLayout(context) {
     private var callCheckGeneration = 0
     private var isCheckingHandoffStatus = false
     private var trialPrompt: AIAssistantTrialPrompt? = null
-    private var quickQuestionRow: LinearLayout? = null
+    /** 输入框上方固定的快捷回复，取当前助手的前 [MAX_QUICK_QUESTIONS] 条。 */
+    private var currentQuestions: List<String> = emptyList()
 
     private val root: LinearLayout
     private val header: LinearLayout
@@ -104,7 +112,10 @@ class AIAssistantPageView(context: Context) : FrameLayout(context) {
     private val divider: View
     private val emptyView: TextView
     private val chatPageView: ChatPageView
-    private val transferButton: TextView
+    private val questionStrip: LinearLayout
+    private lateinit var questionStripScroller: HorizontalScrollView
+    private val questionStripDivider: View
+    private val questionStripRow: LinearLayout
 
     init {
         root = LinearLayout(context).apply {
@@ -147,14 +158,30 @@ class AIAssistantPageView(context: Context) : FrameLayout(context) {
             LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
         )
 
-        transferButton = TextView(context).apply {
-            text = context.getString(R.string.uikit_ai_transfer_to_human)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-            setOnClickListener { sendTransferToHuman() }
+        // 快捷回复固定在输入框上方：占位参与布局（消息列表在它上方），一行纯文字、· 分隔、可横向滚动。
+        // 每条单独成 TextView，行宽才能超过屏幕；整段塞进一个 TextView 时宽度会被压成父布局宽度，滑不动。
+        questionStripDivider = View(context)
+        questionStripRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(10))
         }
-        chatPageView.setMessageListFooterOverlay(transferButton)
+        questionStripScroller = QuickQuestionScroller(context).apply {
+            addView(
+                questionStripRow,
+                FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+            )
+        }
+        questionStrip = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(
+                questionStripDivider,
+                LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(0.5f).coerceAtLeast(1))
+            )
+            addView(questionStripScroller, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            visibility = View.GONE
+        }
+        chatPageView.setInputTopAccessory(questionStrip)
         chatPageView.setOnTextMessageSentListener(usageReporter::onMessageSent)
     }
 
@@ -169,8 +196,11 @@ class AIAssistantPageView(context: Context) : FrameLayout(context) {
         this.trialPrompt = trialPrompt
         applyTrialPromptDecorations(trialPrompt)
         btnCallButton.setOnClickListener { onCallClicked() }
-        titleRow.setOnClickListener { showAgentPicker() }
-        applyColors(themeStore.themeState.value.currentTheme.tokens.color)
+        titleRow.setOnClickListener {
+            val onTitleClick = this.trialPrompt?.onTitleClick
+            if (onTitleClick != null) onTitleClick(titleRow) else showAgentPicker()
+        }
+        applyColors(themeStore.themeState.value.colors)
         if (isAttachedToWindow) {
             reloadAgents()
         }
@@ -181,7 +211,7 @@ class AIAssistantPageView(context: Context) : FrameLayout(context) {
         scope = CoroutineScope(Dispatchers.Main + SupervisorJob()).also { s ->
             s.launch {
                 themeStore.themeState.collectLatest { state ->
-                    applyColors(state.currentTheme.tokens.color)
+                    applyColors(state.colors)
                 }
             }
         }
@@ -232,50 +262,51 @@ class AIAssistantPageView(context: Context) : FrameLayout(context) {
         if (prompt?.quickQuestions.isNullOrEmpty() && prompt?.quickQuestionsForAgent == null) {
             return
         }
-        (transferButton.parent as? ViewGroup)?.removeView(transferButton)
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(transferButton)
-        }
-        quickQuestionRow = row
         setQuickQuestions(prompt?.quickQuestions.orEmpty())
-        val scroller = HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            clipToPadding = false
-            setPadding(0, 0, dp(12), 0)
-            addView(row)
-            // 外层浮层是 wrap_content，这里给定宽度，横向滚动才生效
-            layoutParams = LayoutParams(resources.displayMetrics.widthPixels - dp(12), LayoutParams.WRAP_CONTENT)
-        }
-        chatPageView.setMessageListFooterOverlay(scroller)
-        applyColors(themeStore.themeState.value.currentTheme.tokens.color)
     }
 
-    /** 用 [questions] 替换转人工按钮后面的推荐问题。 */
+    /** 换成当前助手的快捷回复。 */
     private fun setQuickQuestions(questions: List<String>) {
-        val row = quickQuestionRow ?: return
-        for (i in row.childCount - 1 downTo 0) {
-            if (row.getChildAt(i).tag == TAG_QUICK_QUESTION) row.removeViewAt(i)
+        currentQuestions = questions
+        rebuildQuestionStrip()
+    }
+
+    /**
+     * 输入框上方固定的一行快捷回复：纯文字、`·` 分隔、最多 [MAX_QUICK_QUESTIONS] 条。
+     * 不随输入隐藏，一直占位；助手没有配置问题时整行收起。
+     */
+    private fun rebuildQuestionStrip() {
+        val visible = if (selectedAgent != null) {
+            currentQuestions.take(MAX_QUICK_QUESTIONS)
+        } else {
+            emptyList()
         }
-        questions.forEach { question ->
-            row.addView(
-                TextView(context).apply {
-                    text = question
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                    gravity = Gravity.CENTER
-                    maxLines = 1
-                    setPadding(dp(12), dp(6), dp(12), dp(6))
-                    tag = TAG_QUICK_QUESTION
-                    setOnClickListener { sendQuickQuestion(question) }
-                },
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { marginStart = dp(8) },
-            )
+        questionStripRow.removeAllViews()
+        if (visible.isEmpty()) {
+            questionStrip.visibility = View.GONE
+            return
         }
-        (row.parent as? HorizontalScrollView)?.scrollTo(0, 0)
-        applyColors(themeStore.themeState.value.currentTheme.tokens.color)
+        val colors = themeStore.themeState.value.colors
+        visible.forEachIndexed { index, question ->
+            if (index > 0) {
+                questionStripRow.addView(questionLabel(" $QUESTION_SEPARATOR ", colors.textColorTertiary))
+            }
+            questionStripRow.addView(questionLabel(question, colors.textColorSecondary).apply {
+                setOnClickListener { sendQuickQuestion(question) }
+            })
+        }
+        questionStrip.visibility = View.VISIBLE
+        questionStripScroller.scrollTo(0, 0)
+    }
+
+    private fun questionLabel(text: String, color: Int): TextView {
+        return TextView(context).apply {
+            this.text = text
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(color)
+            setLines(1)
+            includeFontPadding = false
+        }
     }
 
     private fun sendQuickQuestion(text: String) {
@@ -314,16 +345,19 @@ class AIAssistantPageView(context: Context) : FrameLayout(context) {
             selectedAgent = null
             boundConversationID = null
             title.text = context.getString(R.string.uikit_ai_page_title)
-            titleDropdown.visibility = View.GONE
-            titleRow.isClickable = false
+            val hostPicker = trialPrompt?.onTitleClick != null
+            titleDropdown.visibility = if (hostPicker) View.VISIBLE else View.GONE
+            titleRow.isClickable = hostPicker
             btnCallButton.visibility = View.GONE
             updateCallRedDot()
             chatPageView.visibility = View.GONE
             emptyView.visibility = View.VISIBLE
+            rebuildQuestionStrip()
             return
         }
         emptyView.visibility = View.GONE
-        btnCallButton.visibility = if (isVoiceCallSupported) View.VISIBLE else View.GONE
+        btnCallButton.visibility =
+            if (isVoiceCallSupported && trialPrompt?.showCallButton != false) View.VISIBLE else View.GONE
         updateCallRedDot()
         val currentId = selectedAgent?.id
         val next = agents.firstOrNull { it.id == currentId } ?: agents.first()
@@ -340,7 +374,7 @@ class AIAssistantPageView(context: Context) : FrameLayout(context) {
         trialPrompt?.let { prompt ->
             prompt.quickQuestionsForAgent?.let { setQuickQuestions(it(agent) ?: prompt.quickQuestions) }
         }
-        val canSwitch = agents.size > 1
+        val canSwitch = agents.size > 1 || trialPrompt?.onTitleClick != null
         titleDropdown.visibility = if (canSwitch) View.VISIBLE else View.GONE
         titleRow.isClickable = canSwitch
         if (boundConversationID == agent.conversationID && chatPageView.visibility == View.VISIBLE) {
@@ -490,41 +524,23 @@ class AIAssistantPageView(context: Context) : FrameLayout(context) {
         AICallActivity.start(context, agent.imUserId, options)
     }
 
-    private fun sendTransferToHuman() {
-        val conversationID = boundConversationID ?: return
-        MessageInputStore.create(conversationID).sendMessage(
-            SendMessagePayload.TextSendMessagePayload(AIConstants.TRANSFER_TO_HUMAN_TEXT),
-            null,
-            object : CompletionHandler {
-                override fun onSuccess() {
-                    usageReporter.onMessageSent()
-                }
-
-                override fun onFailure(code: Int, desc: String) {
-                    Toast.makeText(context, R.string.uikit_ai_call_send_failed, Toast.LENGTH_SHORT).show()
-                }
-            },
-        )
-    }
-
     private fun showAgentPicker() {
         if (agents.size <= 1) {
             return
         }
-        PopupMenuHelper(context).show(
-            titleRow,
-            agents.map { agent ->
-                PopupMenuItem(
-                    title = agent.displayName,
-                    onClick = { bindAgent(agent, agents) },
-                )
-            },
-        )
+        // Ardot 07-02：选择助手为底部面板（标题「选择助手」）
+        ActionSheet.show(
+            context = context,
+            options = agents.map { agent -> ActionItem(text = agent.displayName, value = agent) },
+            title = context.getString(R.string.uikit_ai_select_agent),
+        ) { item ->
+            (item.value as? AIAssistantAgent)?.let { bindAgent(it, agents) }
+        }
     }
 
-    private fun applyColors(colors: ColorTokens) {
+    private fun applyColors(colors: ChatColorTokens) {
         root.setBackgroundColor(colors.bgColorDefault)
-        header.setBackgroundColor(colors.bgColorOperate)
+        header.setBackgroundColor(colors.bgColorDefault)
         title.setTextColor(colors.textColorPrimary)
         titleDropdown.setColorFilter(colors.textColorPrimary)
         btnCall.setColorFilter(colors.textColorPrimary)
@@ -535,25 +551,10 @@ class AIAssistantPageView(context: Context) : FrameLayout(context) {
         updateCallRedDot()
         divider.setBackgroundColor(colors.strokeColorPrimary)
         emptyView.setTextColor(colors.textColorSecondary)
-        transferButton.setTextColor(colors.textColorPrimary)
-        transferButton.background = GradientDrawable().apply {
-            cornerRadius = dp(16).toFloat()
-            setColor(colors.bgColorOperate)
-            setStroke(dp(1).coerceAtLeast(1), colors.strokeColorPrimary)
-        }
+        questionStrip.setBackgroundColor(colors.bgColorBottomBar)
+        questionStripDivider.setBackgroundColor(colors.strokeColorPrimary)
         backButton.setTextColor(colors.textColorPrimary)
-        quickQuestionRow?.let { row ->
-            for (i in 0 until row.childCount) {
-                val chip = row.getChildAt(i) as? TextView ?: continue
-                if (chip.tag != TAG_QUICK_QUESTION) continue
-                chip.setTextColor(colors.textColorLink)
-                chip.background = GradientDrawable().apply {
-                    cornerRadius = dp(16).toFloat()
-                    setColor(colors.bgColorOperate)
-                    setStroke(dp(1).coerceAtLeast(1), colors.textColorLink)
-                }
-            }
-        }
+        rebuildQuestionStrip()
     }
 
     private fun updateCallRedDot() {
@@ -562,11 +563,38 @@ class AIAssistantPageView(context: Context) : FrameLayout(context) {
         callRedDot.visibility = if (show) View.VISIBLE else View.GONE
     }
 
-    private fun dp(value: Int): Int {
-        return (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = dp(value.toFloat())
+
+    private fun dp(value: Float): Int = (value * resources.displayMetrics.density).toInt()
+
+    /**
+     * 快捷回复超出屏幕时自己横向滚。AI 页经常嵌在 ViewPager 里，按下时先拦住父级，
+     * 否则左右滑会被当成切 tab。
+     */
+    private class QuickQuestionScroller(context: Context) : HorizontalScrollView(context) {
+        init {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = OVER_SCROLL_NEVER
+        }
+
+        override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    if (canScrollHorizontally(-1) || canScrollHorizontally(1)) {
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                }
+            }
+            return super.dispatchTouchEvent(ev)
+        }
     }
 
     private companion object {
-        const val TAG_QUICK_QUESTION = "uikit_ai_quick_question"
+        /** 推荐问题一行最多显示几条，多了就不再堆叠。 */
+        const val MAX_QUICK_QUESTIONS = 3
+        const val QUESTION_SEPARATOR = "·"
     }
 }

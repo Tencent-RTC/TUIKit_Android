@@ -11,10 +11,10 @@ import android.widget.TextView
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
 import io.trtc.tuikit.chat.uikit.components.common.displayName
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
 import io.trtc.tuikit.atomicxcore.api.contact.ContactInfo
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 internal class SelectedContactsBottomBar(
     context: Context,
@@ -104,8 +104,8 @@ internal class SelectedContactsBottomBar(
             text = context.getString(R.string.contact_list_confirm_selection, selectedContacts.size)
             background = GradientDrawable().apply {
                 setColor(
-                    if (selectedContacts.isNotEmpty()) colors.textColorLink
-                    else colors.textColorDisable
+                    if (selectedContacts.isNotEmpty()) colors.buttonColorPrimaryDefault
+                    else colors.buttonColorPrimaryDisabled
                 )
                 cornerRadius = dp2px(4f, dm)
             }
@@ -141,7 +141,7 @@ internal class SelectedContactsBottomBar(
         }
     }
 
-    private fun getColors(): ColorTokens {
-        return ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    private fun getColors(): ChatColorTokens {
+        return ChatThemeStore.shared(context).themeState.value.colors
     }
 }

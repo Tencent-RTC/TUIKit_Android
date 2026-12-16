@@ -1,19 +1,17 @@
 package io.trtc.tuikit.chat.uikit.components.videorecorder.core;
 import android.content.Context;
-import android.graphics.Bitmap;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.TextureView;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.VideoQuality;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.config.VideoRecorderConstants;
-import io.trtc.tuikit.chat.uikit.components.videorecorder.core.IVideoRecorderCoreInterface.IBeautyManager;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.core.IVideoRecorderCoreInterface.IVideoRecordListener;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.core.IVideoRecorderCoreInterface.VideoRecordResult;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.core.IVideoRecorderCoreInterface.VideoRecordCustomConfig;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.core.VideoRecorderSignatureChecker.ResultCode;
-import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.beauty.data.RecordInfo;
-import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.beauty.data.RecordInfo.RecordStatus;
+import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.RecordInfo;
+import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.RecordInfo.RecordStatus;
 
 public class VideoRecorderRecordCore {
     private final static float DEFAULT_VOLUME = 0.5f;
@@ -31,14 +29,10 @@ public class VideoRecorderRecordCore {
     private final static int DEFAULT_MAX_RECORD_DURATION_MS = 15000;
     private final static int DEFAULT_MIN_RECORD_DURATION_MS = 2000;
 
-    private static boolean sUseUnauthorizedAdvancedFeatures = false;
-
     private final String TAG = VideoRecorderRecordCore.class.getSimpleName() + "_" + hashCode();
     private IVideoRecorderCoreInterface mVideoRecorder;
     private final RecordInfo mRecordInfo;
 
-    private IBeautyManager mBeautyManager;
-    private Bitmap mFilterBitmap;
     private VideoQuality mVideoQuality = VideoQuality.LOW;
     private Boolean mIsNeedEdit = false;
     private int mMaxDuration = DEFAULT_MAX_RECORD_DURATION_MS;
@@ -86,13 +80,8 @@ public class VideoRecorderRecordCore {
         Log.i(TAG, "release");
         mVideoRecorder.setVideoRecordListener(null);
         mVideoRecorder.deleteAllParts();
-        setFilterAndStrength(null, 0);
-        setBeautyStyleAndLevel(0, 0);
-        setWhitenessLevel(0);
-        setRuddyLevel(0);
         mVideoRecorder.release();
         mRecordInfo.recordStatus.set(RecordStatus.IDLE);
-        mBeautyManager = null;
         mMainHandler = null;
     }
 
@@ -154,13 +143,6 @@ public class VideoRecorderRecordCore {
 
         mRecordInfo.recordStatus.set(RecordStatus.TAKE_PHOTOING);
 
-        Log.i(TAG,"signature valid is " + isSupportAdvanceFunction()  +
-                (sUseUnauthorizedAdvancedFeatures ? " use " : " do not use ")  + " advanced features ");
-        if (!isSupportAdvanceFunction() && isUGCRecorderCore() && sUseUnauthorizedAdvancedFeatures) {
-            mRecordInfo.recordStatus.set(RecordStatus.STOP);
-            return VideoRecordCoreConstant.START_RECORD_ERR_LICENCE_VERIFICATION_FAILED;
-        }
-
         mVideoRecorder.snapshot(isSuccess -> {
             Log.i(TAG, "onSnapshot. snap file Path is " + photoFilePath);
             handleSnapshotComplete(isSuccess, photoFilePath);
@@ -196,67 +178,6 @@ public class VideoRecorderRecordCore {
     public void setFocusPosition(float eventX, float eventY) {
         Log.i(TAG, "set focus position [" + eventX + "," + eventY + "]");
         mVideoRecorder.setFocusPosition(eventX, eventY);
-    }
-
-    public void setBeautyStyleAndLevel(int style, float level) {
-        Log.i(TAG, "set beauty style:" + style + " level:" + level);
-        IBeautyManager beautyManager = getBeautyManager();
-        if (beautyManager == null) {
-            return;
-        }
-
-        if (style >= 3 || style < 0) {
-            return;
-        }
-        beautyManager.setBeautyStyle(style);
-        beautyManager.setBeautyLevel(level);
-        sUseUnauthorizedAdvancedFeatures |= level > 0;
-    }
-
-    public void setWhitenessLevel(float whitenessLevel) {
-        Log.i(TAG, "set whiteness level:" + whitenessLevel);
-        IBeautyManager beautyManager = getBeautyManager();
-        if (beautyManager == null) {
-            return;
-        }
-        beautyManager.setWhitenessLevel(whitenessLevel);
-        sUseUnauthorizedAdvancedFeatures |= whitenessLevel > 0;
-    }
-
-    public void setRuddyLevel(float ruddyLevel) {
-        Log.i(TAG, "set ruddy level:" + ruddyLevel);
-        IBeautyManager beautyManager = getBeautyManager();
-        if (beautyManager == null) {
-            return;
-        }
-        beautyManager.setRuddyLevel(ruddyLevel);
-        sUseUnauthorizedAdvancedFeatures |= ruddyLevel > 0;
-    }
-
-    public void setFilterAndStrength(Bitmap bitmap, int strength) {
-        Log.i(TAG, "set filter bitmap:" + bitmap + " strength:" + strength);
-        IBeautyManager beautyManager = getBeautyManager();
-        if (beautyManager == null) {
-            return;
-        }
-
-        if (mFilterBitmap != bitmap) {
-            beautyManager.setFilter(bitmap);
-            mFilterBitmap = bitmap;
-            sUseUnauthorizedAdvancedFeatures |= (bitmap != null);
-        }
-
-        strength = (bitmap == null) ? 0 : strength;
-        beautyManager.setFilterStrength(strength / 10.0f);
-    }
-
-    public void setFilter(Bitmap leftBitmap, float leftIntensity, Bitmap rightBitmap,
-            float rightIntensity, float leftRatio) {
-        Log.i(TAG, "set filter. left intensity is " + leftIntensity
-                + "  right intensity is " + " left ration is " + leftRatio);
-        sUseUnauthorizedAdvancedFeatures = true;
-        mVideoRecorder.setFilter(leftBitmap, leftIntensity, rightBitmap, rightIntensity, leftRatio);
-        mFilterBitmap = null;
     }
 
     public void setMinDuration(int duration) {
@@ -355,19 +276,6 @@ public class VideoRecorderRecordCore {
 
     private boolean isUseEditBitRate() {
         return isSupportAdvanceFunction() && mIsNeedEdit;
-    }
-
-    private IBeautyManager getBeautyManager() {
-        if (mBeautyManager != null) {
-            return mBeautyManager;
-        }
-
-        if (mVideoRecorder == null) {
-            return null;
-        }
-
-        mBeautyManager = mVideoRecorder.getBeautyManager();
-        return mBeautyManager;
     }
 
     private void runInMainHandler(Runnable runnable) {

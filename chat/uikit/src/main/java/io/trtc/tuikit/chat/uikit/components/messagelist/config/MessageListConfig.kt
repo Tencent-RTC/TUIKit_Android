@@ -2,6 +2,7 @@ package io.trtc.tuikit.chat.uikit.components.messagelist.config
 import android.graphics.drawable.Drawable
 import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
+import io.trtc.tuikit.chat.uikit.components.room.ChatRoomIntegration
 import io.trtc.tuikit.chat.uikit.components.config.AppBuilderConfig
 import io.trtc.tuikit.chat.uikit.components.config.MessageAction
 import io.trtc.tuikit.chat.uikit.components.config.MessageAlignment
@@ -90,9 +91,9 @@ internal interface DelegatingMessageListConfig {
 
 internal fun MessageListConfigProtocol.messageRenderRules(): List<MessageRenderRule> {
     return when (this) {
-        is ChatMessageListConfig -> customRenderRules
+        is ChatMessageListConfig -> customRenderRules + ChatRoomIntegration.defaultMessageRenderRules()
         is DelegatingMessageListConfig -> delegateConfig.messageRenderRules()
-        else -> emptyList()
+        else -> ChatRoomIntegration.defaultMessageRenderRules()
     }
 }
 
@@ -472,7 +473,7 @@ class ChatMessageListConfig : MessageListConfigProtocol {
         }
 
     override var cellSpacing: Int
-        get() = _cellSpacing ?: 10
+        get() = _cellSpacing ?: 8
         set(value) {
             _cellSpacing = value
         }
@@ -490,13 +491,13 @@ class ChatMessageListConfig : MessageListConfigProtocol {
         }
 
     override var horizontalPadding: Int
-        get() = _horizontalPadding ?: 16
+        get() = _horizontalPadding ?: 12
         set(value) {
             _horizontalPadding = value
         }
 
     override var avatarSpacing: Int
-        get() = _avatarSpacing ?: 8
+        get() = _avatarSpacing ?: 10
         set(value) {
             _avatarSpacing = value
         }

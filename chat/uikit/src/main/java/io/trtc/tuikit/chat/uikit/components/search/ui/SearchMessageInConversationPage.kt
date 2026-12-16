@@ -18,7 +18,6 @@ import io.trtc.tuikit.chat.uikit.components.search.utils.getMessageAbstract
 import io.trtc.tuikit.chat.uikit.components.search.utils.messageSender
 import io.trtc.tuikit.chat.uikit.components.search.utils.messageSenderAvatarUrl
 import io.trtc.tuikit.chat.uikit.components.search.viewmodel.SearchMessageInConversationViewModel
-import io.trtc.tuikit.atomicx.theme.ThemeStore
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import io.trtc.tuikit.atomicxcore.api.search.MessageSearchResultItem
@@ -28,6 +27,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 class SearchMessageInConversationPage(
     context: Context,
@@ -46,7 +46,7 @@ class SearchMessageInConversationPage(
     private var viewScope: CoroutineScope? = null
     private var searchQuery = ""
     private var conversationID = ""
-    private val themeStore = ThemeStore.shared(context)
+    private val themeStore = ChatThemeStore.shared(context)
 
     var onMessageClick: ((MessageInfo) -> Unit)? = null
     var onConversationSelect: ((MessageSearchResultItem) -> Unit)? = null
@@ -236,7 +236,7 @@ class SearchMessageInConversationPage(
     }
 
     private fun applyTheme() {
-        val colors = themeStore.themeState.value.currentTheme.tokens.color
+        val colors = themeStore.themeState.value.colors
         setBackgroundColor(colors.bgColorOperate)
         conversationCard.setBackgroundColor(colors.bgColorOperate)
         conversationName.setTextColor(colors.textColorPrimary)
@@ -267,7 +267,7 @@ private class MessageInConversationAdapter(
     override fun getItemCount() = messages.size
 
     override fun onBindViewHolder(holder: VH, position: Int) {
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
         holder.view.bind(messages[position], keywords, colors)
         holder.view.setOnClickListener { onClick(messages[position]) }
     }
@@ -325,7 +325,7 @@ private class MessageItemView(context: Context) : LinearLayout(context) {
     fun bind(
         message: MessageInfo,
         keywords: String,
-        colors: io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
+        colors: io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
     ) {
         avatar.setContent(
             Avatar.AvatarContent.Image(message.messageSenderAvatarUrl, message.messageSender)
@@ -339,12 +339,12 @@ private class MessageItemView(context: Context) : LinearLayout(context) {
         messageContent.text = HighlightUtils.highlight(
             EmojiSpanHelper.replaceEmojiKeysWithNames(rawAbstract),
             keywords,
-            colors.textColorLink,
+            colors.buttonColorPrimaryDefault,
             colors.textColorSecondary
         )
         EmojiSpanHelper.applyEmojiSpans(
             context,
-            HighlightUtils.highlight(rawAbstract, keywords, colors.textColorLink, colors.textColorSecondary),
+            HighlightUtils.highlight(rawAbstract, keywords, colors.buttonColorPrimaryDefault, colors.textColorSecondary),
             messageContent.textSize,
             messageContent
         ) { spanned ->

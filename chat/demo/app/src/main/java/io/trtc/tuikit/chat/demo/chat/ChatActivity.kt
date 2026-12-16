@@ -1,19 +1,12 @@
 package io.trtc.tuikit.chat.demo.chat
 
-import CustomLinkMessage
-import CustomLinkMessageRenderer
+import io.trtc.tuikit.chat.demo.customMessages.CustomLinkMessage
+import io.trtc.tuikit.chat.demo.customMessages.CustomLinkMessageRenderer
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Bundle
-import android.text.Spannable
-import android.text.SpannableStringBuilder
-import android.text.TextPaint
-import android.text.method.LinkMovementMethod
-import android.text.style.ClickableSpan
-import android.text.style.ForegroundColorSpan
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -22,7 +15,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.doOnPreDraw
 import androidx.core.view.updatePadding
 import com.google.gson.Gson
 import io.trtc.tuikit.chat.uikit.components.common.EventBus
@@ -30,12 +22,10 @@ import io.trtc.tuikit.chat.uikit.components.common.observeOn
 import io.trtc.tuikit.chat.uikit.components.common.expandTouchTarget
 import io.trtc.tuikit.chat.uikit.components.aiassistant.AIAssistantControlMessages
 import io.trtc.tuikit.chat.uikit.components.contactlist.ui.ContactFlowLauncher
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.AtomicAlertDialog
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.cancelButton
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.confirmButton
-import io.trtc.tuikit.atomicx.widget.basicwidget.toast.AtomicToast
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatAlertDialog
+import io.trtc.tuikit.chat.uikit.components.widgets.cancelButton
+import io.trtc.tuikit.chat.uikit.components.widgets.confirmButton
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatToast
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.contact.ContactInfo
 import io.trtc.tuikit.atomicxcore.api.contact.ContactStore
@@ -43,23 +33,22 @@ import io.trtc.tuikit.atomicxcore.api.contact.GetContactInfoCompletionHandler
 import io.trtc.tuikit.atomicxcore.api.conversation.ConversationInfo
 import io.trtc.tuikit.atomicxcore.api.conversation.ConversationListStore
 import io.trtc.tuikit.atomicxcore.api.conversation.GetConversationInfoCompletionHandler
+import io.trtc.tuikit.atomicxcore.api.group.GetGroupInfoCompletionHandler
 import io.trtc.tuikit.atomicxcore.api.group.GroupEvent
+import io.trtc.tuikit.atomicxcore.api.group.GroupInfo
 import io.trtc.tuikit.atomicxcore.api.group.GroupStore
 import io.trtc.tuikit.atomicxcore.api.message.CustomMessagePayload
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
-import io.trtc.tuikit.atomicxcore.api.login.LoginStore
 import io.trtc.tuikit.atomicxcore.api.message.MessageInputStore
 import io.trtc.tuikit.atomicxcore.api.message.SendMessageOption
 import io.trtc.tuikit.atomicxcore.api.message.SendMessagePayload
 import io.trtc.tuikit.chat.demo.ai.SupportAgentCatalog
-import io.trtc.tuikit.chat.demo.common.AppConstants
 import io.trtc.tuikit.chat.demo.common.BaseActivity
 import io.trtc.tuikit.chat.demo.common.Event
-import io.trtc.tuikit.chat.demo.common.MessageInputCallRedDotStore
 import io.trtc.tuikit.chat.app.R
+import io.trtc.tuikit.chat.uikit.R as UiKitR
 import io.trtc.tuikit.chat.uikit.components.config.AppBuilderConfig
 import io.trtc.tuikit.chat.uikit.components.messageinput.config.ChatMessageInputConfig
-import io.trtc.tuikit.chat.uikit.components.messageinput.data.MessageInputActionIDs
 import io.trtc.tuikit.chat.uikit.components.messageinput.data.MessageInputMenuAction
 import io.trtc.tuikit.chat.uikit.components.messagelist.config.CallMessageClickContext
 import io.trtc.tuikit.chat.uikit.components.messagelist.config.ChatMessageListConfig
@@ -76,11 +65,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.applyChatFont
 
 class ChatActivity : BaseActivity() {
 
     private var activityScope: CoroutineScope? = null
-    private val themeStore by lazy { ThemeStore.shared(this) }
+    private val themeStore by lazy { ChatThemeStore.shared(this) }
     private val contactStore by lazy { ContactStore.shared }
     private val groupStore by lazy { GroupStore.shared }
 
@@ -148,7 +140,17 @@ class ChatActivity : BaseActivity() {
         leftContainer = findViewById(R.id.demo_leftContainer)
         btnMultiSelectCancel = findViewById(R.id.demo_btnMultiSelectCancel)
         btnMultiSelectCancel.text = getString(R.string.demo_chat_header_cancel)
-        updateChatTitle(ChatTitleResolver.resolve(conversationID = conversationID))
+        btnMultiSelectCancel.applyChatFont(themeStore.themeState.value.fonts.body)
+        val groupID = getGroupID(conversationID)
+        val cachedGroupName = groupID?.let { id ->
+            groupStore.state.joinedGroupList.value.firstOrNull { it.groupID == id }?.groupName
+        }
+        updateChatTitle(
+            ChatTitleResolver.resolve(
+                conversationID = conversationID,
+                groupName = cachedGroupName
+            )
+        )
         val chatPageContainer = findViewById<FrameLayout>(R.id.demo_chatPageContainer)
 
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, insets ->
@@ -194,7 +196,6 @@ class ChatActivity : BaseActivity() {
             }
         }
 
-        val sdkAppID = LoginStore.shared.sdkAppID
         val messageInputConfig = ChatMessageInputConfig().customizeActions {
             val androidContext = editorContext.androidContext
             val conversationID = editorContext.conversationID
@@ -202,7 +203,7 @@ class ChatActivity : BaseActivity() {
                 MessageInputMenuAction(
                     ID = DEMO_MESSAGE_INPUT_CUSTOM_LINK_ACTION_ID,
                     title = androidContext.getString(R.string.demo_chat_custom_message_menu_title),
-                    iconResID = android.R.drawable.ic_menu_send,
+                    iconResID = UiKitR.drawable.message_input_menu_custom_icon,
                     onClick = {
                         val customLinkMessage = CustomLinkMessage(
                             businessID = CustomLinkMessage.BUSINESS_ID,
@@ -226,12 +227,6 @@ class ChatActivity : BaseActivity() {
                     }
                 )
             )
-            replace(MessageInputActionIDs.VIDEO_CALL) { action ->
-                withCallRedDotIfNeeded(sdkAppID, action)
-            }
-            replace(MessageInputActionIDs.AUDIO_CALL) { action ->
-                withCallRedDotIfNeeded(sdkAppID, action)
-            }
         }
 
         chatPageView = ChatPageView(this)
@@ -260,13 +255,13 @@ class ChatActivity : BaseActivity() {
         btnMultiSelectCancel.setOnClickListener {
             chatPageView.exitMultiSelectMode()
         }
-        applyColors(themeStore.themeState.value.currentTheme.tokens.color)
+        applyColors(themeStore.themeState.value.colors)
 
         activityScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
         activityScope?.launch {
             themeStore.themeState.collectLatest { state ->
-                applyColors(state.currentTheme.tokens.color)
+                applyColors(state.colors)
             }
         }
 
@@ -284,11 +279,6 @@ class ChatActivity : BaseActivity() {
             scope.launch {
                 groupStore.groupEventFlow.collectLatest { event ->
                     when (event) {
-                        is GroupEvent.OnKickedFromGroup -> {
-                            if ("group_${event.groupID}" == conversationID) {
-                                finish()
-                            }
-                        }
                         is GroupEvent.OnGroupDismissed -> {
                             if ("group_${event.groupID}" == conversationID) {
                                 finish()
@@ -303,12 +293,7 @@ class ChatActivity : BaseActivity() {
         val conversationListStore = ConversationListStore.create()
         conversationListStore.getConversationInfo(conversationID, object : GetConversationInfoCompletionHandler {
             override fun onSuccess(conversationInfo: ConversationInfo) {
-                updateChatTitle(
-                    ChatTitleResolver.resolve(
-                        conversationTitle = conversationInfo.title,
-                        conversationID = conversationID
-                    )
-                )
+                applyConversationTitle(conversationInfo.title, conversationID)
             }
 
             override fun onFailure(code: Int, desc: String) {}
@@ -321,13 +306,36 @@ class ChatActivity : BaseActivity() {
         activityScope?.launch {
             currentConversationFlow.collect { info ->
                 if (info != null) {
-                    updateChatTitle(
-                        ChatTitleResolver.resolve(
-                            conversationTitle = info.title,
-                            conversationID = conversationID
-                        )
-                    )
+                    applyConversationTitle(info.title, conversationID)
                 }
+            }
+        }
+
+        if (groupID != null) {
+            groupStore.getGroupInfo(
+                groupID,
+                object : GetGroupInfoCompletionHandler {
+                    override fun onSuccess(groupInfo: GroupInfo) {
+                        val groupName = groupInfo.groupName?.takeIf { it.isNotBlank() } ?: return
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                updateChatTitle(groupName)
+                            }
+                        }
+                    }
+
+                    override fun onFailure(code: Int, desc: String) {}
+                }
+            )
+            activityScope?.launch {
+                groupStore.state.joinedGroupList
+                    .map { list -> list.firstOrNull { it.groupID == groupID }?.groupName }
+                    .distinctUntilChanged()
+                    .collect { groupName ->
+                        if (!groupName.isNullOrBlank()) {
+                            updateChatTitle(groupName)
+                        }
+                    }
             }
         }
 
@@ -378,7 +386,7 @@ class ChatActivity : BaseActivity() {
     }
 
     private fun showClearChatHistoryConfirmation() {
-        AtomicAlertDialog(this).apply {
+        ChatAlertDialog(this).apply {
             init {
                 content = getString(R.string.demo_chatbot_clear_history_confirmation)
                 confirmButton(getString(R.string.demo_confirm)) { _ ->
@@ -387,12 +395,12 @@ class ChatActivity : BaseActivity() {
                             override fun onSuccess() = Unit
 
                             override fun onFailure(code: Int, desc: String) {
-                                AtomicToast.show(
+                                ChatToast.show(
                                     this@ChatActivity,
                                     desc.ifBlank {
                                         getString(R.string.demo_chatbot_clear_history_failed)
                                     },
-                                    style = AtomicToast.Style.ERROR
+                                    style = ChatToast.Style.ERROR
                                 )
                             }
                         }
@@ -429,6 +437,16 @@ class ChatActivity : BaseActivity() {
         }
     }
 
+    private fun applyConversationTitle(conversationTitle: String?, conversationID: String) {
+        val resolved = ChatTitleResolver.resolve(
+            conversationTitle = conversationTitle,
+            conversationID = conversationID
+        )
+        if (resolved.isNotEmpty() || !ChatTitleResolver.isGroupConversation(conversationID)) {
+            updateChatTitle(resolved)
+        }
+    }
+
     private fun updateChatTitle(title: String) {
         latestChatTitle = title
         if (!isPeerTyping) {
@@ -445,14 +463,14 @@ class ChatActivity : BaseActivity() {
         super.onBackPressed()
     }
 
-    private fun applyColors(colors: ColorTokens) {
-        rootContainer.setBackgroundColor(colors.bgColorOperate)
-        headerContainer.setBackgroundColor(colors.bgColorOperate)
+    private fun applyColors(colors: ChatColorTokens) {
+        rootContainer.setBackgroundColor(colors.bgColorDefault)
+        headerContainer.setBackgroundColor(colors.bgColorDefault)
         tvChatTitle.setTextColor(colors.textColorPrimary)
         btnBack.imageTintList = ColorStateList.valueOf(colors.textColorSecondary)
         btnMore.imageTintList = ColorStateList.valueOf(colors.textColorSecondary)
-        btnMultiSelectCancel.setTextColor(colors.textColorLink)
-        headerDivider.setBackgroundColor(colors.strokeColorSecondary)
+        btnMultiSelectCancel.setTextColor(colors.textColorPrimary)
+        headerDivider.setBackgroundColor(colors.strokeColorPrimary)
 
         val badgeBg = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
@@ -466,22 +484,6 @@ class ChatActivity : BaseActivity() {
         super.onDestroy()
         activityScope?.cancel()
         activityScope = null
-    }
-
-    private fun withCallRedDotIfNeeded(
-        sdkAppID: Int,
-        action: MessageInputMenuAction
-    ): MessageInputMenuAction {
-        if (!MessageInputCallRedDotStore.shouldShow(sdkAppID, action.ID)) {
-            return action
-        }
-        return action.copy(
-            showRedDot = true,
-            onClick = {
-                MessageInputCallRedDotStore.markClicked(sdkAppID, action.ID)
-                action.onClick()
-            }
-        )
     }
 
     private fun handleChatbotCallMessageClick(clickContext: CallMessageClickContext) {

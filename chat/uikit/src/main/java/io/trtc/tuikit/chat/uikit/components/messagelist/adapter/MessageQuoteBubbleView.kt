@@ -12,10 +12,13 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import io.trtc.tuikit.atomicx.common.imageloader.ImageLoader
 import io.trtc.tuikit.atomicx.common.imageloader.ImageOptions
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.MessageQuoteInfo
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.chat.uikit.components.common.RtlUtils
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatMetrics
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.applyChatFont
 import io.trtc.tuikit.chat.uikit.components.emojipicker.EmojiSpanHelper
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageListTouchTargetTags
 
@@ -35,7 +38,6 @@ internal class MessageQuoteBubbleView(context: Context) : MaxWidthLinearLayout(c
         MessageListTouchTargetTags.mark(this)
 
         senderView = createTextView().apply {
-            typeface = Typeface.DEFAULT_BOLD
             maxLines = 1
         }
         addView(senderView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
@@ -89,7 +91,7 @@ internal class MessageQuoteBubbleView(context: Context) : MaxWidthLinearLayout(c
 
     fun bind(
         quoteInfo: MessageQuoteInfo,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         labels: MessageQuoteLabels = createLabels(),
         quoteMaxWidth: Int,
         onClick: (() -> Unit)?
@@ -97,26 +99,32 @@ internal class MessageQuoteBubbleView(context: Context) : MaxWidthLinearLayout(c
         maxWidth = quoteMaxWidth
         val displayData = MessageQuoteDisplayPolicy.resolve(quoteInfo, labels)
         val style = MessageQuoteBubbleStylePolicy.resolve(colors)
+        val tipFont = ChatThemeStore.shared(context).themeState.value.fonts.tip
         orientation = style.orientation.toLinearLayoutOrientation()
         setPadding(
-            dpToPx(style.contentPaddingDp),
-            dpToPx(style.contentPaddingDp),
-            dpToPx(style.contentPaddingDp),
-            dpToPx(style.contentPaddingDp)
+            dpToPx(style.horizontalPaddingDp),
+            dpToPx(style.verticalPaddingDp),
+            dpToPx(style.horizontalPaddingDp),
+            dpToPx(style.verticalPaddingDp)
         )
         background = GradientDrawable().apply {
-            cornerRadius = dpToPx(style.cornerRadiusDp).toFloat()
+            cornerRadius = style.cornerRadiusDp * density
             setColor(style.backgroundColor)
         }
         applyContentAlignment(style.contentAlignment)
+        senderView.applyChatFont(tipFont)
         senderView.setTextColor(style.senderTextColor)
+        contentView.textSize = tipFont.size
+        contentView.setTypeface(tipFont.typeface, if (displayData.isStatusText) Typeface.ITALIC else Typeface.NORMAL)
         contentView.setTextColor(style.contentTextColor)
         videoOverlayView.setTextColor(colors.textColorAntiPrimary)
-        senderView.visibility = if (displayData.senderName.isNotBlank()) VISIBLE else GONE
+        val senderVisible = displayData.senderName.isNotBlank()
+        senderView.visibility = if (senderVisible) VISIBLE else GONE
         senderView.text = context.getString(R.string.message_list_quote_sender_format, displayData.senderName)
+        updateChildTopMargin(contentView, if (senderVisible) dpToPx(QUOTE_CONTENT_TEXT_TOP_MARGIN_DP) else 0)
+        updateChildTopMargin(thumbnailContainer, if (senderVisible) dpToPx(QUOTE_THUMBNAIL_TOP_MARGIN_DP) else 0)
         contentView.visibility = if (displayData.thumbnail == null) VISIBLE else GONE
         bindContentText(displayData)
-        contentView.setTypeface(null, if (displayData.isStatusText) Typeface.ITALIC else Typeface.NORMAL)
         bindThumbnail(displayData.thumbnail, colors)
         contentDescription = buildContentDescription(displayData)
         setOnClickListener(if (onClick == null) null else View.OnClickListener { onClick() })
@@ -143,7 +151,7 @@ internal class MessageQuoteBubbleView(context: Context) : MaxWidthLinearLayout(c
         }
     }
 
-    private fun bindThumbnail(thumbnail: MessageQuoteThumbnail?, colors: ColorTokens) {
+    private fun bindThumbnail(thumbnail: MessageQuoteThumbnail?, colors: ChatColorTokens) {
         if (thumbnail == null) {
             thumbnailContainer.visibility = GONE
             thumbnailView.setImageDrawable(null)
@@ -177,11 +185,19 @@ internal class MessageQuoteBubbleView(context: Context) : MaxWidthLinearLayout(c
 
     private fun createTextView(): TextView {
         return TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            applyChatFont(ChatThemeStore.shared(context).themeState.value.fonts.tip)
             ellipsize = TextUtils.TruncateAt.END
             includeFontPadding = false
             textAlignment = View.TEXT_ALIGNMENT_TEXT_START
             textDirection = View.TEXT_DIRECTION_LOCALE
+        }
+    }
+
+    private fun updateChildTopMargin(view: View, topMarginPx: Int) {
+        val params = view.layoutParams as? LayoutParams ?: return
+        if (params.topMargin != topMarginPx) {
+            params.topMargin = topMarginPx
+            view.layoutParams = params
         }
     }
 
@@ -208,6 +224,7 @@ internal class MessageQuoteBubbleView(context: Context) : MaxWidthLinearLayout(c
     private fun createLabels(): MessageQuoteLabels {
         return MessageQuoteLabels(
             deleted = context.getString(R.string.message_list_quote_deleted),
+            notFound = context.getString(R.string.message_list_quote_not_found),
             revoked = context.getString(R.string.message_list_quote_revoked),
             image = context.getString(R.string.message_list_message_type_image),
             video = context.getString(R.string.message_list_message_type_video),
@@ -234,16 +251,17 @@ internal class MessageQuoteBubbleView(context: Context) : MaxWidthLinearLayout(c
 }
 
 internal object MessageQuoteBubbleStylePolicy {
-    fun resolve(colors: ColorTokens): MessageQuoteBubbleStyle {
+    fun resolve(colors: ChatColorTokens): MessageQuoteBubbleStyle {
         return MessageQuoteBubbleStyle(
-            backgroundColor = colors.bgColorBubbleReciprocal,
+            backgroundColor = colors.bgColorTagMask,
             senderTextColor = colors.textColorSecondary,
             contentTextColor = colors.textColorSecondary,
             orientation = MessageQuoteBubbleOrientation.VERTICAL,
             contentAlignment = MessageQuoteBubbleContentAlignment.START,
             accentWidthDp = 0,
-            cornerRadiusDp = 8,
-            contentPaddingDp = 8
+            cornerRadiusDp = ChatMetrics.CHAT_BUBBLE_RADIUS,
+            horizontalPaddingDp = 8,
+            verticalPaddingDp = 6
         )
     }
 }
@@ -256,7 +274,8 @@ internal data class MessageQuoteBubbleStyle(
     val contentAlignment: MessageQuoteBubbleContentAlignment,
     val accentWidthDp: Int,
     val cornerRadiusDp: Int,
-    val contentPaddingDp: Int
+    val horizontalPaddingDp: Int,
+    val verticalPaddingDp: Int
 )
 
 internal enum class MessageQuoteBubbleOrientation {

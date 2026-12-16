@@ -4,8 +4,8 @@ import android.view.View
 import android.view.ViewGroup
 import io.trtc.tuikit.chat.uikit.components.messagelist.config.MessageListConfigProtocol
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 enum class BubbleStyle {
     DEFAULT,
@@ -26,7 +26,7 @@ interface MessageRenderer {
         message: MessageInfo,
         viewModel: MessageListViewModel,
         config: MessageListConfigProtocol,
-        colors: ColorTokens
+        colors: ChatColorTokens
     )
 
     val renderConfig: MessageRenderConfig
@@ -64,7 +64,7 @@ internal object NoOpMessageRenderActions : MessageRenderActions {
 class MessageRenderContext(
     val conversationID: String,
     val message: MessageInfo,
-    val colors: ColorTokens,
+    val colors: ChatColorTokens,
     val config: MessageListConfigProtocol,
     val isMultiSelectMode: Boolean,
     val isSelected: Boolean,

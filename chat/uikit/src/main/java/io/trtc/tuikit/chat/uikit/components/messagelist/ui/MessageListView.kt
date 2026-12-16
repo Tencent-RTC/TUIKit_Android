@@ -7,6 +7,7 @@ import android.view.GestureDetector
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.ProgressBar
@@ -17,6 +18,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.RecyclerView
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.chat.uikit.components.common.ConversationIDUtil
@@ -24,7 +26,7 @@ import io.trtc.tuikit.chat.uikit.components.common.EventBus
 import io.trtc.tuikit.chat.uikit.components.common.findLifecycleOwner
 import io.trtc.tuikit.chat.uikit.components.common.onEvent
 import io.trtc.tuikit.chat.uikit.components.chatbot.ChatbotConversationController
-import io.trtc.tuikit.chat.uikit.components.chatbot.ChatbotForwardTargetPolicy
+import io.trtc.tuikit.chat.uikit.components.chatbot.ChatbotConversationPolicy
 import io.trtc.tuikit.chat.uikit.components.chatbot.ChatbotPlaceholderMessageFactory
 import io.trtc.tuikit.chat.uikit.components.messagelist.background.MessageListBackgroundView
 import io.trtc.tuikit.chat.uikit.components.messagelist.background.MmkvChatBackgroundStore
@@ -37,15 +39,11 @@ import io.trtc.tuikit.chat.uikit.components.messagelist.listen.ListenPlaybackBar
 import io.trtc.tuikit.chat.uikit.components.messagelist.model.MessageCustomAction
 import io.trtc.tuikit.chat.uikit.components.messagelist.model.MessageCustomActionContext
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.forward.ForwardTargetSelectorDialog
-import io.trtc.tuikit.chat.uikit.components.messagelist.ui.layout.MessageListAlignmentController
-import io.trtc.tuikit.chat.uikit.components.messagelist.ui.layout.MessageListAutoScrollPolicy
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.layout.MessageListBoundaryPagingPolicy
-import io.trtc.tuikit.chat.uikit.components.messagelist.ui.layout.MessageListItemAnimatorFactory
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.layout.MessageListLocateCoordinator
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.layout.MessageListLayoutManager
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.popups.AuxiliaryTextLongPressPopup
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.popups.MessageLongPressPopup
-import io.trtc.tuikit.chat.uikit.components.messagelist.ui.reactions.ReactionDetailDialog
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.reactions.ReactionEmojiPickerDialog
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.readreceipts.MessageListReadReceiptController
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.readreceipts.MessageReadReceiptDialog
@@ -54,11 +52,10 @@ import io.trtc.tuikit.chat.uikit.components.common.findViewModelStoreOwner
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModelFactory
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.composeMessageLongPressActions
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.AtomicAlertDialog
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.cancelButton
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.confirmButton
-import io.trtc.tuikit.atomicx.widget.basicwidget.toast.AtomicToast
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatAlertDialog
+import io.trtc.tuikit.chat.uikit.components.widgets.cancelButton
+import io.trtc.tuikit.chat.uikit.components.widgets.confirmButton
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatToast
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.message.MessageEvent
 import io.trtc.tuikit.atomicxcore.api.message.MessageForwardType
@@ -73,6 +70,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 class MessageListView @JvmOverloads constructor(
     context: Context,
@@ -100,7 +99,7 @@ class MessageListView @JvmOverloads constructor(
     private lateinit var viewModel: MessageListViewModel
     private var viewScope: CoroutineScope? = null
     private var isAdapterDataObserverRegistered = false
-    private val alignmentController: MessageListAlignmentController
+    private val requestAlignmentRunnable: Runnable
     private val adapterDataObserver: RecyclerView.AdapterDataObserver
 
     private var onMultiSelectStateChanged: (Boolean) -> Unit = {}
@@ -112,10 +111,42 @@ class MessageListView @JvmOverloads constructor(
         }
     }
 
+    private var joinCallBannerTopInset: Int = 0
+
+    private fun applyJoinCallBannerTopInset() {
+        val targetTopPadding = if (loadingOlderView.visibility == View.VISIBLE) 0 else joinCallBannerTopInset
+        if (recyclerView.paddingTop != targetTopPadding) {
+            recyclerView.setPadding(
+                recyclerView.paddingLeft,
+                targetTopPadding,
+                recyclerView.paddingRight,
+                recyclerView.paddingBottom
+            )
+            requestAlignment()
+        }
+        val lp = loadingOlderView.layoutParams as? ViewGroup.MarginLayoutParams
+        val targetTopMargin = dpToPx(8f) + joinCallBannerTopInset
+        if (lp != null && lp.topMargin != targetTopMargin) {
+            lp.topMargin = targetTopMargin
+            loadingOlderView.layoutParams = lp
+        }
+    }
+
     /** Space kept below the newest message so views floating over the list bottom don't cover it. */
     fun setContentBottomInset(inset: Int) {
         if (recyclerView.paddingBottom == inset) return
         recyclerView.setPadding(recyclerView.paddingLeft, recyclerView.paddingTop, recyclerView.paddingRight, inset)
+        applyFloatingEntryLayout()
+    }
+
+    private fun floatingEntryBottomMargin(): Int {
+        val base = dpToPx(MessageListFloatingEntryStyle.MARGIN_BOTTOM_DP.toFloat())
+        val inset = recyclerView.paddingBottom
+        return if (inset > 0) {
+            inset + dpToPx(MessageListFloatingEntryStyle.OVERLAY_CLEARANCE_DP.toFloat())
+        } else {
+            base
+        }
     }
 
     fun isInMultiSelectMode(): Boolean {
@@ -123,7 +154,7 @@ class MessageListView @JvmOverloads constructor(
     }
 
     private var config: MessageListConfigProtocol = ChatMessageListConfig()
-    private val themeStore = ThemeStore.shared(context)
+    private val themeStore = ChatThemeStore.shared(context)
     private val chatBackgroundStore by lazy { MmkvChatBackgroundStore(context) }
     private val joinCallBannerController: MessageListJoinCallBannerController
     private val locateCoordinator: MessageListLocateCoordinator
@@ -171,6 +202,7 @@ class MessageListView @JvmOverloads constructor(
         recyclerView.layoutDirection = View.LAYOUT_DIRECTION_LOCALE
         loadingOlderView = findViewById(R.id.message_list_loading_older)
         loadingNewerView = findViewById(R.id.message_list_loading_newer)
+        applyLoadingIndicatorTint(themeStore.themeState.value.colors)
         floatingEntryCard = findViewById(R.id.message_list_floating_entry_card)
         floatingEntryIconView = findViewById(R.id.message_list_floating_entry_icon)
         floatingEntryTextView = findViewById(R.id.message_list_floating_entry_text)
@@ -183,50 +215,43 @@ class MessageListView @JvmOverloads constructor(
             }
         }
         backgroundView.setDefaultBackgroundColor(
-            themeStore.themeState.value.currentTheme.tokens.color.bgColorTopBar
+            themeStore.themeState.value.colors.bgColorDefault
         )
-        alignmentController = MessageListAlignmentController(recyclerView)
+        requestAlignmentRunnable = Runnable { recyclerView.requestLayout() }
         adapterDataObserver = object : RecyclerView.AdapterDataObserver() {
             override fun onChanged() {
-                alignmentController.requestAlignment()
+                requestAlignment()
             }
 
             override fun onItemRangeInserted(positionStart: Int, itemCount: Int) {
-                alignmentController.requestAlignment()
+                requestAlignment()
             }
 
             override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) {
-                alignmentController.requestAlignment()
+                requestAlignment()
             }
 
             override fun onItemRangeChanged(positionStart: Int, itemCount: Int) {
-                alignmentController.requestAlignment()
+                requestAlignment()
             }
 
             override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) {
-                alignmentController.requestAlignment()
+                requestAlignment()
             }
         }
-        joinCallBannerController = MessageListJoinCallBannerController(context, joinCallBannerContainer)
+        joinCallBannerController = MessageListJoinCallBannerController(
+            context = context,
+            container = joinCallBannerContainer,
+            onCollapsedHeightChanged = { height ->
+                joinCallBannerTopInset = height
+                applyJoinCallBannerTopInset()
+            }
+        )
         locateCoordinator = MessageListLocateCoordinator(
             recyclerView = recyclerView,
             adapterProvider = { if (::adapter.isInitialized) adapter else null }
         )
-        readReceiptController = MessageListReadReceiptController(
-            recyclerView = recyclerView,
-            adapterProvider = { if (::adapter.isInitialized) adapter else null },
-            messagesProvider = { if (::viewModel.isInitialized) viewModel.messageList.value else emptyList() },
-            isAttachedToWindowProvider = { isAttachedToWindow },
-            onVisibleMessagesRead = { visibleMessages ->
-                if (::viewModel.isInitialized) {
-                    val markedMessageIds = viewModel.markVisibleCallMessagesRead(visibleMessages)
-                    if (markedMessageIds.isNotEmpty()) {
-                        postRefreshMessages(markedMessageIds)
-                    }
-                    viewModel.sendReadReceipts(visibleMessages)
-                }
-            }
-        )
+        readReceiptController = MessageListReadReceiptController(recyclerView)
         selectionController = MessageListSelectionController(
             context = context,
             container = multiSelectBarContainer,
@@ -265,9 +290,11 @@ class MessageListView @JvmOverloads constructor(
 
         val layoutManager = MessageListLayoutManager(context)
         recyclerView.layoutManager = layoutManager
-        recyclerView.itemAnimator = MessageListItemAnimatorFactory.create()
+        recyclerView.itemAnimator = DefaultItemAnimator().apply {
+            supportsChangeAnimations = false
+        }
         recyclerView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            alignmentController.applyAlignmentImmediately()
+            applyAlignmentImmediately()
             locateCoordinator.schedulePendingLocateHighlight()
         }
 
@@ -277,7 +304,7 @@ class MessageListView @JvmOverloads constructor(
                 override fun onSingleTapUp(e: MotionEvent): Boolean {
                     val isMessageTouchTargetHit =
                         MessageListTouchTargetHitTester.isMessageTouchTargetHit(recyclerView, e)
-                    if (MessageListInputDismissPolicy.shouldDismissInputForTap(isMessageTouchTargetHit)) {
+                    if (!isMessageTouchTargetHit) {
                         postBlankAreaClickEvent()
                         collapseListenPlaybackBar()
                     }
@@ -342,7 +369,7 @@ class MessageListView @JvmOverloads constructor(
         this.onMultiSelectStateChanged = onMultiSelectStateChanged
         this.onUserClick = onUserClick
         locateCoordinator.reset(locateMessage?.msgID)
-        alignmentController.reset()
+        recyclerView.removeCallbacks(requestAlignmentRunnable)
         boundaryPagingPolicy.reset()
         isUserScrollSession = false
         clearSuppressedLatestAutoScroll()
@@ -398,7 +425,7 @@ class MessageListView @JvmOverloads constructor(
         adapter.registerAdapterDataObserver(adapterDataObserver)
         isAdapterDataObserverRegistered = true
         recyclerView.addOnScrollListener(scrollListener)
-        alignmentController.requestAlignment()
+        requestAlignment()
         recyclerView.addOnChildAttachStateChangeListener(locateCoordinator.childAttachStateChangeListener)
         applyMessageListBackground()
         joinCallBannerController.bind(conversationID)
@@ -412,7 +439,6 @@ class MessageListView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        alignmentController.attach()
         if (!::viewModel.isInitialized) {
             return
         }
@@ -439,20 +465,21 @@ class MessageListView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         unbindHostLifecycle()
-        alignmentController.detach()
+        recyclerView.removeCallbacks(requestAlignmentRunnable)
         locateCoordinator.cancel()
-        readReceiptController.cancel()
+        readReceiptController.unbind()
         viewScope?.cancel()
         viewScope = null
         joinCallBannerController.release()
         if (::viewModel.isInitialized) {
             viewModel.stopListenFromHere()
+            viewModel.stopAudioPlayback()
         }
     }
 
     fun release() {
         cleanupBinding()
-        alignmentController.detach()
+        recyclerView.removeCallbacks(requestAlignmentRunnable)
         recyclerView.adapter = null
     }
 
@@ -465,7 +492,10 @@ class MessageListView @JvmOverloads constructor(
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         viewScope = scope
-        readReceiptController.scheduleRefresh()
+        readReceiptController.bind(
+            viewModel = viewModel,
+            isHostActive = isResumedAndShown
+        )
         var previousProcessingAuxiliaryTextMessageIds = viewModel.processingAuxiliaryTextMessageIds.value
         var previousHiddenAuxiliaryTextMessageIds = viewModel.hiddenAuxiliaryTextMessageIds.value
         val activeChatbotController = chatbotController
@@ -509,10 +539,7 @@ class MessageListView @JvmOverloads constructor(
                 val reloadRequestIdForSubmission = latestReloadRequestId
                 val submittedSourceList = viewModel.messageList.value
                 adapter.submitList(list) {
-                    if (list.isNotEmpty()) {
-                        alignmentController.markDataLoaded()
-                    }
-                    alignmentController.requestAlignment()
+                    requestAlignment()
                     locateCoordinator.handlePendingLocateMessage(list)
                     locateCoordinator.scrollToPendingMessageIfReady()
                     locateCoordinator.scrollToLatestMessageIfReady()
@@ -530,7 +557,7 @@ class MessageListView @JvmOverloads constructor(
                         recyclerView.scrollToPosition(0)
                         recyclerView.post { updateFloatingEntryForScroll() }
                     }
-                    readReceiptController.postSyncVisibleReadReceipts()
+                    readReceiptController.postSyncVisibleMessages()
                     if (!didCompleteLatestReload) {
                         updateFloatingEntryForScroll()
                     }
@@ -542,6 +569,7 @@ class MessageListView @JvmOverloads constructor(
             viewModel.loadingState.collectLatest { state ->
                 loadingOlderView.visibility = if (state.isLoadingOlder) View.VISIBLE else View.GONE
                 loadingNewerView.visibility = if (state.isLoadingNewer) View.VISIBLE else View.GONE
+                applyJoinCallBannerTopInset()
             }
         }
 
@@ -554,7 +582,7 @@ class MessageListView @JvmOverloads constructor(
                     selectionController.hide()
                 }
                 adapter.notifyDataSetChanged()
-                alignmentController.requestAlignment()
+                requestAlignment()
             }
         }
 
@@ -567,7 +595,7 @@ class MessageListView @JvmOverloads constructor(
 
         scope.launch {
             viewModel.processingAuxiliaryTextMessageIds.collectLatest { current ->
-                val changedIds = MessageListAuxiliaryTextRefreshPolicy.changedMessageIds(
+                val changedIds = changedMessageIds(
                     previous = previousProcessingAuxiliaryTextMessageIds,
                     current = current
                 )
@@ -578,7 +606,7 @@ class MessageListView @JvmOverloads constructor(
 
         scope.launch {
             viewModel.hiddenAuxiliaryTextMessageIds.collectLatest { current ->
-                val changedIds = MessageListAuxiliaryTextRefreshPolicy.changedMessageIds(
+                val changedIds = changedMessageIds(
                     previous = previousHiddenAuxiliaryTextMessageIds,
                     current = current
                 )
@@ -594,10 +622,23 @@ class MessageListView @JvmOverloads constructor(
         }
 
         scope.launch {
+            viewModel.reactionUsersUpdatedMessageIds.collect { messageId ->
+                postRefreshMessages(listOf(messageId))
+            }
+        }
+
+        scope.launch {
+            viewModel.callReadUpdatedMessageIds.collect { messageIds ->
+                postRefreshMessages(messageIds)
+            }
+        }
+
+        scope.launch {
             viewModel.messageEvent.collect { event ->
                 when (event) {
                     is MessageEvent.OnReceiveNewMessage -> {
                         scheduleDebouncedUnreadClear()
+                        joinCallBannerController.onReceiveNewMessage(event.message)
                         // 最新那条是超长 AI 回复时，「整条完全可见」不成立；
                         // isAtLatestPosition 内部改看是否滚到列表底部。
                         if (isAtLatestPosition()) {
@@ -684,24 +725,6 @@ class MessageListView @JvmOverloads constructor(
         }
 
         scope.launch {
-            viewModel.reactionDetailMessage.collectLatest { message ->
-                if (message != null) {
-                    ReactionDetailDialog(
-                        context = context,
-                        message = message,
-                        onReactionRemoved = {
-                            adapter.notifyDataSetChanged()
-                        }
-                    ).apply {
-                        setOnDismissListener {
-                            viewModel.clearReactionDetail()
-                        }
-                    }.show()
-                }
-            }
-        }
-
-        scope.launch {
             viewModel.showEmojiPickerForMessage.collectLatest { message ->
                 if (message != null) {
                     ReactionEmojiPickerDialog(
@@ -719,12 +742,13 @@ class MessageListView @JvmOverloads constructor(
 
         scope.launch {
             themeStore.themeState.collectLatest {
-                val colors = it.currentTheme.tokens.color
-                backgroundView.setDefaultBackgroundColor(colors.bgColorTopBar)
+                val colors = it.colors
+                backgroundView.setDefaultBackgroundColor(colors.bgColorDefault)
+                applyLoadingIndicatorTint(colors)
                 applyFloatingEntryTheme()
                 listenPlaybackBar.applyColors(colors)
                 adapter.notifyDataSetChanged()
-                alignmentController.requestAlignment()
+                requestAlignment()
             }
         }
 
@@ -747,7 +771,7 @@ class MessageListView @JvmOverloads constructor(
 
     private fun cleanupBinding() {
         unbindHostLifecycle()
-        readReceiptController.cancel()
+        readReceiptController.unbind()
         locateCoordinator.cancel()
         clearSuppressedLatestAutoScroll()
         isUserScrollSession = false
@@ -806,6 +830,7 @@ class MessageListView @JvmOverloads constructor(
             return
         }
         isResumedAndShown = active
+        readReceiptController.setHostActive(active)
         if (active) {
             cancelDebouncedUnreadClear()
             if (::viewModel.isInitialized) {
@@ -934,15 +959,24 @@ class MessageListView @JvmOverloads constructor(
         return listOf(placeholder) + messages
     }
 
+    private fun requestAlignment() {
+        recyclerView.removeCallbacks(requestAlignmentRunnable)
+        recyclerView.post(requestAlignmentRunnable)
+    }
+
+    private fun applyAlignmentImmediately() {
+        recyclerView.removeCallbacks(requestAlignmentRunnable)
+        recyclerView.requestLayout()
+    }
+
     private fun isAtLatestPosition(): Boolean {
         if (!::adapter.isInitialized || !::viewModel.isInitialized) {
             return false
         }
-        return MessageListAutoScrollPolicy.isAtLatestPosition(
-            hasItems = adapter.itemCount > 0,
-            hasMoreNewerMessages = hasMoreNewerForNavigation(),
-            canScrollTowardLatest = !locateCoordinator.isScrolledToBottom()
-        )
+        if (hasMoreNewerForNavigation()) {
+            return false
+        }
+        return adapter.itemCount == 0 || locateCoordinator.isScrolledToBottom()
     }
 
     private fun updateFloatingEntryForScroll() {
@@ -1091,25 +1125,21 @@ class MessageListView @JvmOverloads constructor(
 
     private fun handleNewMessagesClick(entry: MessageListFloatingEntry.NewMessages) {
         val firstMessageId = entry.firstMessage.msgID.takeIf { it.isNotBlank() } ?: return
-        val isFirstNewMessageLoaded = viewModel.messageList.value.any { it.msgID == firstMessageId }
-        when (MessageListNewMessagesNavigationPolicy.action(isFirstNewMessageLoaded)) {
-            MessageListNewMessagesNavigationAction.LocateLoadedMessage -> {
-                locateCoordinator.requestLocateMessage(firstMessageId)
-            }
-            MessageListNewMessagesNavigationAction.ReloadAroundMessage -> {
-                boundaryPagingPolicy.reset()
-                viewModel.loadMessagesAroundMessage(
-                    message = entry.firstMessage,
-                    completion = object : CompletionHandler {
-                        override fun onSuccess() {
-                            locateCoordinator.requestLocateMessage(firstMessageId)
-                            recyclerView.post { updateFloatingEntryForScroll() }
-                        }
-
-                        override fun onFailure(code: Int, desc: String) = Unit
+        if (viewModel.messageList.value.any { it.msgID == firstMessageId }) {
+            locateCoordinator.requestLocateMessage(firstMessageId)
+        } else {
+            boundaryPagingPolicy.reset()
+            viewModel.loadMessagesAroundMessage(
+                message = entry.firstMessage,
+                completion = object : CompletionHandler {
+                    override fun onSuccess() {
+                        locateCoordinator.requestLocateMessage(firstMessageId)
+                        recyclerView.post { updateFloatingEntryForScroll() }
                     }
-                )
-            }
+
+                    override fun onFailure(code: Int, desc: String) = Unit
+                }
+            )
         }
     }
 
@@ -1117,44 +1147,41 @@ class MessageListView @JvmOverloads constructor(
         if (isReloadingLatest) {
             return
         }
-        when (MessageListBackToLatestPolicy.action(hasMoreNewerForNavigation())) {
-            MessageListBackToLatestAction.ReloadLatestMessages -> {
-                isReloadingLatest = true
-                latestReloadSucceeded = false
-                retainHasMoreNewerUntilLatestReload = true
-                scrollToLatestAfterReload = true
-                latestReloadRequestId += 1
-                val requestId = latestReloadRequestId
-                removeCallbacks(latestReloadTimeoutRunnable)
-                postDelayed(latestReloadTimeoutRunnable, LATEST_RELOAD_TIMEOUT_MS)
-                boundaryPagingPolicy.reset()
-                viewModel.reloadLatestMessages(
-                    object : CompletionHandler {
-                        override fun onSuccess() {
-                            if (requestId == latestReloadRequestId && isReloadingLatest) {
-                                latestReloadSucceeded = true
-                            }
-                        }
-
-                        override fun onFailure(code: Int, desc: String) {
-                            post {
-                                if (requestId != latestReloadRequestId) {
-                                    return@post
-                                }
-                                removeCallbacks(latestReloadTimeoutRunnable)
-                                isReloadingLatest = false
-                                latestReloadSucceeded = false
-                                scrollToLatestAfterReload = false
-                                updateFloatingEntryForScroll()
-                            }
+        if (hasMoreNewerForNavigation()) {
+            isReloadingLatest = true
+            latestReloadSucceeded = false
+            retainHasMoreNewerUntilLatestReload = true
+            scrollToLatestAfterReload = true
+            latestReloadRequestId += 1
+            val requestId = latestReloadRequestId
+            removeCallbacks(latestReloadTimeoutRunnable)
+            postDelayed(latestReloadTimeoutRunnable, LATEST_RELOAD_TIMEOUT_MS)
+            boundaryPagingPolicy.reset()
+            viewModel.reloadLatestMessages(
+                object : CompletionHandler {
+                    override fun onSuccess() {
+                        if (requestId == latestReloadRequestId && isReloadingLatest) {
+                            latestReloadSucceeded = true
                         }
                     }
-                )
-            }
-            MessageListBackToLatestAction.ScrollLoadedLatest -> {
-                recyclerView.scrollToPosition(0)
-                recyclerView.post { updateFloatingEntryForScroll() }
-            }
+
+                    override fun onFailure(code: Int, desc: String) {
+                        post {
+                            if (requestId != latestReloadRequestId) {
+                                return@post
+                            }
+                            removeCallbacks(latestReloadTimeoutRunnable)
+                            isReloadingLatest = false
+                            latestReloadSucceeded = false
+                            scrollToLatestAfterReload = false
+                            updateFloatingEntryForScroll()
+                        }
+                    }
+                }
+            )
+        } else {
+            recyclerView.scrollToPosition(0)
+            recyclerView.post { updateFloatingEntryForScroll() }
         }
     }
 
@@ -1246,18 +1273,18 @@ class MessageListView @JvmOverloads constructor(
     }
 
     private fun showQuotedOriginalUnreachableToast() {
-        AtomicToast.show(
+        ChatToast.show(
             context,
             context.getString(R.string.message_list_quote_original_unreachable),
-            style = AtomicToast.Style.INFO
+            style = ChatToast.Style.INFO
         )
     }
 
     private fun showQuotedOriginalFilteredToast() {
-        AtomicToast.show(
+        ChatToast.show(
             context,
             context.getString(R.string.message_list_quote_original_filtered),
-            style = AtomicToast.Style.INFO
+            style = ChatToast.Style.INFO
         )
     }
 
@@ -1284,12 +1311,21 @@ class MessageListView @JvmOverloads constructor(
         return index in firstVisibleItem..lastVisibleItem
     }
 
+    // 历史/更新消息的加载指示器（列表顶部、底部转圈）：ProgressBar 默认取主题的 colorAccent，
+    // 是 XML 里的静态品牌色，不会跟随切换后的主题，这里用语义色显式染色。
+    private fun applyLoadingIndicatorTint(colors: ChatColorTokens) {
+        val tint = ColorStateList.valueOf(colors.buttonColorPrimaryDefault)
+        loadingOlderView.indeterminateTintList = tint
+        loadingNewerView.indeterminateTintList = tint
+    }
+
     private fun applyFloatingEntryTheme() {
-        val colors = themeStore.themeState.value.currentTheme.tokens.color
-        val contentColor = colors.textColorLink
+        val colors = themeStore.themeState.value.colors
+        // Ardot 02-04 #270:114：白底浮动入口 + 主色文字/箭头
+        val contentColor = colors.buttonColorPrimaryDefault
         floatingEntryCard.radius = dpToPx(MessageListFloatingEntryStyle.CORNER_RADIUS_DP.toFloat()).toFloat()
         floatingEntryCard.cardElevation = dpToPx(MessageListFloatingEntryStyle.ELEVATION_DP.toFloat()).toFloat()
-        floatingEntryCard.setCardBackgroundColor(colors.floatingColorDefault)
+        floatingEntryCard.setCardBackgroundColor(colors.bgColorBubbleReciprocal)
         floatingEntryTextView.setTextColor(contentColor)
         floatingEntryIconView.imageTintList = ColorStateList.valueOf(contentColor)
     }
@@ -1304,7 +1340,7 @@ class MessageListView @JvmOverloads constructor(
         val layoutParams = floatingEntryCard.layoutParams as? ConstraintLayout.LayoutParams ?: return
         layoutParams.height = dpToPx(MessageListFloatingEntryStyle.HEIGHT_DP.toFloat())
         layoutParams.marginEnd = dpToPx(MessageListFloatingEntryStyle.MARGIN_END_DP.toFloat())
-        layoutParams.bottomMargin = dpToPx(MessageListFloatingEntryStyle.MARGIN_BOTTOM_DP.toFloat())
+        layoutParams.bottomMargin = floatingEntryBottomMargin()
         floatingEntryCard.layoutParams = layoutParams
     }
 
@@ -1336,10 +1372,10 @@ class MessageListView @JvmOverloads constructor(
                 }
 
                 override fun onFailure(code: Int, desc: String) {
-                    AtomicToast.show(
+                    ChatToast.show(
                         context,
                         desc.ifBlank { context.getString(R.string.message_list_forward_failed_tip) },
-                        style = AtomicToast.Style.WARNING
+                        style = ChatToast.Style.WARNING
                     )
                 }
             }
@@ -1363,26 +1399,31 @@ class MessageListView @JvmOverloads constructor(
                 }
 
                 override fun onFailure(code: Int, desc: String) {
-                    AtomicToast.show(
+                    ChatToast.show(
                         context,
                         desc.ifBlank { context.getString(R.string.message_list_forward_failed_tip) },
-                        style = AtomicToast.Style.WARNING
+                        style = ChatToast.Style.WARNING
                     )
                 }
             }
         )
     }
 
+    private fun changedMessageIds(previous: Set<String>, current: Set<String>): List<String> {
+        return ((previous - current) + (current - previous)).toList()
+    }
+
     private fun filterForwardTargets(conversationIDs: List<String>): List<String> {
-        val partition = ChatbotForwardTargetPolicy.partition(conversationIDs)
-        if (partition.rejectedChatbotTargets.isNotEmpty()) {
-            AtomicToast.show(
+        val (rejectedChatbotTargets, allowedTargets) =
+            conversationIDs.partition(ChatbotConversationPolicy::isChatbotConversation)
+        if (rejectedChatbotTargets.isNotEmpty()) {
+            ChatToast.show(
                 context,
                 context.getString(R.string.message_list_chatbot_forward_not_supported),
-                style = AtomicToast.Style.WARNING
+                style = ChatToast.Style.WARNING
             )
         }
-        return partition.allowedTargets
+        return allowedTargets
     }
 
     private fun showForwardTargetSelector(
@@ -1405,10 +1446,7 @@ class MessageListView @JvmOverloads constructor(
                 RecyclerView.SCROLL_STATE_DRAGGING -> isUserScrollSession = true
                 RecyclerView.SCROLL_STATE_IDLE -> isUserScrollSession = false
             }
-            if (MessageListInputDismissPolicy.shouldDismissInputForScroll(
-                    isDragging = newState == RecyclerView.SCROLL_STATE_DRAGGING
-                )
-            ) {
+            if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
                 postBlankAreaClickEvent()
             }
             if (newState == RecyclerView.SCROLL_STATE_IDLE) {
@@ -1418,27 +1456,24 @@ class MessageListView @JvmOverloads constructor(
         }
 
         override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-            readReceiptController.runInScrollCallback {
-                alignmentController.applyAlignmentImmediately()
+            applyAlignmentImmediately()
 
-                val layoutManager = recyclerView.layoutManager as? MessageListLayoutManager ?: return@runInScrollCallback
-                val totalItemCount = layoutManager.itemCount
-                val firstVisibleItem = layoutManager.findFirstVisibleItemPosition()
-                val lastVisibleItem = layoutManager.findLastVisibleItemPosition()
+            val layoutManager = recyclerView.layoutManager as? MessageListLayoutManager ?: return
+            val totalItemCount = layoutManager.itemCount
+            val firstVisibleItem = layoutManager.findFirstVisibleItemPosition()
+            val lastVisibleItem = layoutManager.findLastVisibleItemPosition()
 
-                if (isUserScrollSession) {
-                    if (boundaryPagingPolicy.shouldLoadNewer(firstVisibleItem)) {
-                        loadMoreNewerMessageFromScroll()
-                    }
-
-                    if (boundaryPagingPolicy.shouldLoadOlder(lastVisibleItem, totalItemCount)) {
-                        viewModel.loadMoreOlderMessage()
-                    }
+            if (isUserScrollSession) {
+                if (boundaryPagingPolicy.shouldLoadNewer(firstVisibleItem)) {
+                    loadMoreNewerMessageFromScroll()
                 }
 
-                readReceiptController.syncVisibleReadReceipts()
-                updateFloatingEntryForScroll()
+                if (boundaryPagingPolicy.shouldLoadOlder(lastVisibleItem, totalItemCount)) {
+                    viewModel.loadMoreOlderMessage()
+                }
             }
+
+            updateFloatingEntryForScroll()
         }
     }
 
@@ -1561,12 +1596,12 @@ class MessageListView @JvmOverloads constructor(
     }
 
     private fun showDeleteMessagesConfirmDialog(onConfirm: () -> Unit) {
-        AtomicAlertDialog(context).apply {
+        ChatAlertDialog(context).apply {
             init {
                 content = context.getString(R.string.message_list_delete_messages_tips)
                 confirmButton(
                     context.getString(R.string.uikit_confirm),
-                    type = AtomicAlertDialog.TextColorPreset.RED
+                    type = ChatAlertDialog.TextColorPreset.RED
                 ) { _ ->
                     onConfirm()
                 }
@@ -1576,4 +1611,3 @@ class MessageListView @JvmOverloads constructor(
         }
     }
 }
-

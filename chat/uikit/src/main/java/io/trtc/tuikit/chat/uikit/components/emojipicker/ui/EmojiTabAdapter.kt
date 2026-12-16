@@ -7,8 +7,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.chat.uikit.components.emojipicker.model.EmojiGroup
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class EmojiTabAdapter(
     emojiGroupList: List<EmojiGroup>,
@@ -53,7 +53,7 @@ class EmojiTabAdapter(
     override fun onBindViewHolder(holder: TabViewHolder, position: Int) {
         val context = holder.itemView.context
         val emojiGroup = emojiGroupList[position]
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
 
         Glide.with(context)
             .load(emojiGroup.emojiGroupIconUrl)

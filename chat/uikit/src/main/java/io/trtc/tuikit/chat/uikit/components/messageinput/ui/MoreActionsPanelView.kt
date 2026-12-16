@@ -16,14 +16,14 @@ import androidx.viewpager2.widget.ViewPager2
 import io.trtc.tuikit.chat.uikit.components.messageinput.config.MessageInputFill
 import io.trtc.tuikit.chat.uikit.components.messageinput.config.MessageInputMorePanelAppearance
 import io.trtc.tuikit.chat.uikit.components.messageinput.data.MessageInputMenuAction
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class MoreActionsPanelView @JvmOverloads constructor(
     context: Context,
@@ -41,7 +41,7 @@ class MoreActionsPanelView @JvmOverloads constructor(
         private const val PAGE_INDICATOR_VERTICAL_PADDING_DP = 6
         private const val PAGE_INDICATOR_INACTIVE_ALPHA = 64
 
-        private const val ITEM_SIZE_DP = 56
+        private const val ITEM_SIZE_DP = 64
         private const val ITEM_ICON_SIZE_DP = 28
         private const val ITEM_CORNER_RADIUS_DP = 12
         private const val ITEM_TITLE_SIZE_SP = 12f
@@ -60,8 +60,10 @@ class MoreActionsPanelView @JvmOverloads constructor(
     init {
         layoutDirection = View.LAYOUT_DIRECTION_LOCALE
 
+        // 条目放大到 64dp 后两行内容约 232dp，超过面板上限 220dp；上下内边距收到 8dp，内容整体上移且两行完整可见
         val dp16 = (16 * density).toInt()
-        setPadding(dp16, dp16, dp16, dp16)
+        val dp8 = (8 * density).toInt()
+        setPadding(dp16, dp8, dp16, dp8)
 
         val rootLayout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -103,6 +105,7 @@ class MoreActionsPanelView @JvmOverloads constructor(
     }
 
     fun setActions(actions: List<MessageInputMenuAction>, dismissedRedDotIds: Set<String> = emptySet()) {
+        val previousItem = viewPager.currentItem
         val pages = if (actions.isEmpty()) {
             listOf(emptyList())
         } else {
@@ -116,6 +119,10 @@ class MoreActionsPanelView @JvmOverloads constructor(
         )
         pagerAdapter = newAdapter
         viewPager.adapter = newAdapter
+        val targetItem = previousItem.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+        if (targetItem > 0) {
+            viewPager.setCurrentItem(targetItem, false)
+        }
         rebuildIndicator(pages.size)
     }
 
@@ -128,15 +135,15 @@ class MoreActionsPanelView @JvmOverloads constructor(
             return
         }
         this.appearance = appearance
-        applyThemeColors(ThemeStore.shared(context).themeState.value.currentTheme.tokens.color)
+        applyThemeColors(ChatThemeStore.shared(context).themeState.value.colors)
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         viewScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         viewScope?.launch {
-            ThemeStore.shared(context).themeState.collectLatest {
-                applyThemeColors(it.currentTheme.tokens.color)
+            ChatThemeStore.shared(context).themeState.collectLatest {
+                applyThemeColors(it.colors)
             }
         }
     }
@@ -148,9 +155,9 @@ class MoreActionsPanelView @JvmOverloads constructor(
         viewScope = null
     }
 
-    private fun applyThemeColors(colors: ColorTokens) {
+    private fun applyThemeColors(colors: ChatColorTokens) {
         background = MessageInputAppearanceApplier.fillDrawable(
-            fill = appearance?.fill ?: MessageInputFill.Color(colors.bgColorOperate),
+            fill = appearance?.fill ?: MessageInputFill.Color(colors.bgColorBottomBar),
             cornerRadiusDp = null,
             density = density
         )
@@ -190,19 +197,19 @@ class MoreActionsPanelView @JvmOverloads constructor(
 
         viewPager.registerOnPageChangeCallback(pageChangeCallback)
 
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
         applyIndicatorColors(colors)
     }
 
     private val pageChangeCallback = object : ViewPager2.OnPageChangeCallback() {
         override fun onPageSelected(position: Int) {
-            val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+            val colors = ChatThemeStore.shared(context).themeState.value.colors
             applyIndicatorColors(colors, position)
         }
     }
 
     private fun applyIndicatorColors(
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         activePosition: Int = viewPager.currentItem
     ) {
         if (indicatorContainer.childCount == 0) return
@@ -353,7 +360,7 @@ class MoreActionsPanelView @JvmOverloads constructor(
             val action = actions[position]
             val context = holder.itemView.context
             val density = context.resources.displayMetrics.density
-            val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+            val colors = ChatThemeStore.shared(context).themeState.value.colors
             val appearance = appearanceProvider()
 
             holder.iconView.setImageResource(action.iconResID)
@@ -417,11 +424,11 @@ class MoreActionsPanelView @JvmOverloads constructor(
         private fun resolveItemFill(
             appearance: MessageInputMorePanelAppearance?,
             position: Int,
-            colors: ColorTokens
+            colors: ChatColorTokens
         ): MessageInputFill {
             val fills = appearance?.itemFills.orEmpty()
             if (fills.isEmpty()) {
-                return MessageInputFill.Color(colors.bgColorTopBar)
+                return MessageInputFill.Color(colors.bgColorBubbleReciprocal)
             }
             return fills[(firstActionIndex + position) % fills.size]
         }

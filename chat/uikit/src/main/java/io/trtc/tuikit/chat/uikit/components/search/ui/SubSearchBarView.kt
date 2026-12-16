@@ -16,18 +16,14 @@ class SubSearchBarView @JvmOverloads constructor(
             SearchBarConfig(
                 showBack = true,
                 showCancel = true,
-                inputHeightDp = 40,
                 debounceMs = 300L,
-                searchIconRes = R.drawable.search_ic_search,
                 clearIconRes = R.drawable.search_ic_search_clear,
-                backIconRes = R.drawable.uikit_ic_back,
-                paddingHorizontalDp = 16,
-                paddingVerticalDp = 10,
-                paddingBottomDp = 16,
-                inputCornerRadiusDp = 10,
-                searchIconMarginStartDp = 12,
-                inputTextPaddingStartDp = 30,
-                expandTouchTargets = true
+                backIconRes = R.drawable.chat_ic_nav_back,
+                paddingVerticalDp = 8,
+                paddingBottomDp = 8,
+                inputTextPaddingStartDp = 32,
+                expandTouchTargets = true,
+                onSurface = true
             )
         )
     }

@@ -10,10 +10,20 @@
         android:id="@+id/uikit_message_list_view"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        app:layout_constraintBottom_toTopOf="@id/uikit_message_input_view"
+        app:layout_constraintBottom_toTopOf="@id/uikit_message_input_top_accessory"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- 输入框上方的宿主插槽（如 AI 助手的快捷回复）：占位参与布局，消息列表在它上方，不重叠 -->
+    <FrameLayout
+        android:id="@+id/uikit_message_input_top_accessory"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/uikit_message_input_view"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
 
     <FrameLayout
         android:id="@+id/uikit_message_list_footer_overlay"

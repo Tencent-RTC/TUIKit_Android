@@ -18,6 +18,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupWindow
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.lifecycle.ViewModelProvider
@@ -36,11 +37,8 @@ import io.trtc.tuikit.chat.uikit.components.conversationlist.model.resolveConver
 import io.trtc.tuikit.chat.uikit.components.conversationlist.viewmodel.ConversationListViewModel
 import io.trtc.tuikit.chat.uikit.components.conversationlist.viewmodel.ConversationListViewModelFactory
 import io.trtc.tuikit.chat.uikit.components.conversationlist.viewmodel.applyConversationActionCustomizer
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.AtomicAlertDialog
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.cancelButton
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.confirmButton
+import io.trtc.tuikit.chat.uikit.components.widgets.ActionItem
+import io.trtc.tuikit.chat.uikit.components.widgets.ActionSheet
 import io.trtc.tuikit.atomicxcore.api.conversation.ConversationInfo
 import io.trtc.tuikit.atomicxcore.api.conversation.ConversationListStore
 import kotlinx.coroutines.CoroutineScope
@@ -49,7 +47,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+
+private const val AUTO_FILL_COUNT = 20
 
 class ConversationListView @JvmOverloads constructor(
     context: Context,
@@ -72,7 +76,7 @@ class ConversationListView @JvmOverloads constructor(
     private var onConversationClick: (ConversationInfo) -> Unit = {}
 
     private var config: ConversationActionConfigProtocol = ChatConversationActionConfig()
-    private val themeStore = ThemeStore.shared(context)
+    private val themeStore = ChatThemeStore.shared(context)
 
     private var currentPopup: ConversationPopupMenu? = null
 
@@ -191,10 +195,25 @@ class ConversationListView @JvmOverloads constructor(
         }
 
         scope.launch {
+            combine(
+                viewModel.conversationList,
+                viewModel.initialLoadFinished,
+                viewModel.isLoadingMore,
+                viewModel.hasMoreConversations,
+                viewModel.conversationState.conversationList
+            ) { list, loaded, loading, more, loadedSoFar ->
+                if (loaded && !loading && more && list.size < AUTO_FILL_COUNT) loadedSoFar.size else -1
+            }
+                .filter { it >= 0 }
+                .distinctUntilChanged()
+                .collect { viewModel.loadMoreConversation() }
+        }
+
+        scope.launch {
             themeStore.themeState.collectLatest {
-                val colors = it.currentTheme.tokens.color
+                val colors = it.colors
                 currentPopup?.dismissImmediately()
-                setBackgroundColor(colors.bgColorTopBar)
+                setBackgroundColor(colors.listColorDefault)
                 emptyTextView.setTextColor(colors.textColorTertiary)
                 adapter.notifyThemeChanged()
                 recyclerView.invalidateItemDecorations()
@@ -263,7 +282,7 @@ class ConversationListView @JvmOverloads constructor(
     }
 
     private fun showPopupMenu(conversation: ConversationInfo, anchorView: View) {
-        val colors = themeStore.themeState.value.currentTheme.tokens.color
+        val colors = themeStore.themeState.value.colors
 
         val defaults = viewModel.getDefaultActions(conversation)
         val customizedActions = applyConversationActionCustomizer(
@@ -284,10 +303,11 @@ class ConversationListView @JvmOverloads constructor(
                     titleResID = action.titleResID,
                     getString = { resID -> context.getString(resID) },
                 )
-                Triple(
-                    title,
-                    action.dangerous,
-                    Runnable { action.action(conversation) }
+                MenuRow(
+                    actionID = action.ID,
+                    title = title,
+                    isDangerous = action.dangerous,
+                    run = Runnable { action.action(conversation) }
                 )
             }
 
@@ -355,59 +375,60 @@ class ConversationListView @JvmOverloads constructor(
         }
     }
 
+    // 01-05: destructive conversation actions confirm through the WeChat bottom sheet.
     private fun showConversationActionConfirmDialog(actionID: String, onConfirm: () -> Unit) {
-        val contentResID = when (actionID) {
-            ConversationActionIDs.DELETE -> R.string.conversation_list_delete_confirmation
-            ConversationActionIDs.CLEAR_HISTORY -> R.string.conversation_list_clear_history_confirmation
+        val (title, actionText) = when (actionID) {
+            ConversationActionIDs.DELETE ->
+                context.getString(R.string.conversation_list_delete_sheet_title) + "\n" +
+                    context.getString(R.string.conversation_list_delete_sheet_desc) to
+                    context.getString(R.string.conversation_list_delete_sheet_action)
+            ConversationActionIDs.CLEAR_HISTORY ->
+                context.getString(R.string.conversation_list_clear_history_confirmation) to
+                    context.getString(R.string.conversation_list_clear)
             else -> return
         }
-        AtomicAlertDialog(context).apply {
-            init {
-                content = context.getString(contentResID)
-                confirmButton(
-                    context.getString(R.string.uikit_confirm),
-                    type = AtomicAlertDialog.TextColorPreset.RED
-                ) { _ ->
-                    onConfirm()
-                }
-                cancelButton(context.getString(R.string.uikit_cancel))
-            }
-            show()
-        }
+        ActionSheet.show(
+            context = context,
+            options = listOf(ActionItem(text = actionText, isDestructive = true)),
+            title = title
+        ) { onConfirm() }
     }
 
     private fun buildPopupMenuView(
-        actions: List<Triple<String, Boolean, Runnable>>,
-        colors: ColorTokens
+        actions: List<MenuRow>,
+        colors: ChatColorTokens
     ): View {
         val horizontalPadding = dp2px(context, 16f)
-        val verticalPadding = dp2px(context, 12f)
+        val verticalPadding = 0
 
         val menuItems = mutableListOf<TextView>()
         var maxTextWidth = 0
 
-        actions.forEach { (title, isDangerous, _) ->
-            val menuItem = TextView(context).apply {
-                text = title
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                setTextColor(if (isDangerous) colors.textColorError else colors.textColorPrimary)
+        actions.forEach { row ->
+            val label = TextView(context).apply {
+                text = row.title
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.subBody.size)
+                setTextColor(if (row.isDangerous) colors.textColorError else colors.textColorPrimary)
             }
-            menuItem.measure(
+            label.measure(
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
             )
-            maxTextWidth = maxOf(maxTextWidth, menuItem.measuredWidth)
-            menuItems.add(menuItem)
+            maxTextWidth = maxOf(
+                maxTextWidth,
+                label.measuredWidth + dp2px(context, MENU_ICON_SIZE_DP + MENU_ICON_GAP_DP)
+            )
+            menuItems.add(label)
         }
 
-        val menuWidth = maxTextWidth + horizontalPadding * 2
+        val menuWidth = maxOf(maxTextWidth + horizontalPadding * 2, dp2px(context, MENU_MIN_WIDTH_DP))
 
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
             background = GradientDrawable().apply {
-                setColor(colors.bgColorOperate)
-                cornerRadius = dp2px(context, 8f).toFloat()
+                setColor(colors.dropdownColorDefault)
+                cornerRadius = dp2px(context, MENU_RADIUS_DP).toFloat()
             }
             elevation = dp2px(context, 8f).toFloat()
             isClickable = true
@@ -415,31 +436,54 @@ class ConversationListView @JvmOverloads constructor(
             setOnClickListener { }
         }
 
-        menuItems.forEachIndexed { index, menuItem ->
-            val (_, _, action) = actions[index]
-            menuItem.layoutParams = LinearLayout.LayoutParams(
-                menuWidth,
+        menuItems.forEachIndexed { index, label ->
+            val row = actions[index]
+            val menuItem = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutDirection = View.LAYOUT_DIRECTION_LOCALE
+                layoutParams = LinearLayout.LayoutParams(
+                    menuWidth,
+                    dp2px(context, MENU_ITEM_HEIGHT_DP)
+                )
+                setPadding(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding)
+                background = createMenuItemRipple(
+                    colors = colors,
+                    isFirst = index == 0,
+                    isLast = index == actions.lastIndex
+                )
+                isClickable = true
+                setOnClickListener {
+                    currentPopup?.dismiss {
+                        row.run.run()
+                    } ?: row.run.run()
+                }
+            }
+            label.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-            menuItem.layoutDirection = View.LAYOUT_DIRECTION_LOCALE
-            menuItem.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-            menuItem.textDirection = View.TEXT_DIRECTION_LOCALE
-            menuItem.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            menuItem.setPadding(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding)
-            menuItem.background = createMenuItemRipple(
-                colors = colors,
-                isFirst = index == 0,
-                isLast = index == actions.lastIndex
-            )
-            menuItem.isClickable = true
-            menuItem.setOnClickListener {
-                currentPopup?.dismiss {
-                    action.run()
-                } ?: action.run()
+            ).apply { weight = 1f }
+            label.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            label.textDirection = View.TEXT_DIRECTION_LOCALE
+            label.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            menuItem.addView(label)
+
+            val iconResID = menuIconResID(row.actionID)
+            if (iconResID != 0) {
+                val icon = ImageView(context).apply {
+                    setImageResource(iconResID)
+                    setColorFilter(if (row.isDangerous) colors.textColorError else colors.textColorPrimary)
+                    layoutParams = LinearLayout.LayoutParams(
+                        dp2px(context, MENU_ICON_SIZE_DP),
+                        dp2px(context, MENU_ICON_SIZE_DP)
+                    ).apply { marginStart = dp2px(context, MENU_ICON_GAP_DP) }
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
+                menuItem.addView(icon)
             }
             container.addView(menuItem)
 
-            if (index < actions.size - 1) {
+            if (index < actions.size - 1 && SHOW_MENU_DIVIDERS) {
                 val divider = View(context).apply {
                     setBackgroundColor(colors.strokeColorSecondary)
                 }
@@ -459,8 +503,24 @@ class ConversationListView @JvmOverloads constructor(
         return container
     }
 
+    private fun menuIconResID(actionID: String): Int = when (actionID) {
+        ConversationActionIDs.MARK_UNREAD -> R.drawable.conversation_list_menu_check
+        ConversationActionIDs.MUTE -> R.drawable.conversation_list_menu_bell
+        ConversationActionIDs.PIN -> R.drawable.conversation_list_menu_pin
+        ConversationActionIDs.CLEAR_HISTORY -> R.drawable.conversation_list_menu_trash
+        ConversationActionIDs.DELETE -> R.drawable.conversation_list_menu_close
+        else -> 0
+    }
+
+    private data class MenuRow(
+        val actionID: String,
+        val title: String,
+        val isDangerous: Boolean,
+        val run: Runnable,
+    )
+
     private fun createMenuItemRipple(
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         isFirst: Boolean,
         isLast: Boolean
     ): android.graphics.drawable.Drawable {
@@ -470,7 +530,7 @@ class ConversationListView @JvmOverloads constructor(
             Color.green(colors.textColorPrimary),
             Color.blue(colors.textColorPrimary)
         )
-        val cornerRadius = dp2px(context, 8f).toFloat()
+        val cornerRadius = dp2px(context, MENU_RADIUS_DP).toFloat()
         val mask = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadii = floatArrayOf(
@@ -499,7 +559,7 @@ class ConversationListView @JvmOverloads constructor(
         private val popupX: Int,
         private val popupY: Int,
         private val showBelow: Boolean,
-        private val colors: ColorTokens
+        private val colors: ChatColorTokens
     ) {
 
         private val popupWindow: PopupWindow
@@ -638,7 +698,7 @@ class ConversationListView @JvmOverloads constructor(
 
 class ConversationDividerDecoration(
     private val context: Context,
-    private val themeStore: ThemeStore
+    private val themeStore: ChatThemeStore
 ) : RecyclerView.ItemDecoration() {
 
     private val paint = Paint().apply {
@@ -647,8 +707,8 @@ class ConversationDividerDecoration(
     }
 
     override fun onDrawOver(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
-        val colors = themeStore.themeState.value.currentTheme.tokens.color
-        paint.color = colors.strokeColorPrimary
+        val colors = themeStore.themeState.value.colors
+        paint.color = colors.strokeColorSecondary
 
         val startInset = dp2px(context, 76f).toFloat()
         val lineHeight = dp2px(context, 0.5f).toFloat().coerceAtLeast(1f)
@@ -684,3 +744,11 @@ fun dp2px(context: Context, dpValue: Float): Int {
         TypedValue.COMPLEX_UNIT_DIP, dpValue, context.resources.displayMetrics
     ).toInt()
 }
+
+// 01-04 long-press menu: 200pt wide, 48pt rows, radius 10, no separators.
+private const val MENU_MIN_WIDTH_DP = 200f
+private const val MENU_ICON_SIZE_DP = 20f
+private const val MENU_ICON_GAP_DP = 12f
+private const val MENU_ITEM_HEIGHT_DP = 48f
+private const val MENU_RADIUS_DP = 10f
+private const val SHOW_MENU_DIVIDERS = false

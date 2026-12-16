@@ -13,8 +13,8 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.SimpleItemAnimator
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 import io.trtc.tuikit.chat.uikit.components.userpicker.adapter.FlatItem
 import io.trtc.tuikit.chat.uikit.components.userpicker.adapter.UserPickerAdapter
 import io.trtc.tuikit.chat.uikit.components.userpicker.model.UserPickerData
@@ -35,6 +35,15 @@ class UserPickerView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
+    data class Section(
+        val letter: String,
+        val items: List<UserPickerData<Any?>>,
+        val title: String = letter
+    )
+
+    var onItemTap: ((String) -> Unit)? = null
+    var onUserScroll: (() -> Unit)? = null
+
     companion object {
         private const val INDEX_BAR_END_PADDING_DP = 8f
         private const val INDEX_BAR_VERTICAL_PADDING_DP = 16f
@@ -53,7 +62,8 @@ class UserPickerView @JvmOverloads constructor(
     private var viewScope: CoroutineScope? = null
     private var centerBubbleDismissJob: Job? = null
 
-    private var groups: List<PickerGroup> = emptyList()
+    private var groups: List<Section> = emptyList()
+    private var allowsItemInteraction = true
     private var flatItems: List<FlatItem> = emptyList()
     private var groupRanges: Map<String, Int> = emptyMap()
     private var dataSourceRaw: List<UserPickerData<Any?>> = emptyList()
@@ -138,9 +148,7 @@ class UserPickerView @JvmOverloads constructor(
         selectionState.onDataSourceChanged()
         rebuildAdapter()
 
-        val letters = groups.map { it.letter }
-        indexBar.setLetters(letters)
-        indexBar.visibility = if (letters.isNotEmpty()) VISIBLE else GONE
+        updateIndex(showsIndex = true)
         scheduleReachEndCheck()
     }
 
@@ -194,7 +202,38 @@ class UserPickerView @JvmOverloads constructor(
         scheduleReachEndCheck()
     }
 
+    fun displaySections(sections: List<Section>, checkedKeys: Set<String>, lockedKeys: Set<String>,
+                        showsIndex: Boolean = true, allowsItemInteraction: Boolean = true) {
+        groups = sections.filter { it.items.isNotEmpty() }
+        this.lockedKeys = lockedKeys
+        this.allowsItemInteraction = allowsItemInteraction
+        selectionState.replaceWith(checkedKeys.toList())
+        rebuildFlatItems()
+        rebuildAdapter()
+        updateIndex(showsIndex)
+    }
+
+    fun scrollToTop() {
+        if (flatItems.isNotEmpty()) recyclerView.scrollToPosition(0)
+    }
+
+    private fun updateIndex(showsIndex: Boolean) {
+        val letters = groups.map { it.letter }
+        indexBar.setLetters(letters)
+        indexBar.visibility = if (showsIndex && letters.isNotEmpty()) VISIBLE else GONE
+        indexBar.isEnabled = allowsItemInteraction
+        if (!allowsItemInteraction || indexBar.visibility != VISIBLE) {
+            centerBubbleDismissJob?.cancel()
+            centerBubble.visibility = GONE
+        }
+    }
+
     private fun handleItemClick(data: UserPickerData<Any?>) {
+        if (!allowsItemInteraction || data.key in lockedKeys) return
+        onItemTap?.let { tap ->
+            tap(data.key)
+            return
+        }
         when (val result = selectionState.toggle(data.key, maxCount, lockedKeys.contains(data.key))) {
             is UserPickerSelectionState.Result.Changed -> {
                 notifySelectionChanged(result.changedKeys)
@@ -231,11 +270,13 @@ class UserPickerView @JvmOverloads constructor(
 
     private fun setupIndexBar() {
         indexBar.onLetterSelected = { letter ->
-            groupRanges[letter]?.let { position ->
-                (recyclerView.layoutManager as? LinearLayoutManager)
-                    ?.scrollToPositionWithOffset(position, 0)
+            if (allowsItemInteraction) {
+                groupRanges[letter]?.let { position ->
+                    (recyclerView.layoutManager as? LinearLayoutManager)
+                        ?.scrollToPositionWithOffset(position, 0)
+                }
+                showCenterBubble(letter)
             }
-            showCenterBubble(letter)
         }
 
         indexBar.onDragStart = {
@@ -276,6 +317,10 @@ class UserPickerView @JvmOverloads constructor(
 
     private fun setupScrollListener() {
         recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) onUserScroll?.invoke()
+            }
+
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                 val lm = rv.layoutManager as? LinearLayoutManager ?: return
                 val firstVisible = lm.findFirstVisibleItemPosition()
@@ -315,8 +360,6 @@ class UserPickerView @JvmOverloads constructor(
         }
     }
 
-    private data class PickerGroup(val letter: String, val items: List<UserPickerData<Any?>>)
-
     private fun getFirstLetter(name: String): String {
         if (name.isEmpty()) return "#"
         val firstChar = name[0]
@@ -331,11 +374,11 @@ class UserPickerView @JvmOverloads constructor(
         return "#"
     }
 
-    private fun groupAndSort(items: List<UserPickerData<Any?>>): List<PickerGroup> {
+    private fun groupAndSort(items: List<UserPickerData<Any?>>): List<Section> {
         val grouped = items.groupBy { item -> getFirstLetter(item.label) }
         val sortedGroups = grouped.map { (letter, groupItems) ->
             val sorted = groupItems.sortedBy { it.label.lowercase() }
-            PickerGroup(letter, sorted)
+            Section(letter, sorted)
         }
         return sortedGroups.sortedWith { g1, g2 ->
             when {
@@ -352,7 +395,7 @@ class UserPickerView @JvmOverloads constructor(
 
         groups.forEach { group ->
             ranges[group.letter] = items.size
-            items.add(FlatItem.SectionHeader(group.letter))
+            items.add(FlatItem.SectionHeader(group.letter, group.title))
             group.items.forEach { item ->
                 items.add(FlatItem.UserItem(group.letter, item))
             }
@@ -365,6 +408,7 @@ class UserPickerView @JvmOverloads constructor(
     private fun rebuildAdapter() {
         listAdapter.showCheckbox = showCheckbox
         listAdapter.lockedKeys = lockedKeys
+        listAdapter.allowsItemInteraction = allowsItemInteraction
         listAdapter.items = flatItems
         listAdapter.notifyDataSetChanged()
     }
@@ -425,7 +469,7 @@ class UserPickerView @JvmOverloads constructor(
             c.drawRect(0f, stickyTop, parent.width.toFloat(), stickyTop + stickyHeaderHeight, headerPaint)
             val textY = stickyTop + vPad - textPaint.ascent()
             val textX = if (isRtl) parent.width.toFloat() - hPad else hPad
-            c.drawText(currentLetter, textX, textY, textPaint)
+            c.drawText(groups.firstOrNull { it.letter == currentLetter }?.title ?: currentLetter, textX, textY, textPaint)
         }
     }
 
@@ -433,8 +477,8 @@ class UserPickerView @JvmOverloads constructor(
         super.onAttachedToWindow()
         viewScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         viewScope?.launch {
-            ThemeStore.shared(context).themeState.collectLatest {
-                val colors = it.currentTheme.tokens.color
+            ChatThemeStore.shared(context).themeState.collectLatest {
+                val colors = it.colors
                 setBackgroundColor(colors.bgColorOperate)
                 updateCenterBubbleTheme(colors)
                 recyclerView.adapter?.notifyDataSetChanged()
@@ -450,13 +494,13 @@ class UserPickerView @JvmOverloads constructor(
         viewScope = null
     }
 
-    private fun updateCenterBubbleTheme(colors: ColorTokens) {
+    private fun updateCenterBubbleTheme(colors: ChatColorTokens) {
         if (centerBubble.visibility == VISIBLE) {
             centerBubble.setTextColor(colors.textColorPrimary)
         }
     }
 
-    private fun getColors(): ColorTokens {
-        return ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    private fun getColors(): ChatColorTokens {
+        return ChatThemeStore.shared(context).themeState.value.colors
     }
 }

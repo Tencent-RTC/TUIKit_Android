@@ -22,15 +22,16 @@ import com.bumptech.glide.request.RequestListener
 import com.bumptech.glide.request.RequestOptions
 import com.bumptech.glide.request.target.Target
 import io.trtc.tuikit.chat.uikit.R
+import io.trtc.tuikit.chat.uikit.components.common.ChatDateTimeUtils
 import io.trtc.tuikit.chat.uikit.components.messagelist.config.MessageListConfigProtocol
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderConfig
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderer
-import io.trtc.tuikit.chat.uikit.components.messagelist.utils.formatSmartTime
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import io.trtc.tuikit.atomicxcore.api.message.MessageStatus
 import io.trtc.tuikit.atomicxcore.api.message.VideoMessagePayload
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import java.util.concurrent.atomic.AtomicLong
 
 class VideoMessageRenderer : MessageRenderer {
 
@@ -44,6 +45,7 @@ class VideoMessageRenderer : MessageRenderer {
         private const val DURATION_HORIZONTAL_PADDING_DP = 6f
         private const val DURATION_VERTICAL_PADDING_DP = 2f
         private const val DURATION_MARGIN_DP = 8f
+        private val bindTokenGenerator = AtomicLong(0L)
     }
 
     override val renderConfig: MessageRenderConfig
@@ -118,7 +120,7 @@ class VideoMessageRenderer : MessageRenderer {
         message: MessageInfo,
         viewModel: MessageListViewModel,
         config: MessageListConfigProtocol,
-        colors: ColorTokens
+        colors: ChatColorTokens
     ) {
         val container = view as FrameLayout
         val imageView = container.findViewWithTag<ImageView>("snapshot")
@@ -126,30 +128,58 @@ class VideoMessageRenderer : MessageRenderer {
 
         val density = view.context.resources.displayMetrics.density
         val payload = message.messagePayload as? VideoMessagePayload
-        val snapshotWidth = payload?.videoSnapshotWidth?.takeIf { it > 0 } ?: 100
-        val snapshotHeight = payload?.videoSnapshotHeight?.takeIf { it > 0 } ?: 100
+        val snapshotPath = payload?.videoSnapshotPath?.takeIf { it.isNotBlank() }
+            ?: payload?.videoSnapshotURL?.takeIf { it.isNotBlank() }
 
         val maxSize = (MAX_SIZE_DP * density).toInt()
         val minSize = (MIN_SIZE_DP * density).toInt()
-        val ratio = snapshotWidth.toFloat() / snapshotHeight.toFloat()
-        val width: Int
-        val height: Int
-        if (ratio > 1) {
-            width = maxSize
-            height = (maxSize / ratio).toInt().coerceIn(minSize, maxSize)
-        } else {
-            height = maxSize
-            width = (maxSize * ratio).toInt().coerceIn(minSize, maxSize)
-        }
-        container.layoutParams.width = width
-        container.layoutParams.height = height
+        val resolvedDimensions = MediaBubbleSizeResolver.resolveDimensions(
+            explicitWidth = payload?.videoSnapshotWidth ?: 0,
+            explicitHeight = payload?.videoSnapshotHeight ?: 0,
+            candidatePaths = listOf(payload?.videoSnapshotPath, payload?.videoSnapshotURL)
+        )
+        val bubbleSize = MediaBubbleSizeResolver.calculateBubbleSize(
+            mediaWidth = resolvedDimensions?.width ?: 0,
+            mediaHeight = resolvedDimensions?.height ?: 0,
+            minSizePx = minSize,
+            maxSizePx = maxSize
+        )
+        applyContainerSize(container, bubbleSize.width, bubbleSize.height)
 
-        val snapshotPath = payload?.videoSnapshotPath?.takeIf { it.isNotBlank() }
-            ?: payload?.videoSnapshotURL?.takeIf { it.isNotBlank() }
-        VideoSnapshotImageLoader.load(view.context, imageView, snapshotPath)
+        val bindToken = bindTokenGenerator.incrementAndGet()
+        container.setTag(R.id.message_list_video_snapshot_bind_token_tag, bindToken)
+
+        val onDimensionsResolved: ((Int, Int) -> Unit)? =
+            if (resolvedDimensions == null && !snapshotPath.isNullOrBlank()) {
+                { intrinsicWidth, intrinsicHeight ->
+                    MediaBubbleSizeResolver.cacheDimensions(
+                        snapshotPath,
+                        intrinsicWidth,
+                        intrinsicHeight
+                    )
+                    if (container.getTag(R.id.message_list_video_snapshot_bind_token_tag) == bindToken) {
+                        val updatedSize = MediaBubbleSizeResolver.calculateBubbleSize(
+                            mediaWidth = intrinsicWidth,
+                            mediaHeight = intrinsicHeight,
+                            minSizePx = minSize,
+                            maxSizePx = maxSize
+                        )
+                        applyContainerSize(container, updatedSize.width, updatedSize.height)
+                    }
+                }
+            } else {
+                null
+            }
+
+        VideoSnapshotImageLoader.load(
+            context = view.context,
+            imageView = imageView,
+            snapshotPath = snapshotPath,
+            onDimensionsResolved = onDimensionsResolved
+        )
 
         val durationSeconds = payload?.videoDuration ?: 0
-        durationView.text = formatSmartTime(durationSeconds)
+        durationView.text = ChatDateTimeUtils.formatDurationSeconds(durationSeconds.toLong())
 
         if (message.status == MessageStatus.VIOLATION) {
             view.setOnClickListener(null)
@@ -161,6 +191,15 @@ class VideoMessageRenderer : MessageRenderer {
             }
         }
     }
+
+    private fun applyContainerSize(view: View, width: Int, height: Int) {
+        val layoutParams = view.layoutParams ?: return
+        if (layoutParams.width != width || layoutParams.height != height) {
+            layoutParams.width = width
+            layoutParams.height = height
+            view.layoutParams = layoutParams
+        }
+    }
 }
 
 internal object VideoSnapshotImageLoadPolicy {
@@ -169,9 +208,15 @@ internal object VideoSnapshotImageLoadPolicy {
 }
 
 private object VideoSnapshotImageLoader {
-    fun load(context: Context, imageView: ImageView, snapshotPath: String?) {
+    fun load(
+        context: Context,
+        imageView: ImageView,
+        snapshotPath: String?,
+        onDimensionsResolved: ((Int, Int) -> Unit)? = null
+    ) {
         imageView.scaleType = VideoSnapshotImageLoadPolicy.placeholderScaleType
         if (snapshotPath.isNullOrBlank()) {
+            Glide.with(context.applicationContext).clear(imageView)
             imageView.setImageResource(R.drawable.message_list_image_error_image)
             return
         }
@@ -208,6 +253,13 @@ private object VideoSnapshotImageLoader {
                     isFirstResource: Boolean
                 ): Boolean {
                     imageView.scaleType = VideoSnapshotImageLoadPolicy.loadedScaleType
+                    if (onDimensionsResolved != null &&
+                        resource != null &&
+                        resource.intrinsicWidth > 0 &&
+                        resource.intrinsicHeight > 0
+                    ) {
+                        onDimensionsResolved(resource.intrinsicWidth, resource.intrinsicHeight)
+                    }
                     return false
                 }
             })

@@ -7,9 +7,9 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.PopupWindow
 import io.trtc.tuikit.chat.uikit.components.messagelist.model.MessageCustomAction
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 internal class AuxiliaryTextLongPressPopup(
     private val context: Context,
@@ -20,8 +20,8 @@ internal class AuxiliaryTextLongPressPopup(
 ) {
 
     private val density = context.resources.displayMetrics.density
-    private val colors: ColorTokens
-        get() = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    private val colors: ChatColorTokens
+        get() = ChatThemeStore.shared(context).themeState.value.colors
 
     private val popupActions = toLongPressPopupActions(actions)
 
@@ -81,7 +81,7 @@ internal class AuxiliaryTextLongPressPopup(
         )
 
         bubbleLayout.setBubbleStyle(
-            bubbleColor = colors.dropdownColorDefault,
+            bubbleColor = colors.floatingColorDefault,
             isArrowOnTop = !position.showAbove,
             arrowCenterX = position.arrowCenterX
         )

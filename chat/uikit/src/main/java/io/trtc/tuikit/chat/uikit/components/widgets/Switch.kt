@@ -11,14 +11,14 @@ import android.view.View
 import android.view.animation.LinearInterpolator
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 enum class SwitchSize(
     val widthDp: Float,
@@ -29,7 +29,8 @@ enum class SwitchSize(
 ) {
     S(26f, 16f, 12f, 2f, 10f),
     M(32f, 20f, 15f, 2.5f, 12f),
-    L(48f, 28f, 24f, 2f, 14f)
+    // WeChat-style switch: 51 x 31 track, 27 thumb.
+    L(51f, 31f, 27f, 2f, 14f)
 }
 
 sealed class SwitchType {
@@ -244,7 +245,7 @@ class Switch @JvmOverloads constructor(
 
     private fun drawTrackContent(
         canvas: Canvas,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         w: Float,
         h: Float,
         thumbSizePx: Float,
@@ -370,7 +371,7 @@ class Switch @JvmOverloads constructor(
         thumbOffset = if (isChecked) 1f else 0f
         viewScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         viewScope?.launch {
-            ThemeStore.shared(context).themeState.collectLatest {
+            ChatThemeStore.shared(context).themeState.collectLatest {
                 invalidate()
             }
         }
@@ -384,8 +385,8 @@ class Switch @JvmOverloads constructor(
         stopLoadingAnimation()
     }
 
-    private fun getColors(): ColorTokens {
-        return ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    private fun getColors(): ChatColorTokens {
+        return ChatThemeStore.shared(context).themeState.value.colors
     }
 
     private fun applyAlpha(color: Int, alpha: Float): Int {

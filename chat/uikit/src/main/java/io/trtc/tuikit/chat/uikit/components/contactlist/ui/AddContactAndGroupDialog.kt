@@ -41,8 +41,6 @@ import io.trtc.tuikit.chat.uikit.components.contactlist.viewmodel.ContactRequest
 import io.trtc.tuikit.chat.uikit.components.widgets.DialogNavBar
 import io.trtc.tuikit.chat.uikit.components.widgets.SearchBar
 import io.trtc.tuikit.chat.uikit.components.widgets.SearchBarConfig
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.contact.ContactInfo
 import io.trtc.tuikit.atomicxcore.api.contact.ContactStore
 import io.trtc.tuikit.atomicxcore.api.group.GroupStore
@@ -53,6 +51,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 internal class AddContactAndGroupDialog(
     context: Context,
@@ -107,6 +107,8 @@ internal class AddContactAndGroupDialog(
             )
         )
         rootLayout.addView(navBar)
+        // 标题栏延伸到状态栏区域（Android 15+ 强制 edge-to-edge 时与标题栏同色）
+        WindowThemeUtil.extendHeaderUnderStatusBar(rootLayout, navBar)
 
         divider = View(context).apply {
             setBackgroundColor(colors.strokeColorSecondary)
@@ -164,7 +166,7 @@ internal class AddContactAndGroupDialog(
         }
 
         scope.launch {
-            ThemeStore.shared(context).themeState.collectLatest {
+            ChatThemeStore.shared(context).themeState.collectLatest {
                 refreshCurrentStep()
             }
         }
@@ -357,7 +359,7 @@ internal class AddContactAndGroupDialog(
                             }
                         }
                     )
-                } else if (!state.isSearching && state.searchKeyword.isNotEmpty()) {
+                } else if (!state.isSearching && state.hasSearched && state.searchKeyword.isNotEmpty()) {
                     resultContainer.addView(buildAddContactSearchEmptyView(context, getColors()))
                 }
             }
@@ -447,7 +449,7 @@ internal class AddContactAndGroupDialog(
             context = context,
             colors = colors,
             label = context.getString(R.string.contact_list_remark),
-            defaultValue = addFriendRemarkDraft ?: result.displayName,
+            defaultValue = addFriendRemarkDraft ?: "",
             editable = true
         )
         remarkInput.second.setAfterTextChangedListener {
@@ -533,7 +535,9 @@ internal class AddContactAndGroupDialog(
                     result = result,
                     message = wordingInput.second.text.toString(),
                     successMessage = context.getString(R.string.contact_list_join_group_request_sent),
-                    failureMessageMapper = { _, desc -> desc }
+                    failureMessageMapper = { errorCode, errorMessage ->
+                        ContactRequestResultPolicy.getErrorMessage(errorCode, errorMessage, context::getString)
+                    }
                 )
             }
         )
@@ -548,8 +552,8 @@ internal class AddContactAndGroupDialog(
         groupJoinMessageDraft = null
     }
 
-    private fun getColors(): ColorTokens {
-        return ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    private fun getColors(): ChatColorTokens {
+        return ChatThemeStore.shared(context).themeState.value.colors
     }
 
     private fun applyWindowTheme() {

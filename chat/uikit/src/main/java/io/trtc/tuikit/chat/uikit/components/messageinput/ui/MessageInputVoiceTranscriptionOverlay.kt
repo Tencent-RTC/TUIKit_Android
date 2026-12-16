@@ -12,7 +12,9 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -33,10 +35,10 @@ import io.trtc.tuikit.chat.uikit.components.ai.tts.VoiceMessageConfig
 import io.trtc.tuikit.chat.uikit.components.common.ChatDateTimeUtils
 import io.trtc.tuikit.chat.uikit.components.messageinput.keyboard.KeyboardInsetsUtil
 import io.trtc.tuikit.chat.uikit.components.messageinput.keyboard.LegacyKeyboardHeightProbe
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.widget.basicwidget.toast.AtomicToast
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatToast
 import kotlin.math.abs
 import kotlin.math.sin
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 internal class MessageInputVoiceTranscriptionOverlay(
     private val anchorView: View,
@@ -55,7 +57,7 @@ internal class MessageInputVoiceTranscriptionOverlay(
     private val context = anchorView.context
     private val density = context.resources.displayMetrics.density
     private val colors
-        get() = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        get() = ChatThemeStore.shared(context).themeState.value.colors
 
     private val rootView = FrameLayout(context)
     private val backgroundView = OverlayGradientBackgroundView(context)
@@ -239,6 +241,14 @@ internal class MessageInputVoiceTranscriptionOverlay(
         editText.background = null
         editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
         editText.setPaddingRelative((16 * density).toInt(), 0, (16 * density).toInt(), 0)
+        editText.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                updateSendButtonState()
+                applyTheme()
+            }
+        })
         val editLp = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             bubbleContentHeightPx(),
@@ -386,7 +396,7 @@ internal class MessageInputVoiceTranscriptionOverlay(
             dismiss()
             onSendAudio(audioPath, audioDurationSecond.coerceAtLeast(1))
         }
-        sendTextButton.isEnabled = state == TranscriptionState.TEXT
+        updateSendButtonState()
         sendTextButton.setOnClickListener {
             val currentText = editText.text?.toString().orEmpty()
             if (currentText.isBlank()) {
@@ -400,12 +410,18 @@ internal class MessageInputVoiceTranscriptionOverlay(
     private fun applyTheme() {
         val c = colors
         backgroundView.setGradientSpec(AudioRecorderOverlayBackgroundPolicy.createGradientSpec(c.bgColorOperate))
-        bubbleView.setBubbleColor(if (state == TranscriptionState.EMPTY) c.buttonColorHangupDefault else c.buttonColorPrimaryDefault)
-        loadingDotsView.setDotColor(c.textColorButton)
-        editText.setTextColor(c.textColorButton)
+        val hasText = editText.text?.toString()?.isNotBlank() == true
+        // Ardot 02-19：识别结果气泡 = 自己气泡色 + 气泡文字色；识别为空时为红底白字提示
+        val isEmptyBubble = state == TranscriptionState.EMPTY && !hasText
+        val bubbleTextColor = if (isEmptyBubble) c.textColorButton else c.textColorPrimary
+        bubbleView.setBubbleColor(if (isEmptyBubble) c.buttonColorHangupDefault else c.bgColorBubbleOwn)
+        loadingDotsView.setDotColor(bubbleTextColor)
+        editText.setTextColor(bubbleTextColor)
+        editText.setHintTextColor(c.textColorButton)
+        applyCursorColor(bubbleTextColor)
         setCircleBackground(cancelButton, c.buttonColorSecondaryDefault)
         setCircleBackground(sendAudioButton, c.buttonColorSecondaryDefault)
-        setCircleBackground(sendTextButton, if (state == TranscriptionState.TEXT) c.buttonColorPrimaryDefault else c.buttonColorPrimaryDisabled)
+        setCircleBackground(sendTextButton, if (hasText) c.buttonColorPrimaryDefault else c.buttonColorPrimaryDisabled)
         cancelIcon.setColorFilter(c.textColorPrimary)
         sendAudioIcon.setColorFilter(c.textColorPrimary)
         sendTextButton.setTextColor(c.textColorButton)
@@ -415,6 +431,24 @@ internal class MessageInputVoiceTranscriptionOverlay(
         waveformView.setContentColor(c.textColorPrimary)
     }
 
+    // 系统默认光标是主色（绿），在绿色气泡上看不见；改成与气泡文字同色。
+    private fun applyCursorColor(color: Int) {
+        val density = context.resources.displayMetrics.density
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            editText.textCursorDrawable = GradientDrawable().apply {
+                setColor(color)
+                setSize((2 * density).toInt(), (editText.textSize * 1.2f).toInt())
+            }
+        } else {
+            try {
+                val field = TextView::class.java.getDeclaredField("mCursorDrawableRes")
+                field.isAccessible = true
+                field.setInt(editText, R.drawable.message_input_transcription_cursor)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     private fun bindBubbleText(resultText: String?) {
         if (state == TranscriptionState.LOADING) {
             editText.visibility = View.GONE
@@ -422,19 +456,31 @@ internal class MessageInputVoiceTranscriptionOverlay(
             editText.setText("")
         } else {
             val displayText = when (state) {
-                TranscriptionState.EMPTY -> context.getString(R.string.message_input_voice_transcription_empty)
                 TranscriptionState.TEXT -> resultText.orEmpty()
-                TranscriptionState.LOADING -> ""
                 else -> ""
             }
             loadingDotsView.visibility = View.GONE
             editText.visibility = View.VISIBLE
+            editText.hint = if (state == TranscriptionState.EMPTY) {
+                context.getString(R.string.message_input_voice_transcription_empty)
+            } else {
+                null
+            }
             editText.setText(displayText)
             editText.setSelection(editText.text?.length ?: 0)
-            editText.isEnabled = state == TranscriptionState.TEXT
+            editText.isEnabled = true
             lastProgrammaticText = displayText
         }
-        sendTextButton.isEnabled = state == TranscriptionState.TEXT
+        updateSendButtonState()
+    }
+
+    private fun updateSendButtonState() {
+        val hasText = editText.text?.toString()?.isNotBlank() == true
+        sendTextButton.isEnabled = hasText
+        setCircleBackground(
+            sendTextButton,
+            if (hasText) colors.buttonColorPrimaryDefault else colors.buttonColorPrimaryDisabled,
+        )
     }
 
     private fun hasUserEditedText(): Boolean {
@@ -566,10 +612,10 @@ internal class MessageInputVoiceTranscriptionOverlay(
                 if (isDismissed) return@onStartSpeak
                 isSpeaking = false
                 renderChipRow()
-                AtomicToast.show(
+                ChatToast.show(
                     context,
                     context.getString(R.string.voice_message_speak_failed),
-                    style = AtomicToast.Style.ERROR,
+                    style = ChatToast.Style.ERROR,
                 )
             },
         )
@@ -589,10 +635,10 @@ internal class MessageInputVoiceTranscriptionOverlay(
                 isTranslating = false
                 if (translated.isBlank()) {
                     renderChipRow()
-                    AtomicToast.show(
+                    ChatToast.show(
                         context,
                         context.getString(R.string.voice_message_translate_failed),
-                        style = AtomicToast.Style.ERROR,
+                        style = ChatToast.Style.ERROR,
                     )
                     return@onTranslate
                 }
@@ -605,10 +651,10 @@ internal class MessageInputVoiceTranscriptionOverlay(
                 if (isDismissed) return@onTranslate
                 isTranslating = false
                 renderChipRow()
-                AtomicToast.show(
+                ChatToast.show(
                     context,
                     context.getString(R.string.voice_message_translate_failed),
-                    style = AtomicToast.Style.ERROR,
+                    style = ChatToast.Style.ERROR,
                 )
             },
         )
@@ -619,7 +665,7 @@ internal class MessageInputVoiceTranscriptionOverlay(
         editText.setText(value)
         editText.setSelection(editText.text?.length ?: 0)
         lastProgrammaticText = value
-        sendTextButton.isEnabled = state == TranscriptionState.TEXT && value.isNotBlank()
+        updateSendButtonState()
     }
 
     private fun showLanguageSelector(onPicked: (String) -> Unit) {
@@ -647,7 +693,7 @@ internal class MessageInputVoiceTranscriptionOverlay(
         contentView.layoutDirection = hostDirection
 
         val maskView = View(context).apply {
-            setBackgroundColor(c.bgColorMask)
+            setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(android.graphics.Color.BLACK, 0xB3))
             setOnClickListener { popupWindow.dismiss() }
         }
         contentView.addView(
@@ -877,7 +923,8 @@ internal class MessageInputVoiceTranscriptionOverlay(
         val labelToWaveformGap = dp(26)
         val iconToLabelGap = dp(4)
         val sendTextToWaveformGap = dp(24)
-        val bubbleToActionGap = dp(12)
+        // Aligned with iOS (chipRowToActionGap): the recognition bubble sits right above the action row.
+        val bubbleToActionGap = dp(30)
         val bubbleToKeyboardGap = dp(24)
         val bubbleToChipGap = if (showChipRow) dp(8) else 0
         // The chip row sits between the bubble and the action row, so the
@@ -890,7 +937,7 @@ internal class MessageInputVoiceTranscriptionOverlay(
         val sendTextButtonTop = (waveformTop - sendTextToWaveformGap - sendTextButtonSize).coerceAtLeast(0)
         val firstActionTop = minOf(iconButtonTop, sendTextButtonTop)
 
-        val designBubbleTop = dp(549)
+        // iOS has no fixed design top: the bubble always follows the action row (and the keyboard).
         val maxBubbleTopBeforeActions =
             (firstActionTop - bubbleToActionGap - chipBlock - bubbleHeight).coerceAtLeast(0)
         val maxBubbleTopBeforeKeyboard = if (keyboardHeight > 0) {
@@ -899,7 +946,7 @@ internal class MessageInputVoiceTranscriptionOverlay(
             Int.MAX_VALUE
         }
 
-        val bubbleTop = minOf(designBubbleTop, maxBubbleTopBeforeActions, maxBubbleTopBeforeKeyboard)
+        val bubbleTop = minOf(maxBubbleTopBeforeActions, maxBubbleTopBeforeKeyboard)
         return OverlayLayout(
             bubbleTop = bubbleTop,
             chipRowTop = bubbleTop + bubbleHeight + bubbleToChipGap,

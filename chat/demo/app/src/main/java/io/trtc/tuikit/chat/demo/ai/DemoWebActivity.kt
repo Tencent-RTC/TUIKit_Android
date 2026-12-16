@@ -22,8 +22,8 @@ import androidx.activity.OnBackPressedCallback
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
-import io.trtc.tuikit.atomicx.theme.ThemeStore
 import io.trtc.tuikit.chat.demo.common.BaseActivity
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 /**
  * 体验 Demo 的应用内网页：顶部带进度条，用户不离开 App；返回键先回退网页历史。
@@ -45,7 +45,7 @@ class DemoWebActivity : BaseActivity() {
             finish()
             return
         }
-        val colors = ThemeStore.shared(this).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(this).themeState.value.colors
         val density = resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
 

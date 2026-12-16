@@ -1,5 +1,6 @@
 package io.trtc.tuikit.chat.uikit.components.messagelist.ui.popups
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.reactions.MessageReactionPanelPolicy
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 internal object LongPressDimens {
@@ -25,13 +26,28 @@ internal object LongPressDimens {
         return pageIndicatorDotSize(density) + pageIndicatorVerticalPadding(density) * 2
     }
 
-    fun popupItemCellWidth(density: Float): Int = 44.dp(density)
+    // Ardot 02-05 #271:93：5 列 64x64 图标格，卡片左右内边距 8、上下 4。
+    // 窄屏自适应：单元格宽 = min(64dp, (屏宽 − 2×边距 − 2×阴影 − 2×卡片内边距) / 5)，保证整张卡片放得下。
+    fun popupItemCellWidth(density: Float, screenWidthPx: Int = Int.MAX_VALUE): Int {
+        val designWidth = 64.dp(density)
+        if (screenWidthPx == Int.MAX_VALUE) {
+            return designWidth
+        }
+        val available = screenWidthPx -
+            screenMargin(density) * 2 -
+            popupShadowHorizontalPadding(density) * 2 -
+            popupCardHorizontalPadding(density) * 2
+        return min(designWidth, available / COLUMNS).coerceAtLeast(1)
+    }
 
-    fun popupItemCellHeight(density: Float): Int = 56.dp(density)
+    // 气泡卡片左右阴影留白（BubbleMenuLayout 的 shadowPadH）
+    fun popupShadowHorizontalPadding(density: Float): Int = 8.dp(density)
+
+    fun popupItemCellHeight(density: Float): Int = 64.dp(density)
 
     fun popupPageVerticalPadding(density: Float): Int = 4.dp(density) * 2
 
-    fun popupDividerHeight(): Int = 1
+    fun popupDividerHeight(): Int = 0
 
     fun popupPageHeight(rowCount: Int, density: Float): Int {
         val safeRowCount = rowCount.coerceAtLeast(1)
@@ -46,12 +62,30 @@ internal object LongPressDimens {
         return itemCount.coerceIn(1, COLUMNS)
     }
 
-    fun popupCardWidth(columnCount: Int, density: Float): Int {
-        return popupItemCellWidth(density) * columnCount + 4.dp(density) * 2
+    fun popupCardWidth(columnCount: Int, density: Float, screenWidthPx: Int = Int.MAX_VALUE): Int {
+        return popupItemCellWidth(density, screenWidthPx) * columnCount + popupCardHorizontalPadding(density) * 2
     }
 
-    fun cardWidthForColumns(columnCount: Int, density: Float): Int {
-        return popupCardWidth(columnCount, density)
+    fun popupCardHorizontalPadding(density: Float): Int = 8.dp(density)
+
+    // Ardot 02-05 #271:81：顶部快捷表情行高 52，6 个 30pt 表情 + 更多按钮
+    const val QUICK_EMOJI_COUNT = 6
+
+    fun quickEmojiRowHeight(density: Float): Int = 52.dp(density)
+
+    fun quickEmojiSize(density: Float): Int = 30.dp(density)
+
+    // 快捷表情行：6 个表情 + 更多 平分内容宽，表情尺寸不超过单格宽，窄屏同步缩小
+    fun quickEmojiSize(density: Float, rowContentWidthPx: Int): Int {
+        val slotCount = QUICK_EMOJI_COUNT + 1
+        val slotWidth = (rowContentWidthPx - quickEmojiRowHorizontalPadding(density) * 2) / slotCount
+        return min(quickEmojiSize(density), slotWidth).coerceAtLeast(1)
+    }
+
+    fun quickEmojiRowHorizontalPadding(density: Float): Int = 8.dp(density)
+
+    fun cardWidthForColumns(columnCount: Int, density: Float, screenWidthPx: Int = Int.MAX_VALUE): Int {
+        return popupCardWidth(columnCount, density, screenWidthPx)
     }
 
     fun emojiPanelHorizontalPadding(density: Float): Int = 12.dp(density)

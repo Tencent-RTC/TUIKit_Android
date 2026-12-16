@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector android:autoMirrored="true" xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="16dp"
+    android:height="16dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+    <group
+        android:translateX="6"
+        android:translateY="3.6667"
+        android:scaleX="0.6667"
+        android:scaleY="0.6667"
+        >
+        <path
+        android:pathData="M0.7071 -0.7071L7.2071 5.7929Q7.5121 6.0808 7.5 6.5Q7.5121 6.9192 7.2071 7.2071L0.7071 13.7071Q0.4192 14.0121 0 14Q-0.4192 14.0121 -0.7071 13.7071Q-1.0121 13.4192 -1 13Q-1.0121 12.5808 -0.7071 12.2929L5.0858 6.5L-0.7071 0.7071Q-1.0121 0.4192 -1 0Q-1.0121 -0.4192 -0.7071 -0.7071Q-0.4192 -1.0121 0 -1Q0.4192 -1.0121 0.7071 -0.7071Z"
+        android:fillColor="#B2B2B2"
+        />
+    </group>
+</vector>

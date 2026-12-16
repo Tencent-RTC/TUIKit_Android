@@ -17,6 +17,8 @@ import io.trtc.tuikit.chat.uikit.components.messagelist.ui.auxiliary.AuxiliaryTe
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.reactions.MessageReactionBarView
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.readreceipts.MessageReadReceiptIndicatorView
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatMetrics
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 internal data class MessageItemViewHierarchy(
     val timeView: TextView,
@@ -26,6 +28,7 @@ internal data class MessageItemViewHierarchy(
     val leftAvatarView: Avatar,
     val rightAvatarView: Avatar,
     val middleColumn: LinearLayout,
+    val nicknameRow: LinearLayout,
     val nicknameView: TextView,
     val quoteBubbleView: MessageQuoteBubbleView,
     val bubbleRow: MaxWidthLinearLayout,
@@ -53,7 +56,7 @@ internal fun MessageItemView.buildMessageItemViewHierarchy(
     setPadding(horizontalPad, 0, horizontalPad, 0)
 
     val timeView = TextView(context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.tip.size)
         gravity = Gravity.CENTER
         visibility = View.GONE
     }
@@ -97,20 +100,6 @@ internal fun MessageItemView.buildMessageItemViewHierarchy(
         1f
     ))
 
-    val inlineTimeView = TextView(context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-        maxLines = 1
-        ellipsize = TextUtils.TruncateAt.END
-        visibility = View.GONE
-    }
-    mainRow.addView(inlineTimeView, LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.WRAP_CONTENT,
-        LinearLayout.LayoutParams.WRAP_CONTENT
-    ).apply {
-        gravity = Gravity.TOP
-        marginStart = (INLINE_MESSAGE_TIME_MARGIN_START_DP * density).toInt()
-    })
-
     val leftAvatarView = Avatar(context).apply {
         setSize(Avatar.AvatarSize.S)
         visibility = View.GONE
@@ -124,6 +113,7 @@ internal fun MessageItemView.buildMessageItemViewHierarchy(
     })
 
     val middleColumn = LinearLayout(context).apply {
+        clipChildren = false
         orientation = LinearLayout.VERTICAL
         layoutDirection = View.LAYOUT_DIRECTION_LTR
         gravity = Gravity.LEFT
@@ -136,6 +126,19 @@ internal fun MessageItemView.buildMessageItemViewHierarchy(
         )
     )
 
+    val nicknameRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        layoutDirection = View.LAYOUT_DIRECTION_LOCALE
+        gravity = Gravity.CENTER_VERTICAL
+        visibility = View.GONE
+    }
+    middleColumn.addView(nicknameRow, LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.WRAP_CONTENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT
+    ).apply {
+        bottomMargin = (4 * density).toInt()
+    })
+
     val nicknameView = TextView(context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         maxLines = 1
@@ -144,14 +147,26 @@ internal fun MessageItemView.buildMessageItemViewHierarchy(
         visibility = View.GONE
         MessageListTouchTargetTags.mark(this)
     }
-    middleColumn.addView(nicknameView, LinearLayout.LayoutParams(
+    nicknameRow.addView(nicknameView, LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.WRAP_CONTENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT,
+        1f
+    ))
+
+    val inlineTimeView = TextView(context).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        maxLines = 1
+        visibility = View.GONE
+    }
+    nicknameRow.addView(inlineTimeView, LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.WRAP_CONTENT,
         LinearLayout.LayoutParams.WRAP_CONTENT
     ).apply {
-        bottomMargin = (4 * density).toInt()
+        marginStart = (INLINE_MESSAGE_TIME_MARGIN_START_DP * density).toInt()
     })
 
     val bubbleRow = MaxWidthLinearLayout(context).apply {
+        clipChildren = false
         orientation = LinearLayout.HORIZONTAL
         layoutDirection = View.LAYOUT_DIRECTION_LTR
         gravity = Gravity.LEFT or Gravity.BOTTOM
@@ -160,6 +175,20 @@ internal fun MessageItemView.buildMessageItemViewHierarchy(
         LinearLayout.LayoutParams.WRAP_CONTENT,
         LinearLayout.LayoutParams.WRAP_CONTENT
     ))
+
+    val reactionBarView = MessageReactionBarView(context).apply {
+        visibility = View.GONE
+        MessageListTouchTargetTags.mark(this)
+    }
+    middleColumn.addView(
+        reactionBarView,
+        LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = (REACTION_BAR_TOP_MARGIN_DP * density).toInt()
+        }
+    )
 
     val quoteBubbleView = MessageQuoteBubbleView(context).apply {
         visibility = View.GONE
@@ -186,8 +215,9 @@ internal fun MessageItemView.buildMessageItemViewHierarchy(
         )
     }
     val sendFailIcon = TextView(context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.summary.size)
         typeface = Typeface.DEFAULT_BOLD
+        includeFontPadding = false
         gravity = Gravity.CENTER
         text = "!"
         visibility = View.GONE
@@ -204,8 +234,8 @@ internal fun MessageItemView.buildMessageItemViewHierarchy(
         Gravity.CENTER
     ))
     statusContainer.addView(sendFailIcon, FrameLayout.LayoutParams(
-        (14 * density).toInt(),
-        (14 * density).toInt(),
+        (SEND_FAIL_ICON_SIZE_DP * density).toInt(),
+        (SEND_FAIL_ICON_SIZE_DP * density).toInt(),
         Gravity.CENTER
     ))
     statusContainer.addView(readReceiptIndicatorView, FrameLayout.LayoutParams(
@@ -246,7 +276,8 @@ internal fun MessageItemView.buildMessageItemViewHierarchy(
         screenWidth = screenWidth,
         maxRowWidth = maxRowWidth,
         extraWidth = if (isAvatarVisible) 0 else avatarAreaPx,
-        fillAvailableWidth = fillAvailableWidth
+        fillAvailableWidth = fillAvailableWidth,
+        designMaxWidth = ChatMetrics.px(ChatMetrics.CHAT_BUBBLE_MAX_W + ChatMetrics.CHAT_BUBBLE_TAIL_W)
     )
     bubbleRow.maxWidth = maxRowWidth
     bubbleContainer.maxWidth = maxBubbleWidth
@@ -263,17 +294,17 @@ internal fun MessageItemView.buildMessageItemViewHierarchy(
 
     val auxiliaryTextBubbleView = AuxiliaryTextBubbleView(context).apply {
         visibility = View.GONE
+        maxWidth = if (fillAvailableWidth) {
+            maxBubbleWidth
+        } else {
+            (maxBubbleWidth - ChatMetrics.px(ChatMetrics.CHAT_BUBBLE_TAIL_W)).coerceAtLeast(0)
+        }
         MessageListTouchTargetTags.mark(this)
     }
     middleColumn.addView(auxiliaryTextBubbleView, LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.WRAP_CONTENT,
         LinearLayout.LayoutParams.WRAP_CONTENT
     ))
-
-    val reactionBarView = MessageReactionBarView(context).apply {
-        visibility = View.GONE
-        MessageListTouchTargetTags.mark(this)
-    }
 
     val violationView = TextView(context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -307,6 +338,7 @@ internal fun MessageItemView.buildMessageItemViewHierarchy(
         leftAvatarView = leftAvatarView,
         rightAvatarView = rightAvatarView,
         middleColumn = middleColumn,
+        nicknameRow = nicknameRow,
         nicknameView = nicknameView,
         quoteBubbleView = quoteBubbleView,
         bubbleRow = bubbleRow,

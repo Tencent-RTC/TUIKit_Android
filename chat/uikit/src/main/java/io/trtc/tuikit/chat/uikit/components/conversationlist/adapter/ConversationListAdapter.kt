@@ -25,6 +25,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
@@ -37,25 +38,22 @@ import io.trtc.tuikit.chat.uikit.components.conversationlist.utils.needShowNotRe
 import io.trtc.tuikit.chat.uikit.components.emojipicker.EmojiSpanHelper
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.CallStreamMediaType
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.MessageListMessageSummaryFormatter
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
 import io.trtc.tuikit.atomicxcore.api.conversation.ConversationInfo
 import io.trtc.tuikit.atomicxcore.api.conversation.GroupAtType
 import io.trtc.tuikit.atomicxcore.api.conversation.ReceiveMessageOption
 import io.trtc.tuikit.atomicxcore.api.message.MessageStatus
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatFontTokens
 
 internal fun resolveConversationAvatarBadge(conversation: ConversationInfo): Avatar.AvatarBadge {
     val isReceiveMessage = conversation.receiveOption == ReceiveMessageOption.RECEIVE
     return when {
         conversation.isUnread && conversation.needShowBadge -> {
-            val count = conversation.unreadCount
-            if (count > 0) {
-                val badgeText = if (count > 99) "99+" else count.toString()
-                Avatar.AvatarBadge.Text(badgeText)
-            } else {
-                Avatar.AvatarBadge.Dot
-            }
+            val count = maxOf(conversation.unreadCount, 1)
+            val badgeText = if (count > 99) "99+" else count.toString()
+            Avatar.AvatarBadge.Text(badgeText)
         }
         !isReceiveMessage && conversation.isUnread -> Avatar.AvatarBadge.Dot
         else -> Avatar.AvatarBadge.None
@@ -68,8 +66,8 @@ class ConversationListAdapter(
     private val onItemLongClick: (ConversationInfo, View) -> Unit = { _, _ -> }
 ) : ListAdapter<ConversationInfo, ConversationListAdapter.ConversationViewHolder>(DIFF) {
 
-    private val themeStore = ThemeStore.shared(context)
-    private val colors: ColorTokens get() = themeStore.themeState.value.currentTheme.tokens.color
+    private val themeStore = ChatThemeStore.shared(context)
+    private val colors: ChatColorTokens get() = themeStore.themeState.value.colors
     private val summaryFormatter = MessageListMessageSummaryFormatter()
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ConversationViewHolder {
@@ -118,7 +116,7 @@ class ConversationListAdapter(
             }
 
             itemLayout.setOnLongClickListener {
-                itemLayout.setHighlighted(true, colors)
+                itemLayout.setHighlighted(true, this@ConversationListAdapter.colors)
                 onItemLongClick(conversation, itemLayout)
                 true
             }
@@ -201,8 +199,8 @@ class ConversationItemLayout(context: Context) : FrameLayout(context) {
         contentRow.addView(middleColumn)
 
         titleView = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            typeface = Typeface.DEFAULT
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ITEM_FONTS.body.size)
+            typeface = ITEM_FONTS.body.typeface
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             textDirection = View.TEXT_DIRECTION_LOCALE
             maxLines = 1
@@ -213,7 +211,7 @@ class ConversationItemLayout(context: Context) : FrameLayout(context) {
         ))
 
         val spacerTitle = View(context)
-        middleColumn.addView(spacerTitle, LinearLayout.LayoutParams(0, dp2px(context, 2f)))
+        middleColumn.addView(spacerTitle, LinearLayout.LayoutParams(0, dp2px(context, 3f)))
 
         val subtitleRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -245,7 +243,7 @@ class ConversationItemLayout(context: Context) : FrameLayout(context) {
         ).apply { marginEnd = dp2px(context, 4f) })
 
         subtitleView = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ITEM_FONTS.summary.size)
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             textDirection = View.TEXT_DIRECTION_LOCALE
             maxLines = 1
@@ -268,7 +266,7 @@ class ConversationItemLayout(context: Context) : FrameLayout(context) {
         ))
 
         timeView = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ITEM_FONTS.caption.size)
             textAlignment = View.TEXT_ALIGNMENT_VIEW_END
             textDirection = View.TEXT_DIRECTION_LOCALE
         }
@@ -278,7 +276,7 @@ class ConversationItemLayout(context: Context) : FrameLayout(context) {
 
         muteIcon = ImageView(context).apply {
             visibility = GONE
-            setImageDrawable(context.getDrawable(R.drawable.conversation_list_not_receive_icon)?.apply {
+            setImageDrawable(context.getDrawable(R.drawable.chat_ic_conversation_mute)?.apply {
                 isAutoMirrored = true
             })
         }
@@ -291,7 +289,7 @@ class ConversationItemLayout(context: Context) : FrameLayout(context) {
 
     fun bindConversation(
         conversation: ConversationInfo,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         context: Context,
         summaryFormatter: MessageListMessageSummaryFormatter = MessageListMessageSummaryFormatter()
     ) {
@@ -312,15 +310,15 @@ class ConversationItemLayout(context: Context) : FrameLayout(context) {
 
     fun bindTheme(
         conversation: ConversationInfo,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         context: Context,
         summaryFormatter: MessageListMessageSummaryFormatter = MessageListMessageSummaryFormatter()
     ) {
         setBackgroundColor(
-            if (conversation.isPinned) colors.bgColorInput else colors.bgColorTopBar
+            if (conversation.isPinned) colors.listColorFocused else colors.listColorDefault
         )
         titleView.setTextColor(colors.textColorPrimary)
-        subtitleView.setTextColor(colors.textColorSecondary)
+        subtitleView.setTextColor(colors.textColorSummary)
         val rawSubtitle = buildSubtitle(conversation, colors, context, summaryFormatter)
         val fallbackSubtitle = buildSubtitle(
             conversation, colors, context, summaryFormatter, EmojiSpanHelper::replaceEmojiKeysWithNames
@@ -333,24 +331,26 @@ class ConversationItemLayout(context: Context) : FrameLayout(context) {
                 subtitleView.text = spanned
             }
         }
-        timeView.setTextColor(colors.textColorSecondary)
+        timeView.setTextColor(colors.textColorDisable)
         bindMuteIcon(conversation, colors)
         bindSendStatus(conversation, colors)
     }
 
-    fun setHighlighted(highlighted: Boolean, colors: ColorTokens) {
-        if (highlighted) {
-            highlightOverlay.color = Color.argb(20, 0, 0, 0)
-        } else {
-            highlightOverlay.color = Color.TRANSPARENT
-        }
+    fun setHighlighted(highlighted: Boolean, colors: ChatColorTokens) {
+        highlightOverlay.color = if (highlighted) pressedOverlay(colors) else Color.TRANSPARENT
+    }
+
+    private fun pressedOverlay(colors: ChatColorTokens): Int {
+        val surface = (background as? ColorDrawable)?.color ?: colors.listColorDefault
+        val dark = ColorUtils.calculateLuminance(surface) < 0.5
+        return if (dark) Color.argb(34, 255, 255, 255) else Color.argb(20, 0, 0, 0)
     }
 
     private fun bindAvatarBadge(conversation: ConversationInfo) {
         avatar.setBadge(resolveConversationAvatarBadge(conversation))
     }
 
-    private fun bindMuteIcon(conversation: ConversationInfo, colors: ColorTokens) {
+    private fun bindMuteIcon(conversation: ConversationInfo, colors: ChatColorTokens) {
         if (conversation.needShowNotReceiveIcon) {
             muteIcon.setColorFilter(colors.textColorDisable, PorterDuff.Mode.SRC_IN)
             muteIcon.visibility = VISIBLE
@@ -359,7 +359,7 @@ class ConversationItemLayout(context: Context) : FrameLayout(context) {
         }
     }
 
-    private fun bindSendStatus(conversation: ConversationInfo, colors: ColorTokens) {
+    private fun bindSendStatus(conversation: ConversationInfo, colors: ChatColorTokens) {
         val lastMsg = conversation.lastMessage
         when (lastMsg?.status) {
             MessageStatus.SEND_FAIL, MessageStatus.VIOLATION -> {
@@ -370,7 +370,7 @@ class ConversationItemLayout(context: Context) : FrameLayout(context) {
             }
             MessageStatus.SENDING -> {
                 sendFailIcon.visibility = GONE
-                sendingIndicator.indeterminateTintList = ColorStateList.valueOf(colors.textColorAntiSecondary)
+                sendingIndicator.indeterminateTintList = ColorStateList.valueOf(colors.textColorSecondary)
                 sendingIndicator.visibility = VISIBLE
             }
             else -> {
@@ -382,7 +382,7 @@ class ConversationItemLayout(context: Context) : FrameLayout(context) {
 
     private fun buildSubtitle(
         conversation: ConversationInfo,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         context: Context,
         summaryFormatter: MessageListMessageSummaryFormatter,
         transform: (String) -> String = { it }
@@ -435,7 +435,7 @@ class ConversationItemLayout(context: Context) : FrameLayout(context) {
 
     private fun SpannableStringBuilder.appendCallIconSpan(
         context: Context,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         mediaType: CallStreamMediaType
     ) {
         val iconRes = when (mediaType) {
@@ -478,7 +478,7 @@ class ConversationItemLayout(context: Context) : FrameLayout(context) {
         }
     }
 
-    private fun SpannableStringBuilder.appendErrorText(colors: ColorTokens, text: String) {
+    private fun SpannableStringBuilder.appendErrorText(colors: ChatColorTokens, text: String) {
         if (text.isEmpty()) return
         val start = length
         append(text)
@@ -537,3 +537,4 @@ fun dp2px(context: Context, dpValue: Float): Int {
     ).toInt()
 }
 
+private val ITEM_FONTS = ChatFontTokens()

@@ -1,7 +1,6 @@
 package io.trtc.tuikit.chat.demo.settings
 
 import io.trtc.tuikit.chat.demo.common.BaseActivity
-
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -19,14 +18,11 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import io.trtc.tuikit.atomicx.common.permission.PermissionCallback
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.app.R
 import io.trtc.tuikit.chat.uikit.components.ai.AiMediaProcessManager
 import io.trtc.tuikit.chat.uikit.components.ai.tts.VoiceMessageConfig
@@ -42,10 +38,15 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.util.Locale
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatAlertDialog
+import io.trtc.tuikit.chat.uikit.components.widgets.cancelButton
+import io.trtc.tuikit.chat.uikit.components.widgets.confirmButton
 
 class VoiceCloneActivity : BaseActivity() {
 
-    private val themeStore by lazy { ThemeStore.shared(this) }
+    private val themeStore by lazy { ChatThemeStore.shared(this) }
     private var activityScope: CoroutineScope? = null
 
     private lateinit var rootContainer: LinearLayout
@@ -77,11 +78,11 @@ class VoiceCloneActivity : BaseActivity() {
     private var stopping = false
     private var submitting = false
     private var recordedPath: String? = null
-    private var successDialog: AlertDialog? = null
+    private var successDialog: ChatAlertDialog? = null
     private var keyboardBottomInset = 0
     private var systemBottomInset = 0
 
-    private lateinit var colors: ColorTokens
+    private lateinit var colors: ChatColorTokens
 
     companion object {
         private const val MIN_CLONE_MS = 3000
@@ -101,7 +102,7 @@ class VoiceCloneActivity : BaseActivity() {
         configureSoftInputMode()
         setContentView(R.layout.demo_activity_voice_clone)
 
-        colors = themeStore.themeState.value.currentTheme.tokens.color
+        colors = themeStore.themeState.value.colors
 
         rootContainer = findViewById(R.id.demo_voiceCloneRoot)
         headerContainer = findViewById(R.id.demo_chatHeaderContainer)
@@ -136,12 +137,13 @@ class VoiceCloneActivity : BaseActivity() {
             )
         )
 
-        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { _, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             keyboardBottomInset = ime.bottom
             systemBottomInset = systemBars.bottom
-            view.updatePadding(top = systemBars.top)
+            // 状态栏区域由标题栏背景铺满，与标题栏同色
+            headerContainer.updatePadding(top = systemBars.top)
             scrollView.updatePadding(bottom = maxOf(systemBars.bottom, ime.bottom))
             if (ime.bottom > systemBars.bottom) {
                 scrollInputAboveKeyboard()
@@ -196,7 +198,7 @@ class VoiceCloneActivity : BaseActivity() {
         activityScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         activityScope?.launch {
             themeStore.themeState.collectLatest { state ->
-                colors = state.currentTheme.tokens.color
+                colors = state.colors
                 applyColors(colors)
             }
         }
@@ -214,7 +216,6 @@ class VoiceCloneActivity : BaseActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        successDialog?.setOnDismissListener(null)
         successDialog?.dismiss()
         successDialog = null
         if (AudioRecorder.isRecording()) {
@@ -387,46 +388,40 @@ class VoiceCloneActivity : BaseActivity() {
     }
 
     private fun showTooShortDialog() {
-        AlertDialog.Builder(this, dialogThemeRes())
-            .setTitle(getString(R.string.demo_voice_clone_too_short_title))
-            .setMessage(getString(R.string.demo_voice_clone_too_short_message))
-            .setPositiveButton(getString(R.string.demo_about_confirm)) { dialog, _ -> dialog.dismiss() }
-            .show()
+        ChatAlertDialog(this).apply {
+            init {
+                title = getString(R.string.demo_voice_clone_too_short_title)
+                content = getString(R.string.demo_voice_clone_too_short_message)
+                confirmButton(getString(R.string.demo_about_confirm))
+            }
+            show()
+        }
     }
 
     private fun showSuccessDialog() {
         successDialog?.dismiss()
-        successDialog = AlertDialog.Builder(this, dialogThemeRes())
-            .setTitle(getString(R.string.demo_voice_clone_success_title))
-            .setMessage(getString(R.string.demo_voice_clone_success_message))
-            .setCancelable(true)
-            .setPositiveButton(getString(R.string.demo_about_confirm)) { dialog, _ ->
-                dialog.dismiss()
-            }
-            .create()
-            .apply {
-                setCanceledOnTouchOutside(true)
-                setOnDismissListener {
-                    successDialog = null
-                    if (!isFinishing && !isDestroyed) {
-                        finish()
-                    }
+        val dialog = ChatAlertDialog(this)
+        successDialog = dialog
+        dialog.init {
+            title = getString(R.string.demo_voice_clone_success_title)
+            content = getString(R.string.demo_voice_clone_success_message)
+            confirmButton(getString(R.string.demo_about_confirm)) { _ ->
+                successDialog = null
+                if (!isFinishing && !isDestroyed) {
+                    finish()
                 }
-                show()
-                window?.decorView?.postDelayed({
-                    if (isShowing) {
-                        dismiss()
-                    }
-                }, SUCCESS_DIALOG_AUTO_DISMISS_MS)
             }
-    }
-
-    private fun dialogThemeRes(): Int {
-        return if (isColorLight(colors.bgColorOperate)) {
-            androidx.appcompat.R.style.Theme_AppCompat_Light_Dialog_Alert
-        } else {
-            androidx.appcompat.R.style.Theme_AppCompat_Dialog_Alert
         }
+        dialog.show()
+        window?.decorView?.postDelayed({
+            if (successDialog === dialog && dialog.isShowing()) {
+                dialog.dismiss()
+                successDialog = null
+                if (!isFinishing && !isDestroyed) {
+                    finish()
+                }
+            }
+        }, SUCCESS_DIALOG_AUTO_DISMISS_MS)
     }
 
     private fun updateTimer(durationMs: Int) {
@@ -464,13 +459,13 @@ class VoiceCloneActivity : BaseActivity() {
         recordIcon.imageTintList = ColorStateList.valueOf(colors.textColorButton)
     }
 
-    private fun applyColors(colors: ColorTokens) {
+    private fun applyColors(colors: ChatColorTokens) {
         rootContainer.setBackgroundColor(colors.bgColorOperate)
         scrollView.setBackgroundColor(colors.bgColorOperate)
-        headerContainer.setBackgroundColor(colors.bgColorOperate)
+        headerContainer.setBackgroundColor(colors.bgColorTopBar)
         tvTitle.setTextColor(colors.textColorPrimary)
-        btnBack.imageTintList = ColorStateList.valueOf(colors.textColorSecondary)
-        headerDivider.setBackgroundColor(colors.strokeColorPrimary)
+        btnBack.imageTintList = ColorStateList.valueOf(colors.textColorPrimary)
+        headerDivider.visibility = View.GONE
 
         tvTip.setTextColor(colors.textColorSecondary)
         tvReadingTitle.setTextColor(colors.textColorPrimary)

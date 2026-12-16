@@ -12,7 +12,6 @@ import androidx.recyclerview.widget.RecyclerView
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.chat.uikit.components.search.utils.displayName
 import io.trtc.tuikit.chat.uikit.components.search.viewmodel.SearchMessageViewModel
-import io.trtc.tuikit.atomicx.theme.ThemeStore
 import io.trtc.tuikit.atomicxcore.api.search.MessageSearchResultItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 class SearchMessagePage(
     context: Context,
@@ -33,7 +33,7 @@ class SearchMessagePage(
     private val headerText: TextView
     private var viewScope: CoroutineScope? = null
     private var searchQuery = ""
-    private val themeStore = ThemeStore.shared(context)
+    private val themeStore = ChatThemeStore.shared(context)
 
     var onConversationClick: ((MessageSearchResultItem) -> Unit)? = null
     var onQueryChange: ((String) -> Unit)? = null
@@ -49,7 +49,7 @@ class SearchMessagePage(
         addView(searchBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         headerText = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.pageTitle.size)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             text = context.getString(R.string.search_category_chat_record)
             val dp16 = dpToPx(16)
@@ -67,7 +67,7 @@ class SearchMessagePage(
         addView(loadingView)
 
         emptyText = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.action.size)
             text = context.getString(R.string.search_cannot_found_chat_record)
             gravity = Gravity.CENTER
             val dp16 = dpToPx(16)
@@ -179,7 +179,7 @@ class SearchMessagePage(
     }
 
     private fun applyTheme() {
-        val colors = themeStore.themeState.value.currentTheme.tokens.color
+        val colors = themeStore.themeState.value.colors
         setBackgroundColor(colors.bgColorOperate)
         headerText.setTextColor(colors.textColorPrimary)
         emptyText.setTextColor(colors.textColorSecondary)
@@ -204,7 +204,7 @@ private class MessageListAdapter(
     override fun getItemCount() = messages.size
 
     override fun onBindViewHolder(holder: VH, position: Int) {
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
         holder.view.bindMessage(messages[position], keywords, colors, context) {
             onClick(messages[position])
         }

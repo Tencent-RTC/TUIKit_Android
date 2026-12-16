@@ -21,3 +21,7 @@ plugins {
     id("org.jetbrains.kotlin.android") apply false
     id("com.android.library") apply false
 }
+
+extra["atomicxCoreSdk"] = "io.trtc.uikit:atomicx-core:5.4.1.131"
+extra["imSdk"] = "com.tencent.imsdk:imsdk-plus:9.2.7954"
+extra["liteavSdk"] = "com.tencent.liteav:LiteAVSDK_Professional:13.6.0.20747"

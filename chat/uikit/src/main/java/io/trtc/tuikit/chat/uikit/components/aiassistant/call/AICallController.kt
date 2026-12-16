@@ -18,15 +18,17 @@ import io.trtc.tuikit.chat.uikit.components.aiassistant.AIConstants
 import io.trtc.tuikit.chat.uikit.components.aiassistant.audio.AsrBargeIn
 import io.trtc.tuikit.chat.uikit.components.aiassistant.audio.AsrSession
 import io.trtc.tuikit.chat.uikit.components.aiassistant.audio.AudioPlaybackEngine
-import io.trtc.tuikit.chat.uikit.components.aiassistant.audio.EnergyVad
 import io.trtc.tuikit.chat.uikit.components.aiassistant.audio.SystemOpusDecoder
-import io.trtc.tuikit.chat.uikit.components.aiassistant.audio.PreRollBuffer
 import io.trtc.tuikit.chat.uikit.components.aiassistant.audio.TtsDecodeWorker
 import io.trtc.tuikit.chat.uikit.components.aiassistant.audio.TtsSession
 import io.trtc.tuikit.chat.uikit.components.messageinput.asr.AsrServiceError
 import io.trtc.tuikit.chat.uikit.components.messageinput.asr.RealtimeAsrAudioCapture
+import kotlin.math.sqrt
 
 private const val TAG = "AICallController"
+
+/** [AICallController] 记住的作废回复 msgID 上限 */
+private const val MAX_ABANDONED_MSG_IDS = 16
 
 /**
  * 通话页的状态机与全链路编排。
@@ -35,15 +37,16 @@ private const val TAG = "AICallController"
  * 也是唯一把 audio/ 下那些互不认识的单元串起来的地方。
  *
  * 麦克风和 ASR 会话都常开：LISTENING / THINKING / SPEAKING 都把麦上音频送上去。
- * 断句仍用本地能量 VAD；播放期打断优先看 ASR 有没有吐出不像当前 TTS 的新文本，
- * 能量门限只作备份。静音、暂停、挂断才会 stopRealtimeTranscriber。
+ * 断句看 ASR 回包的 sliceType：某一句到了 sliceType=2（稳态）就把它及之前的句子发出去。
+ * 思考 / 播放期间用户开口一律打断本轮回复，判据是 ASR 吐出了不像当前 TTS 回声的新文本。
+ * 静音、暂停、挂断才会 stopRealtimeTranscriber。
  *
  * ## 线程模型
  *
  * 只有两条线程会进到这个类里：
  * - **主线程**：所有公开方法、所有 `Callbacks` 之外的回调、`AsrSession` / `TtsSession`
  *   的全部调用。
- * - **采集线程**：[RealtimeAsrAudioCapture] 的 PCM / Opus 回调，以及 [onAudioFrame] 里的 VAD。
+ * - **采集线程**：[RealtimeAsrAudioCapture] 的 PCM / Opus 回调，以及 [onAudioFrame] 里的音量计算。
  *
  * 播放线程是 [AudioPlaybackEngine] 内部的，它只会通过 `onFinished` 回调碰到这里；
  * TTS 音频的解码线程是 [TtsDecodeWorker] 内部的，它只会通过 `onChunkDecoded` 回调碰到这里。
@@ -77,33 +80,22 @@ class AICallController(
          */
         fun onAsrServiceUnavailable()
 
+        /** 声纹注册完成，之后只响应当前说话人。主线程回调。 */
+        fun onVoiceprintEnrolled()
+
         /** 调试浮层用的事件行。采集线程也可能来，实现方要切主线程。 */
         fun onDebugLog(line: String)
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    /** 采集线程写、主线程只读观测量；跨线程语义由 [EnergyVad] 自己保证。 */
-    private val vad = EnergyVad(
-        frameDurationMs = AIConstants.FRAME_DURATION_MS,
-        calibrationFrames = (AIConstants.NOISE_CALIBRATION_MS / AIConstants.FRAME_DURATION_MS).toInt(),
-        minNoiseFloor = AIConstants.VAD_MIN_NOISE_FLOOR
-    )
-
     private val messageInputStore = MessageInputStore.create("c2c_$robotUserId")
-
-    /**
-     * 打断前后的音频暂存。**本类里唯一被两条线程同时碰的容器**（采集线程写、主线程取），
-     * 所以它自己带锁，不靠下面那套 `@Volatile` + 单向所有权的约定——详见 [PreRollBuffer]。
-     */
-    private val preRoll = PreRollBuffer(AIConstants.PRE_ROLL_MAX_PACKETS)
 
     // ------------------------------------------------ 跨线程字段：必须 @Volatile
     //
-    // 下面这些字段主线程写、采集线程读（或反之）。没有 volatile 就没有可见性保证，
-    // 两个方向都会出事：主线程切到 SPEAKING 之后采集线程若仍看到 LISTENING，会继续
-    // 把音频推给 ASR——推的正是 AI 自己的声音；反过来切回 LISTENING 后采集线程若仍
-    // 看到 THINKING，用户整轮说话会被静默丢弃，表现为「说了没反应」。
+    // 下面这些字段主线程写、采集线程读（或反之）。没有 volatile 就没有可见性保证：
+    // 采集线程靠 [state] / [muted] 决定这一包要不要上行、音量动画取哪一路，
+    // 读到旧值会在 IDLE 后多推几包。
 
     @Volatile
     private var state = AICallState.IDLE
@@ -114,32 +106,10 @@ class AICallController(
     /**
      * 麦克风静音。主线程写、采集线程在 [onAudioFrame] 的第一道守卫上读。
      *
-     * 静音期间整帧直接丢弃：不喂 VAD、不编码、也不上行。[EnergyVad] 因此不会再收到任何
-     * 帧，两条累积冻结在静音那一刻——不必在这里补 `vad.reset()`，解除静音走的
-     * [enterListening] 里就有，而且冻结期间状态是 IDLE，没有任何判定会去读它们。
+     * 静音期间整帧直接丢弃：不算音量、不编码、也不上行。
      */
     @Volatile
     private var muted = false
-
-    /**
-     * [sentences] 是否已有非空文本。断句是「静音 800ms **且** 本轮已有文本」的与门，
-     * 后半个条件要在采集线程上判，而 [sentences] 是主线程独占的 TreeMap，不能跨线程读
-     * （边读边被 put / clear 会抛 ConcurrentModificationException 或读到半截结果）。
-     * 所以在主线程把结论落到这个标志上，采集线程只读它。
-     */
-    @Volatile
-    private var hasRecognizedText = false
-
-    /**
-     * 打断已判定、新 ASR 会话还没起来的那段窗口（状态是 THINKING，几百毫秒）。
-     * 主线程写（[bargeIn] 置起，[takePreRoll] / [discardPreRoll] 落下），采集线程在
-     * [onAudioFrame] 上读，用来决定这段窗口里还要不要继续往 [preRoll] 里塞。
-     *
-     * 没有它的话这段窗口的音频会被直接丢掉，用户正说在兴头上的半句话就断在这里——那是
-     * pre-roll 本来要修的同一个毛病，只是换了个位置发生。
-     */
-    @Volatile
-    private var preRollActive = false
 
     /**
      * 主线程赋值，采集线程在 [onAudioFrame] 里读 `currentLevel` 驱动光球。
@@ -198,24 +168,53 @@ class AICallController(
     /** 本轮已入队的 TTS 音频总时长，给 SPEAKING 看门狗估播完所需时间的上界 */
     private var enqueuedAudioMs = 0L
 
-    /** 本轮 ASR 的识别结果：chunkIndex -> 该句最新完整文本（覆盖式，不是增量） */
+    /**
+     * 还没发出去的识别结果：chunkIndex -> 该句最新完整文本（覆盖式，不是增量）。
+     *
+     * 负数 key 是上一个 ASR 会话遗留、尚未定稿的句子（见 [carryOverSentences]）：新会话的
+     * chunkIndex 从 0 重新编号，挪到负数区间才能保持「旧句在前、新句在后」的顺序。
+     */
     private val sentences = sortedMapOf<Int, String>()
 
-    /**
-     * ASR 收尾窗口的代数，每开一次窗 +1。stopRealtimeTranscriber 的完成回调与超时任务各自捕获开窗时的代数，
-     * 对不上就说明这一次收尾早已被取消或已经结束，自行退场。
-     *
-     * 与 [AsrSession] 内部那套启动代数是两回事，各管各的一段生命周期，不要合并：
-     * 那一套管的是「startRealtimeTranscriber 请求有没有过期」，这一套管的是「这次收尾还算不算数」。
-     * 只在主线程上读写。
-     */
-    private var drainGeneration = 0
+    /** 已被接纳进 [sentences] 且收到 sliceType=2（稳态）、但还没发出去的最大 index，-1 表示没有。 */
+    private var stableUpTo = -1
 
     /**
-     * 收尾窗口的超时任务，非 null 即表示**窗口开着**——[handleAsrResponse] 靠它放行迟到的
-     * 识别结果。只在主线程上读写。
+     * 当前 ASR 会话里已经发给机器人的最大 chunkIndex，-1 表示还没发过。
+     *
+     * 后台会对同一句重推（非 final 包不参与 IMSDK 的 ACK 去重，网关重推、乱序都会再到一次），
+     * index 不大于它的回包一律丢掉，否则已发出的句子会被塞回 [sentences] 再发一遍。
+     * 新会话 index 从 0 重来，所以换会话时归 -1。
      */
-    private var drainTimeout: Runnable? = null
+    private var committedChunkCeiling = -1
+
+    /**
+     * 已发出问题、还在等机器人这一轮的回复消息。只有这时到达的新流式消息才认作本轮回复。
+     * 收到第一条回复消息、或本轮被放弃时落下。
+     */
+    private var awaitingReply = false
+
+    /**
+     * 已作废回复的 msgID。打断 / 超时 / 静音之后服务端仍会继续推这条消息的增量，
+     * 不挡掉的话旧回答会继续刷字幕，甚至在下一轮 THINKING 里被当成新回复去起 TTS。
+     */
+    private val abandonedMsgIds = LinkedHashSet<String>()
+
+    /**
+     * 当前绑定回复消息的 timestamp（服务端创建时间，流式增量不会改它），本轮还没绑定回复时为 -1。
+     * 用来在 [staleReplyPossible] 时判断新到的回复是不是更新的那一条，见 [handleStreamMessage]。
+     */
+    private var boundReplyTimestamp = -1L
+
+    /**
+     * 上一次正常结束一轮之后，有问题在还没收到回复时就被放弃了（思考态被打断、静音、暂停、超时）。
+     *
+     * 这时服务端仍会为那个问题回一条消息，而且可能在下一个问题发出之后才到——客户端分不清
+     * 它回答的是哪一句。规则是「新的顶掉旧的」：本轮已绑定回复后，再来一条 timestamp 更大的
+     * 回复就改播它。只在这个标志为 true 时启用，正常一问一答的轮次不受影响。
+     * 某一轮正常播完（或纯文本收完）时落下。
+     */
+    private var staleReplyPossible = false
 
     /**
      * 刚调了 [AsrSession.start]、等 onStarted 把状态切到 LISTENING。
@@ -223,10 +222,7 @@ class AICallController(
      */
     private var awaitingAsrForListening = false
 
-    /**
-     * 上一轮已经发给机器人的用户文本。常开会话里，后台还会对同一句补尾包，
-     * 那些更新不能当成播放期打断。
-     */
+    /** 上一轮已经发给机器人的用户文本，只给调试浮层展示。同句补包的去重靠 [committedChunkCeiling]。 */
     private var committedUserText = ""
 
     /** 已完成的对话，用于文本态展示 */
@@ -295,13 +291,6 @@ class AICallController(
             if (released) {
                 return
             }
-            // 噪声基线是整条链路最容易出问题又最难从现象反推的东西：基线被抬高表现为
-            // 「说话没反应」，压低表现为「乱断句」。raw 与 effective 不等即说明被
-            // minNoiseFloor / maxNoiseFloor 收敛过，此时判定已退化成固定绝对门限。
-            debugI(
-                "vad noise floor: raw=${vad.rawNoiseFloor}, " +
-                    "effective=${vad.effectiveNoiseFloor}, calibrated=${vad.isCalibrated}"
-            )
             startFailed = false
             if (!awaitingAsrForListening) {
                 debugI("asr started, staying in $state (session recovered)")
@@ -312,30 +301,19 @@ class AICallController(
             // 也没有「正在听」这回事。
             if (state == AICallState.SPEAKING || ttsSession.boundMsgId != null) {
                 debugW("asr started but this turn is taken over by TTS, staying in $state")
-                discardPreRoll()
                 if (state == AICallState.THINKING) {
                     mainHandler.removeCallbacks(replyTimeout)
                     mainHandler.postDelayed(replyTimeout, AIConstants.STREAM_REPLY_TIMEOUT_MS)
                 }
                 return
             }
-            val preRollPackets = takePreRoll()
             setState(AICallState.LISTENING)
-            if (preRollPackets.isNotEmpty()) {
-                debugI(
-                    "push pre-roll: ${preRollPackets.size} packets " +
-                        "(${preRollPackets.size * AIConstants.FRAME_DURATION_MS}ms)"
-                )
-                preRollPackets.forEach { asrSession?.pushPacket(it) }
-            }
         }
 
         override fun onStartFailed(code: Int, desc: String) {
             if (released) {
                 return
             }
-            // 会话起不来，没人会消费这段音频了
-            discardPreRoll()
             awaitingAsrForListening = false
             debugE("ASR start failed: $code $desc")
             // 先置标志再切状态：IDLE 的文案要靠它才知道该显示「连接失败，点麦克风重试」
@@ -397,11 +375,10 @@ class AICallController(
         }
 
         asrSession = AsrSession(asrListener)
-        // 首轮不走 enterListening()：此时状态是 IDLE，没有要切出的 SPEAKING，
-        // 而 IDLE 的暗色光球恰好就是「还没开始聆听」的正确呈现。
+        // 首轮不走 enterListening()：此时状态是 IDLE，没有要切出的 SPEAKING 与回复可放弃；
+        // 光球在 IDLE 下就是聆听态的静帧，等会话起来再切 LISTENING。
         awaitingAsrForListening = true
-        // 编码器刚建好，不要立刻 reset：flush/重建会跟 startRealtimeTranscriber 抢 MediaCodec
-        startNewAsrSession(resetEncoder = false)
+        startNewAsrSession()
         AIAssistantControlMessages.enterVoiceCall("c2c_$robotUserId")
         return true
     }
@@ -414,11 +391,9 @@ class AICallController(
         AIAssistantControlMessages.leaveVoiceCall("c2c_$robotUserId")
         mainHandler.removeCallbacks(replyTimeout)
         mainHandler.removeCallbacks(speakingWatchdog)
-        closeDrainWindow()
         // 先停采集再停会话：采集停下来之后就不会再有新的 post 排到主线程上
         capture?.stop()
         capture = null
-        discardPreRoll()
         ttsSession.stop()
         ttsDecoder?.release()
         ttsDecoder = null
@@ -443,8 +418,8 @@ class AICallController(
      * [AsrSession.start] 在 `currentSessionId != null` 时是直接返回的，会话不关掉的话，
      * 解除静音时那次 `start()` 会被静默吞掉，`onStarted()` 永不到达，通话永久停在 THINKING。
      *
-     * 解除静音直接复用 [enterListening]：它顺带把 TTS、播放队列、两个超时、VAD 累积、
-     * 编码器状态一并归位，与「播完一轮」走的是同一条路。
+     * 解除静音直接复用 [enterListening]：它顺带把 TTS、播放队列、两个超时
+     * 一并归位，与「播完一轮」走的是同一条路。
      */
     fun setMuted(newMuted: Boolean) {
         if (released || muted == newMuted) {
@@ -454,7 +429,6 @@ class AICallController(
         debugI("muted -> $newMuted")
         if (newMuted) {
             abandonCurrentReply()
-            discardPreRoll()
             asrSession?.stop()
             awaitingAsrForListening = false
             committedUserText = ""
@@ -476,14 +450,13 @@ class AICallController(
      * 通话抢录音。
      *
      * 退到后台必须走这里而不是放任不管：按 Home 键不触发 AUDIOFOCUS_LOSS，但 Activity
-     * 不可见之后系统就收走麦克风，`AudioRecord.read()` 开始返回全零。那些零帧会被 VAD
-     * 判成静音，若此时已有半句识别文本，800ms 后断句与门成立，半句话就被自动发出去，
+     * 不可见之后系统就收走麦克风，`AudioRecord.read()` 开始返回全零。会话若继续开着，
+     * 已识别的半句话会在后台被定稿发出去（sliceType=2），
      * 接着 TTS 在后台大声外放。
      *
-     * [streamingMsgId] / [hasStartedTTS] 一律不碰，理由见 [enterListening]：本轮作废靠
-     * [abandonCurrentReply] 里的 `ttsSession.stop()` 解绑 `boundMsgId`，在途分片由
-     * [handleTtsResponse] 的 msgID 比对挡掉；提前清这两个字段反而会让迟到的
-     * `onRecvMessageModified` 被当成新一轮，把同一条回答重念一遍。
+     * [streamingMsgId] / [hasStartedTTS] 一律不碰：本轮作废靠 [abandonCurrentReply] 解绑
+     * `boundMsgId` 并把这条消息记进 [abandonedMsgIds]，在途分片与迟到的
+     * `onRecvMessageModified` 分别由 [handleTtsResponse] / [handleStreamMessage] 挡掉。
      */
     fun pause() {
         if (released || pausedExternally) {
@@ -492,7 +465,6 @@ class AICallController(
         pausedExternally = true
         debugI("paused")
         abandonCurrentReply()
-        discardPreRoll()
         asrSession?.stop()
         awaitingAsrForListening = false
         committedUserText = ""
@@ -524,8 +496,6 @@ class AICallController(
         pausedExternally = false
         capture = engine
         debugI("resumed ${engine.effectSummary()}")
-        // 来电这一趟下来环境可能已经完全不同了（换了地方、开过免提），基线重测一遍
-        vad.resetCalibration()
         if (muted) {
             // 静音状态下只把麦克风拿回来，会话等解除静音时再开
             return
@@ -558,6 +528,14 @@ class AICallController(
             onPacket = ::onCapturedPacket,
             onPcmFrame = ::onAudioFrame,
             config = RealtimeAsrAudioCapture.Config.VoiceCommunication,
+            onVoiceprintActive = {
+                debugI("voiceprint denoise active")
+                mainHandler.post {
+                    if (!released) {
+                        callbacks.onVoiceprintEnrolled()
+                    }
+                }
+            },
         )
         return if (engine.start()) engine else null
     }
@@ -584,20 +562,20 @@ class AICallController(
     }
 
     /**
-     * 采集线程回调。VAD 是纯计算，就地做；
+     * 采集线程回调。音量是纯计算，就地做；
      * 任何触碰状态机或主线程独占字段的动作都要 post 回主线程。
      */
     private fun onAudioFrame(pcm: ShortArray) {
         if (released) {
             return
         }
-        // 静音在这里一刀切断，不往下走任何一步：VAD 不喂。
+        // 静音在这里一刀切断，不往下走任何一步。
         // 光球动画不靠这些帧，静音时仍走聆听态呼吸，由 Activity 渲染。
         if (muted) {
             return
         }
         val frameState = state
-        val rms = vad.accept(pcm)
+        val rms = rms(pcm)
         // 播放态用播放引擎的音量，其余状态用麦克风音量。播放态若继续用麦克风，
         // 驱动动画的其实是外放漏进麦克风的、AI 自己的声音。
         val level = if (frameState == AICallState.SPEAKING) {
@@ -610,48 +588,23 @@ class AICallController(
         lastLevel = level
         callbacks.onAudioLevel(level)
 
-        if (frameState == AICallState.LISTENING) {
-            // 与门：静音够久 **且** 本轮已经识别出东西。少了后半个条件，用户还没开口就会被断句
-            if (vad.hasSilenceFor(AIConstants.SILENCE_HOLD_MS) && hasRecognizedText) {
-                mainHandler.post { finishListeningTurn() }
-            }
-        }
     }
 
-    /**
-     * 取走 pre-roll 并关掉捕获窗口，主线程调用。
-     *
-     * 只有真的因为打断而开的会话（[preRollActive]）才拿得到内容；其余情况下顺手清空，
-     * 免得上一次打断的残留跨轮次漏到下一个会话上。
-     *
-     * 置位与取走之间存在一帧的竞态：采集线程可能已经读到 `preRollActive == true` 并在这之后
-     * 才把 packet 追加进去，于是缓冲里留下一个 20ms 的孤儿包。**不做额外同步**是故意的——
-     * 它既不会被推上去（下一次 [takePreRoll] 若 [preRollActive] 为假会先清空），也活不过
-     * 下一次进播放态（`appendFromSpeechOnset` 在说话累积为 0 时清空），为一个 20ms 的包
-     * 给采集线程加一把跨方法的锁不划算。
-     */
-    private fun takePreRoll(): List<ByteArray> {
-        if (!preRollActive) {
-            preRoll.clear()
-            return emptyList()
+    /** 一帧 PCM 的均方根能量，只用来驱动音量动画。 */
+    private fun rms(pcm: ShortArray): Double {
+        if (pcm.isEmpty()) {
+            return 0.0
         }
-        preRollActive = false
-        return preRoll.drain()
-    }
-
-    /** 丢弃 pre-roll：本轮不会再有会话来消费它了。主线程调用。 */
-    private fun discardPreRoll() {
-        preRollActive = false
-        preRoll.clear()
+        var sum = 0.0
+        for (sample in pcm) {
+            sum += sample.toDouble() * sample
+        }
+        return sqrt(sum / pcm.size)
     }
 
     // ---------------------------------------------------------------- ASR
 
-    /**
-     * @param resetEncoder 是否丢弃 Opus 的帧间预测状态。默认 true；**只有打断这条路径传
-     *   false**，见下面的说明。
-     */
-    private fun startNewAsrSession(resetEncoder: Boolean = true) {
+    private fun startNewAsrSession() {
         // 必须先 stop()：[AsrSession.start] 在会话还活着（或还在启动中）时只打一条日志就返回，
         // 而调用方这边状态早已切成 THINKING 且没有任何超时在排队——onStarted() 永不到达，
         // 通话就永久卡死在「思考中…」。触发路径是一条迟到的失败回调（来电 / 网络切换把
@@ -660,17 +613,24 @@ class AICallController(
         // 对空会话 stop() 是廉价的 no-op；对在途的 start，[AsrSession] 的代数令牌会让那个
         // 迟到回调走「已放弃」分支自行 stopRealtimeTranscriber，紧接着的 start() 重新排一次启动超时。
         asrSession?.stop()
-        vad.reset()
-        // 麦克风常开而会话按轮次开关，两轮之间音频不连续。不重置的话，
-        // 这一轮的第一个字会用上一轮末尾的预测状态去编码——而那恰恰是最不该识别错的字。
-        //
-        // 打断是唯一的例外：那一刻音频在物理上是连续的（播放态也在逐帧编码），补推的 pre-roll
-        // 与随后的实时包本就是同一段码流。在中间插一次重置，等于告诉解码端「这里换了一路音频」，
-        // 拼接处会出一段杂音，而那正好压在用户说的第一个字上。
-        if (resetEncoder) {
-            capture?.requestEncoderReset()
-        }
+        carryOverSentences()
         asrSession?.start()
+    }
+
+    /**
+     * 换 ASR 会话（主动重开或被后台结束）时调用：新会话的 chunkIndex 从 0 重来，旧会话的
+     * 编号状态全部作废。还没定稿的旧句子挪到负数 key 上留着，排在新会话所有句子之前，
+     * 等新会话第一句稳态时一起发出——既不和新编号混排，也不把半句话当成定稿强行发出去。
+     */
+    private fun carryOverSentences() {
+        if (sentences.isNotEmpty()) {
+            val leftover = sentences.values.toList()
+            sentences.clear()
+            leftover.forEachIndexed { i, text -> sentences[i - leftover.size] = text }
+            debugI("asr session replaced, carry over \"${joinedText()}\"")
+        }
+        stableUpTo = -1
+        committedChunkCeiling = -1
     }
 
     private fun handleAsrResponse(response: AsrSession.Transcript) {
@@ -679,64 +639,81 @@ class AICallController(
         }
         val session = asrSession ?: return
         val responseId = response.sessionID
-        if (responseId.isNullOrEmpty()) {
+        if (responseId.isNullOrEmpty() || responseId != session.sessionId) {
             return
         }
-        val accepted = when {
-            responseId == session.sessionId -> true
-            drainTimeout != null && responseId == session.drainSessionId -> true
-            else -> false
-        }
-        if (!accepted) {
+        if (response.isFinished) {
+            onAsrSessionFinished(session, response)
             return
         }
-        if (response.isFinished && responseId == session.sessionId) {
-            debugW("ASR session finished remotely, restarting")
-            session.noteRemoteFinished(responseId)
-            if (!muted && !pausedExternally) {
-                val wantListen = state == AICallState.LISTENING || awaitingAsrForListening
-                if (wantListen) {
-                    awaitingAsrForListening = true
-                }
-                session.start()
-            }
-        }
-        val text = response.text.orEmpty()
-        if (text.isEmpty()) {
+        val index = response.chunkIndex
+        if (index <= committedChunkCeiling) {
+            debugI("asr drop committed index $index (ceiling $committedChunkCeiling)")
             return
         }
+        val text = response.text
+        val stable = response.isSentenceStable
         when (state) {
             AICallState.LISTENING -> {
-                sentences[response.chunkIndex] = text
-                hasRecognizedText = true
-                notifyTranscript(pendingUserText = joinedText())
+                if (text.isNotEmpty()) {
+                    sentences[index] = text
+                }
+                // 稳态包文本为空时沿用该 index 最后一次的 partial；该 index 从没被接纳过就不算
+                if (stable && sentences.containsKey(index)) {
+                    stableUpTo = maxOf(stableUpTo, index)
+                    if (commitStableSentences()) {
+                        return
+                    }
+                }
+                if (text.isNotEmpty()) {
+                    notifyTranscript(pendingUserText = joinedText())
+                }
             }
-            AICallState.THINKING -> if (drainTimeout != null) {
-                sentences[response.chunkIndex] = text
-                hasRecognizedText = true
-                notifyTranscript(pendingUserText = joinedText())
-            } else {
-                maybeBargeInFromAsr(response.chunkIndex, text, "thinking")
+            AICallState.THINKING,
+            AICallState.SPEAKING -> if (text.isNotEmpty()) {
+                maybeBargeInFromAsr(index, text, stable)
             }
-            AICallState.SPEAKING -> maybeBargeInFromAsr(response.chunkIndex, text, "speaking")
             AICallState.IDLE -> Unit
         }
     }
 
     /**
-     * 思考/播放态收到 ASR 文本。尾包和 TTS 回声丢掉，剩下的当成用户开口。
+     * 后台结束了当前识别会话（断网、服务端出错等；本地 stop 的会话 sessionId 已置空，到不了这里）。
+     * 无论处在哪个状态都要换会话，旧会话的编号状态由 [carryOverSentences] 了结。
      */
-    private fun maybeBargeInFromAsr(chunkIndex: Int, text: String, where: String) {
+    private fun onAsrSessionFinished(session: AsrSession, response: AsrSession.Transcript) {
+        debugW("ASR session finished remotely, restarting")
+        if (state == AICallState.LISTENING && response.text.isNotEmpty() &&
+            response.chunkIndex > committedChunkCeiling
+        ) {
+            sentences[response.chunkIndex] = response.text
+        }
+        session.noteRemoteFinished(response.sessionID.orEmpty())
+        carryOverSentences()
+        if (!muted && !pausedExternally) {
+            val wantListen = state == AICallState.LISTENING || awaitingAsrForListening
+            if (wantListen) {
+                awaitingAsrForListening = true
+            }
+            session.start()
+        }
+    }
+
+    /**
+     * 思考 / 播放态收到 ASR 文本：回声和零星杂音丢掉，剩下的当成用户开口，两种状态都打断本轮回复。
+     *
+     * @param stable 这一句已到 sliceType=2。打断后回到聆听会立刻把它发出去。
+     */
+    private fun maybeBargeInFromAsr(chunkIndex: Int, text: String, stable: Boolean) {
         val probe = sortedMapOf<Int, String>().apply {
             putAll(sentences)
             put(chunkIndex, text)
         }
         val candidate = probe.values.joinToString(separator = "")
-        val llm = currentLlmText()
+        val where = state.name.lowercase()
         if (!AsrBargeIn.shouldBargeIn(
                 asrText = candidate,
-                committed = committedUserText,
-                llmText = llm,
+                llmText = currentLlmText(),
                 minChars = AIConstants.ASR_BARGE_IN_MIN_CHARS
             )
         ) {
@@ -744,13 +721,10 @@ class AICallController(
             return
         }
         sentences[chunkIndex] = text
-        hasRecognizedText = true
-        val extra = AsrBargeIn.extraBeyondCommitted(candidate, committedUserText)
-        if (extra != null) {
-            sentences.clear()
-            sentences[0] = extra
+        if (stable) {
+            stableUpTo = maxOf(stableUpTo, chunkIndex)
         }
-        debugI("asr barge-in ($where): \"$candidate\" keep=\"${joinedText()}\"")
+        debugI("asr barge-in ($where): \"$candidate\"")
         notifyTranscript(pendingUserText = joinedText())
         if (state == AICallState.SPEAKING) {
             bargeIn()
@@ -761,101 +735,47 @@ class AICallController(
 
     private fun clearSentences() {
         sentences.clear()
-        hasRecognizedText = false
+        stableUpTo = -1
     }
 
     /** 按 chunkIndex 升序拼接，句间无分隔符 */
     private fun joinedText(): String = sentences.values.joinToString(separator = "")
 
     /**
-     * 一轮说完：停会话、切 THINKING、开收尾窗口。**这里不再快照文本，也不发送**。
-     *
-     * 原先是「先 `joinedText()` 拿文本、再 `stop()`」，顺序看着无害，实际上丢字：ASR 是流式的，
-     * VAD 判定静音 800ms 的那一刻，后台对尾部音频的识别结果往往还在路上。真机上「给我回复
-     * 一段很长的文字。」发出去是「给我回复一段很长的。」，最后两个字就是这么没的。而且
-     * `stop()` 之后 sessionID 置空、状态切 THINKING，[handleAsrResponse] 那两道守卫会把随后
-     * 到达的尾句全部丢弃——音频送到了，结果被我们自己扔了。
-     *
-     * 所以文本的快照推迟到 [finishDrain]，[clearSentences] 也跟着推迟（提前清会把收尾窗口
-     * 正要并进来的内容清掉）。用户这期间看到的是已识别部分，尾句补全会实时刷上去。
+     * 把 index ≤ [stableUpTo] 的句子（最后一句已 sliceType=2 稳态，之前的必然也已结束）拼起来立即发出，
+     * 更大 index 的句子是用户接着说的下一句，留在 [sentences] 里。
+     * 只在 LISTENING 调用。发出返回 true（状态已切 THINKING）。
      */
-    private fun finishListeningTurn() {
-        if (state != AICallState.LISTENING) {
-            return
+    private fun commitStableSentences(): Boolean {
+        val upTo = stableUpTo
+        if (upTo < 0) {
+            return false
         }
-        // 空文本不发送这条语义保留下来，只是判断时机后移到 [finishDrain]。这里不能提前判：
-        // 尾句还没回来的时候文本本来就可能是空的，那正是要等的东西。
-        val gen = ++drainGeneration
-        // 先开窗再 stop()，顺序不能反：stop() 在没有会话可停时会**同步**回调 onStopped，
-        // 反过来写的话那次回调会落在窗口开起来之前，finishDrain 提前跑完，随后赋的
-        // drainTimeout 就成了一个永远没人关的窗口。
-        val timeout = Runnable { finishDrain(gen) }
-        drainTimeout = timeout
-        mainHandler.postDelayed(timeout, AIConstants.ASR_DRAIN_TIMEOUT_MS)
-        // 会话常开：不断 ASR，只等一小段把尾句收进来。
-        vad.reset()
-
-        setState(AICallState.THINKING)
-        notifyTranscript(pendingUserText = joinedText())
+        val done = sentences.headMap(upTo + 1)
+        val text = done.values.joinToString(separator = "")
+        done.clear()
+        stableUpTo = -1
+        committedChunkCeiling = maxOf(committedChunkCeiling, upTo)
+        debugI("asr stable up to $upTo, commit \"$text\" pending=\"${joinedText()}\"")
+        if (text.isBlank()) {
+            return false
+        }
+        submitUserText(text)
+        return true
     }
 
-    /**
-     * 收尾窗口结束：快照文本并发送。stopRealtimeTranscriber 回调与超时两者先到者触发，另一个由 [drainGeneration]
-     * 作废。主线程执行。
-     *
-     * [replyTimeout] 仍然与**实际发送时刻**对齐，而不是与断句时刻对齐——等待尾句的这几百毫秒
-     * 不该算进「等 AI 回复」的预算里。
-     */
-    private fun finishDrain(gen: Int) {
-        if (released || gen != drainGeneration) {
-            return
-        }
-        closeDrainWindow()
-
-        val text = joinedText()
+    /** 切 THINKING、记入对话并发给机器人。主线程调用。 */
+    private fun submitUserText(text: String) {
         committedUserText = text
-        clearSentences()
-
-        // 收尾期间状态被别人改走了（迟到的 TTS 分片把 THINKING 推成了 SPEAKING，等等），
-        // 这一轮已经不归我们管，发出去只会和正在进行的那一轮撞车。
-        if (state != AICallState.THINKING) {
-            debugW("asr drain finished in $state, skip sending \"$text\"")
-            return
-        }
-        if (text.isEmpty()) {
-            // 理论上到不了这里：断句是「静音够久 **且** 已有非空文本」的与门。真到了说明
-            // 后台把已识别的内容又收回去了，此时会话已经停掉，必须自己回到聆听，
-            // 否则通话就永久停在 THINKING。
-            debugW("asr drain finished with empty text, back to listening")
-            enterListening()
-            return
-        }
-
+        setState(AICallState.THINKING)
         transcript.add(TranscriptEntry(isFromUser = true, text = text))
         // 下标在这里就捕获，不能等失败回调回来再 indexOfLast { isFromUser }：回调迟到时
         // 用户往往已经说完了新的一轮，那样标红的会是新那条。
         val entryIndex = transcript.lastIndex
-        notifyTranscript()
+        notifyTranscript(pendingUserText = joinedText())
+        awaitingReply = true
         mainHandler.postDelayed(replyTimeout, AIConstants.STREAM_REPLY_TIMEOUT_MS)
         sendToRobot(text, entryIndex)
-    }
-
-    /**
-     * 关掉收尾窗口并作废还没跑的那一半（超时任务 / stopRealtimeTranscriber 回调）。
-     *
-     * 两类调用方，语义不同但动作一样：
-     * - [finishDrain] 正常收尾结束；
-     * - [abandonCurrentReply]（打断 / 静音 / 暂停）与 [release] 半路取消——这几条路径上这一轮
-     *   本来就不发送了，识别结果留着也没用，Handler 回调更不能泄漏到下一轮去。
-     *
-     * 代数 +1 是关键：超时任务已经 post 出去时 `removeCallbacks` 未必来得及拦住它（它可能
-     * 已经在消息队列里排着了），代数对不上它自己会退场。
-     */
-    private fun closeDrainWindow() {
-        drainGeneration++
-        drainTimeout?.let { mainHandler.removeCallbacks(it) }
-        drainTimeout = null
-        asrSession?.endDrain()
     }
 
     private fun sendToRobot(text: String, entryIndex: Int) {
@@ -914,14 +834,45 @@ class AICallController(
             return
         }
         val streamElem = msg.streamElem ?: return
+        val msgId = msg.msgID ?: return
+
+        // 只认三种消息：正在等的这一轮的第一条回复、已经绑定的本轮回复的后续增量、
+        // 以及可能有迟到旧回复时比已绑定回复更新的那一条（见 [staleReplyPossible]）。
+        // 其余都是作废轮次的迟到推送——放进来的话旧回答会继续刷字幕，THINKING 里还会
+        // 拿它去起 TTS，或因它 isStreamEnded 把正在等的这一轮误判成「无 TTS 结束」。
+        if (msgId in abandonedMsgIds) {
+            return
+        }
+        val inReplyState = state == AICallState.THINKING || state == AICallState.SPEAKING
+        val isBoundReply = msgId == streamingMsgId && inReplyState
+        val isAwaitedReply = msgId != streamingMsgId && state == AICallState.THINKING && awaitingReply
+        val isNewerReply = msgId != streamingMsgId && inReplyState && staleReplyPossible &&
+            boundReplyTimestamp >= 0 && msg.timestamp > boundReplyTimestamp
+        if (!isBoundReply && !isAwaitedReply && !isNewerReply) {
+            debugI("drop stale stream msg $msgId (ts=${msg.timestamp}) in $state")
+            // 不在等回复时出现的新消息，是被放弃那一轮的回复（或比已绑定回复更旧）：记下来，
+            // 免得它后续的增量被当成新一轮回复认领
+            if (msgId != streamingMsgId) {
+                markReplyAbandoned(msgId)
+            }
+            return
+        }
+        if (isNewerReply) {
+            preemptBoundReply(msgId)
+        }
 
         // 新一轮回复：重置上一轮的 TTS 状态
-        if (streamingMsgId != msg.msgID) {
-            debugI("stream msg $streamingMsgId -> ${msg.msgID}")
-            streamingMsgId = msg.msgID
+        if (streamingMsgId != msgId) {
+            debugI("stream msg $streamingMsgId -> $msgId (ts=${msg.timestamp})")
+            streamingMsgId = msgId
+            awaitingReply = false
+            boundReplyTimestamp = msg.timestamp
             hasStartedTTS = false
             ttsStartPending = false
-            aiEntryIndex = -1
+            // 顶替时沿用被顶掉那条的字幕位置，对话里只留一条回答
+            if (!isNewerReply) {
+                aiEntryIndex = -1
+            }
             enqueuedAudioMs = 0L
             // 新一段 TTS 音频流，丢掉上一段残留的解码器状态。放在这里而不是 startTTS 的
             // 成功回调里：这里一定排在本条消息的任何音频分片之前，而成功回调是另一条
@@ -934,17 +885,23 @@ class AICallController(
         if (!hasStartedTTS && !ttsStartPending && state == AICallState.THINKING && canPlayTts()) {
             ttsStartPending = true
             // 只在成功回调里置 hasStartedTTS，不做乐观置位：失败时保持 false，
-            // 下一次 onRecvMessageModified 会再试一遍，直到 streamID 就绪
+            // 下一次 onRecvMessageModified 会再试一遍，直到 streamID 就绪。
+            // 回调回来时这条消息可能已被顶替或放弃，不能把结果记到别的消息头上。
+            val requestMsgId = msgId
             val attached = ttsSession.startFor(
                 message = msg,
                 onStarted = {
-                    ttsStartPending = false
-                    if (!released) {
-                        hasStartedTTS = true
+                    if (streamingMsgId == requestMsgId) {
+                        ttsStartPending = false
+                        if (!released) {
+                            hasStartedTTS = true
+                        }
                     }
                 },
                 onFailed = { code, desc ->
-                    ttsStartPending = false
+                    if (streamingMsgId == requestMsgId) {
+                        ttsStartPending = false
+                    }
                     debugW("startTTS rejected ($code $desc), will retry on next modify")
                 }
             )
@@ -956,17 +913,31 @@ class AICallController(
         // 流已经结束却始终没能起 TTS（后台一直没下发 streamID，或播放链路本来就不可用）：
         // 降级为只显示文本，立即回到聆听，不用干等 30 秒超时。
         // ttsStartPending 也要排除：请求还在路上就退回聆听的话，随后到达的音频会撞上新一轮会话。
-        //
-        // 收尾窗口开着时（drainTimeout != null）同样要排除。那几百毫秒里状态也是 THINKING，但
-        // 本轮的问题还没发出去，根本没有「在等的回复」可降级；放行的话 enterListening() 会把
-        // 收尾窗口一并取消，用户刚说完的那句话连发都没发出去就没了。能走到这儿的只有上一轮
-        // 迟到重投的流式消息。
         if (streamElem.isStreamEnded && !hasStartedTTS && !ttsStartPending &&
-            state == AICallState.THINKING && drainTimeout == null
+            state == AICallState.THINKING
         ) {
             debugW("stream ended without TTS, falling back to text only")
+            // 这一轮按纯文本正常收完
+            staleReplyPossible = false
             enterListening()
         }
+    }
+
+    /**
+     * 有迟到旧回复的可能时，来了一条比已绑定回复更新的回复：放弃正在等 / 正在播的那条，
+     * 改等新回复的音频。调用方随后按「新一轮回复」的流程绑定新消息。主线程调用。
+     */
+    private fun preemptBoundReply(newMsgId: String) {
+        debugI("preempt reply $streamingMsgId -> $newMsgId")
+        streamingMsgId?.let { markReplyAbandoned(it) }
+        mainHandler.removeCallbacks(speakingWatchdog)
+        ttsSession.stop()
+        ttsDecoder?.invalidate()
+        playback?.flush()
+        // 回到「已发问、等回复音频」：新回复的第一个音频分片会再把状态推到 SPEAKING
+        setState(AICallState.THINKING)
+        mainHandler.removeCallbacks(replyTimeout)
+        mainHandler.postDelayed(replyTimeout, AIConstants.STREAM_REPLY_TIMEOUT_MS)
     }
 
     private fun updateAiTranscript(markdown: String) {
@@ -1040,7 +1011,10 @@ class AICallController(
         if (released || state != AICallState.SPEAKING) {
             return
         }
-        // 本轮 TTS 的收尾全在 enterListening() 里，这里不重复处理状态
+        // 本轮 TTS 的收尾全在 enterListening() 里，这里不重复处理状态。
+        // 播放期间留在 sentences 里的只可能是没过打断门限的回声 / 杂音，一并清掉。
+        // 一轮正常播完，之前被放弃问题的迟到回复不再等了。
+        staleReplyPossible = false
         enterListening()
     }
 
@@ -1059,7 +1033,7 @@ class AICallController(
      * 思考态被用户开口打断：回复作废，已识别的新文本留着继续听。
      */
     private fun interruptThinking() {
-        if (released || state != AICallState.THINKING || drainTimeout != null) {
+        if (released || state != AICallState.THINKING) {
             return
         }
         debugI("thinking interrupted by ASR text")
@@ -1069,53 +1043,65 @@ class AICallController(
     /**
      * 重新开一轮聆听。
      *
-     * ASR 会话若还活着就直接切 LISTENING，不再 stop/start。只有静音、暂停、远端超时
+     * ASR 会话若还活着就直接切 LISTENING，不再 stop/start。只有静音、暂停、启动失败
      * 之后会话是空的，才走 [startNewAsrSession]。
      *
      * @param keepAsrText 打断路径要把已经识别出的开口留下来；播完/超时则丢掉回声残字。
      */
-    private fun enterListening(resetEncoder: Boolean = true, keepAsrText: Boolean = false) {
+    private fun enterListening(keepAsrText: Boolean = false) {
         debugI("enterListening from $state keepAsrText=$keepAsrText")
         abandonCurrentReply()
         if (!keepAsrText) {
             clearSentences()
         }
-        vad.reset()
-        discardPreRoll()
         val live = asrSession?.isLive == true
         if (live) {
             awaitingAsrForListening = false
             setState(AICallState.LISTENING)
             notifyTranscript(pendingUserText = joinedText())
+            // 打断时那句话若已经稳态，回到聆听立刻发掉
+            commitStableSentences()
             return
         }
         awaitingAsrForListening = true
         setState(AICallState.THINKING)
-        startNewAsrSession(resetEncoder)
+        startNewAsrSession()
     }
 
     /**
-     * 放弃本轮回复：撤掉两个超时与收尾窗口、解绑并停掉 TTS、倒掉播放队列、复位 Opus 解码器。
+     * 放弃本轮回复：撤掉两个超时、解绑并停掉 TTS、倒掉播放队列、复位 Opus 解码器，
+     * 并把本轮回复消息记为作废（之后它的增量由 [handleStreamMessage] 挡掉）。
      *
      * [enterListening]（继续下一轮）与 [setMuted] / [pause]（不再继续）共用这半段。
      * 剩下那半段——切状态、开新的 ASR 会话——两边诉求相反，留在各自方法里。
-     *
-     * 收尾窗口放在这里取消，是因为所有「本轮不作数了」的路径都必经此处：打断、静音、暂停、
-     * 回复超时、发送失败。窗口开着的时候状态是 THINKING，这些路径恰好都能在那时进来。
      */
     private fun abandonCurrentReply() {
         mainHandler.removeCallbacks(replyTimeout)
         mainHandler.removeCallbacks(speakingWatchdog)
-        closeDrainWindow()
+        if (awaitingReply) {
+            // 问题已发出、回复还没到就放弃了：它的回复之后仍会来，可能混进下一轮
+            staleReplyPossible = true
+        }
+        awaitingReply = false
+        boundReplyTimestamp = -1L
+        streamingMsgId?.let { markReplyAbandoned(it) }
         ttsSession.stop()
         ttsDecoder?.invalidate()
         playback?.flush()
     }
 
+    private fun markReplyAbandoned(msgId: String) {
+        abandonedMsgIds.add(msgId)
+        // 只需要挡住最近几轮的迟到推送，不让集合随通话时长无限增长
+        while (abandonedMsgIds.size > MAX_ABANDONED_MSG_IDS) {
+            abandonedMsgIds.remove(abandonedMsgIds.first())
+        }
+    }
+
     /**
      * 把发送失败的那条用户文本标红。
      *
-     * [index] 由 [finishListeningTurn] 在入队时捕获。[transcript] 只追加、只就地替换，
+     * [index] 由 [submitUserText] 在入队时捕获。[transcript] 只追加、只就地替换，
      * 不会删除或重排，所以这个下标一直有效。
      */
     private fun markUserEntryFailed(index: Int) {
@@ -1136,9 +1122,7 @@ class AICallController(
     }
 
     /**
-     * 调试浮层的状态快照。主线程调用；VAD 数字来自采集线程，允许稍旧。
-     *
-     * 一项一行，字段说明见 demo/docs/ai-call-debug-overlay.md。
+     * 调试浮层的状态快照，一项一行。主线程调用；音量数字来自采集线程，允许稍旧。
      */
     fun debugSnapshot(): String {
         fun n(value: Double): String = if (value.isNaN()) "NaN" else "%.0f".format(value)
@@ -1152,16 +1136,13 @@ class AICallController(
             appendLine("asr: ${asrOpenState()}")
             appendLine("asrId: ${dash(asrSession?.sessionId)}")
             appendLine("asrText: ${clip(joinedText())}")
+            appendLine("stableUpTo: $stableUpTo  committedIdx: $committedChunkCeiling")
             appendLine("committed: ${clip(committedUserText)}")
             appendLine("tts: ${ttsOpenState()}")
             appendLine("ttsId: ${dash(ttsSession.boundMsgId)}")
-            appendLine("streamId: ${dash(streamingMsgId)}")
+            appendLine("streamId: ${dash(streamingMsgId)}  ts: $boundReplyTimestamp  staleReply: $staleReplyPossible")
             appendLine("llmText: ${clip(currentLlmText())}")
-            appendLine("aec: ON  (VOICE_COMMUNICATION)")
-            appendLine(capture?.effectSummary() ?: "aec: -")
-            appendLine(
-                "silence: ${vad.silenceAccumulationMs}/${AIConstants.SILENCE_HOLD_MS}  (静音累积/断句门限)"
-            )
+            appendLine(capture?.effectSummary() ?: "capture: -")
             append("rms: ${n(lastRms)}  (均方根能量)")
         }
     }
@@ -1172,7 +1153,6 @@ class AICallController(
         return when {
             session.sessionId != null -> "ON"
             session.isStarting -> "STARTING"
-            session.drainSessionId != null -> "DRAINING"
             else -> "OFF"
         }
     }

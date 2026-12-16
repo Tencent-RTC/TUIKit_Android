@@ -14,10 +14,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
 import io.trtc.tuikit.chat.uikit.components.common.expandTouchTarget
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class AvatarPickerDialog(
     private val context: Context,
@@ -31,7 +31,7 @@ class AvatarPickerDialog(
     private val density = context.resources.displayMetrics.density
 
     fun show() {
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
 
         val rootView = buildRootView(colors)
         dialog.setContentView(rootView)
@@ -54,7 +54,7 @@ class AvatarPickerDialog(
         }
     }
 
-    private fun buildRootView(colors: ColorTokens): View {
+    private fun buildRootView(colors: ChatColorTokens): View {
         val overlay = FrameLayout(context).apply {
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
             setBackgroundColor(colors.bgColorMask)
@@ -105,7 +105,7 @@ class AvatarPickerDialog(
         return overlay
     }
 
-    private fun buildHeader(colors: ColorTokens): View {
+    private fun buildHeader(colors: ChatColorTokens): View {
         val header = FrameLayout(context).apply {
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
             val padH = dp(16f).toInt()
@@ -151,7 +151,7 @@ class AvatarPickerDialog(
         return header
     }
 
-    private fun buildGridList(colors: ColorTokens): View {
+    private fun buildGridList(colors: ChatColorTokens): View {
         val recyclerView = RecyclerView(context).apply {
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
             layoutManager = GridLayoutManager(context, columnCount)

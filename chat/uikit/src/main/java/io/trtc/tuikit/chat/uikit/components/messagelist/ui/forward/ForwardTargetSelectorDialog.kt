@@ -25,8 +25,6 @@ import io.trtc.tuikit.chat.uikit.components.common.expandTouchTarget
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
 import io.trtc.tuikit.chat.uikit.components.common.WindowThemeUtil
 import io.trtc.tuikit.chat.uikit.components.common.displayName
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
 import io.trtc.tuikit.chat.uikit.components.widgets.DialogNavBar
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
@@ -40,6 +38,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class ForwardTargetSelectorDialog(
     context: Context,
@@ -48,7 +48,7 @@ class ForwardTargetSelectorDialog(
 
     private val density = context.resources.displayMetrics.density
     private val dm = context.resources.displayMetrics
-    private val themeStore = ThemeStore.shared(context)
+    private val themeStore = ChatThemeStore.shared(context)
     private val dialogScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val conversationStore = ForwardConversationStore(scope = dialogScope)
@@ -94,7 +94,7 @@ class ForwardTargetSelectorDialog(
         rootLayout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
-            setBackgroundColor(colors.bgColorOperate)
+            setBackgroundColor(colors.listColorDefault)
             fitsSystemWindows = true
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -102,6 +102,8 @@ class ForwardTargetSelectorDialog(
             )
         }
 
+        // 标题栏延伸到状态栏区域（Android 15+ 强制 edge-to-edge 时与标题栏同色）
+        WindowThemeUtil.extendHeaderUnderStatusBar(rootLayout)
         rootLayout.addView(
             DialogNavBar.create(
                 context,
@@ -139,7 +141,7 @@ class ForwardTargetSelectorDialog(
             layoutManager = LinearLayoutManager(context)
             adapter = this@ForwardTargetSelectorDialog.adapter
             overScrollMode = RecyclerView.OVER_SCROLL_NEVER
-            setBackgroundColor(colors.bgColorOperate)
+            setBackgroundColor(colors.listColorDefault)
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     val lm = recyclerView.layoutManager as? LinearLayoutManager ?: return
@@ -173,20 +175,20 @@ class ForwardTargetSelectorDialog(
         return rootLayout
     }
 
-    private fun buildContactEntry(colors: ColorTokens): View {
+    private fun buildContactEntry(colors: ChatColorTokens): View {
         val hPad = dp2px(16f, dm).roundToInt()
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(hPad, 0, hPad, 0)
-            setBackgroundColor(colors.bgColorOperate)
+            setBackgroundColor(colors.listColorDefault)
             isClickable = true
             isFocusable = true
             setOnClickListener { openContactPicker() }
 
             val title = TextView(context).apply {
                 text = context.getString(R.string.message_list_select_from_contacts)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.body.size)
                 setTextColor(colors.textColorPrimary)
             }
             addView(
@@ -202,7 +204,7 @@ class ForwardTargetSelectorDialog(
                 setImageResource(R.drawable.uikit_ic_arrow_right)
                 imageTintList = android.content.res.ColorStateList.valueOf(colors.textColorSecondary)
             }
-            val arrowSize = dp2px(18f, dm).roundToInt()
+            val arrowSize = dp2px(16f, dm).roundToInt()
             addView(
                 arrow,
                 LinearLayout.LayoutParams(arrowSize, arrowSize)
@@ -210,26 +212,26 @@ class ForwardTargetSelectorDialog(
         }
     }
 
-    private fun buildSectionLabel(colors: ColorTokens): View {
+    private fun buildSectionLabel(colors: ChatColorTokens): View {
         val hPad = dp2px(16f, dm).roundToInt()
         val vPad = dp2px(8f, dm).roundToInt()
         return TextView(context).apply {
             text = context.getString(R.string.message_list_recent_conversations)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.summary.size)
             setTextColor(colors.textColorSecondary)
             setPadding(hPad, vPad, hPad, vPad)
-            setBackgroundColor(colors.bgColorInput)
+            setBackgroundColor(colors.bgColorBottomBar)
         }
     }
 
-    private fun buildBottomBar(colors: ColorTokens): View {
+    private fun buildBottomBar(colors: ChatColorTokens): View {
         val hPad = dp2px(12f, dm).roundToInt()
         val vPad = dp2px(10f, dm).roundToInt()
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(hPad, vPad, hPad, vPad)
-            setBackgroundColor(colors.bgColorOperate)
+            setBackgroundColor(colors.bgColorBottomBar)
         }
 
         val scroll = HorizontalScrollView(context).apply {
@@ -392,9 +394,9 @@ class ForwardTargetSelectorDialog(
         }
         dialogScope.launch {
             themeStore.themeState.collectLatest {
-                val colors = it.currentTheme.tokens.color
-                rootLayout.setBackgroundColor(colors.bgColorOperate)
-                recyclerView.setBackgroundColor(colors.bgColorOperate)
+                val colors = it.colors
+                rootLayout.setBackgroundColor(colors.listColorDefault)
+                recyclerView.setBackgroundColor(colors.listColorDefault)
                 adapter.notifyDataSetChanged()
                 refreshBottomBar()
             }
@@ -464,7 +466,7 @@ class ForwardTargetSelectorDialog(
         )
         confirmButton.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp2px(6f, dm)
+            cornerRadius = dp2px(4f, dm)
             setColor(
                 if (enabled) colors.buttonColorPrimaryDefault else colors.buttonColorPrimaryDisabled
             )
@@ -490,21 +492,22 @@ class ForwardTargetSelectorDialog(
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ConversationViewHolder {
             val hPad = dp2px(16f, dm).roundToInt()
-            val vPad = dp2px(10f, dm).roundToInt()
+            // Ardot 02-10 #276:43：行高 64、勾选 22、头像 44、名称 17
             val itemView = LinearLayout(parent.context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(hPad, vPad, hPad, vPad)
+                setPadding(hPad, 0, hPad, 0)
+                minimumHeight = dp2px(64f, dm).roundToInt()
             }
             val avatarView = Avatar(parent.context).apply {
                 setSize(Avatar.AvatarSize.S)
             }
             val titleView = TextView(parent.context).apply {
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.body.size)
             }
             val checkBox = ImageView(parent.context)
             val checkSize = dp2px(22f, dm).roundToInt()
-            val avatarSize = dp2px(40f, dm).roundToInt()
+            val avatarSize = dp2px(44f, dm).roundToInt()
 
             itemView.addView(
                 checkBox,
@@ -539,14 +542,19 @@ class ForwardTargetSelectorDialog(
                 )
             )
             val isSelected = isConversationSelected(conversation)
-            holder.checkBox.setImageResource(
-                if (isSelected) {
-                    R.drawable.message_list_multi_select_checkbox_checked
-                } else {
-                    R.drawable.message_list_multi_select_checkbox_unchecked
+            if (isSelected) {
+                holder.checkBox.setImageResource(R.drawable.message_list_multi_select_check_mark)
+                holder.checkBox.imageTintList = null
+                holder.checkBox.background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(colors.checkboxColorSelected)
                 }
-            )
-            holder.itemView.setBackgroundColor(colors.bgColorOperate)
+            } else {
+                holder.checkBox.setImageResource(R.drawable.message_list_multi_select_checkbox_unchecked)
+                holder.checkBox.imageTintList = android.content.res.ColorStateList.valueOf(colors.textColorDisable)
+                holder.checkBox.background = null
+            }
+            holder.itemView.setBackgroundColor(colors.listColorDefault)
             holder.itemView.setOnClickListener { onToggle(conversation) }
         }
 
@@ -560,7 +568,7 @@ class ForwardTargetSelectorDialog(
         val checkBox: ImageView
     ) : RecyclerView.ViewHolder(itemView)
 
-    private fun colors(): ColorTokens {
-        return themeStore.themeState.value.currentTheme.tokens.color
+    private fun colors(): ChatColorTokens {
+        return themeStore.themeState.value.colors
     }
 }

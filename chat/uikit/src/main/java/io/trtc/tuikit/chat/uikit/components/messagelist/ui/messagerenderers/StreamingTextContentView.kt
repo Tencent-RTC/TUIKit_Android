@@ -14,6 +14,7 @@ import androidx.appcompat.widget.AppCompatTextView
 import io.trtc.tuikit.chat.uikit.R
 import kotlin.math.PI
 import kotlin.math.sin
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 /**
  * 「文本 + 三点加载动画」气泡，供逐步生成的消息共用。
@@ -43,7 +44,7 @@ internal class StreamingTextContentView(
         )
 
         textView.apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.body.size)
             setLineSpacing(0f, 1.3f)
             includeFontPadding = false
         }
@@ -94,7 +95,8 @@ internal class StreamingTextContentView(
                 textView = textView,
                 markdown = text,
                 isStreaming = isStreaming,
-                textColor = textColor
+                textColor = textColor,
+                linkColor = ChatThemeStore.shared(context).themeState.value.colors.textColorLink
             )
         }
     }

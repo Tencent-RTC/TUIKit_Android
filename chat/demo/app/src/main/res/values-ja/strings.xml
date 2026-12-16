@@ -59,4 +59,12 @@
     <string name="demo_ai_agent_custom_desc">アシスタント ID を入力</string>
     <string name="demo_ai_agent_custom_edit">変更</string>
     <string name="demo_ai_agent_custom_go">試す</string>
+    <string name="demo_logout">ログアウト</string>
+    <string name="demo_logout_confirm_desc">ログアウトしても履歴データは削除されません。次回ログイン時もこのアカウントを引き続きご利用いただけます。</string>
+    <string name="demo_theme_color_red">赤</string>
+    <string name="demo_theme_color_orange">オレンジ</string>
+    <string name="demo_theme_color_yellow">黄</string>
+    <string name="demo_theme_color_green">緑</string>
+    <string name="demo_theme_color_blue">青</string>
+    <string name="demo_theme_color_purple">紫</string>
 </resources>

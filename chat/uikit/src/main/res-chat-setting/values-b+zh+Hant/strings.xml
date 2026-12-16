@@ -17,7 +17,7 @@
     <string name="chat_setting_group_notice">群公告</string>
     <string name="chat_setting_no_group_notice">沒有群公告</string>
     <string name="chat_setting_group_manage">管理</string>
-    <string name="chat_setting_group_management">管理群組</string>
+    <string name="chat_setting_group_management">群組管理</string>
     <string name="chat_setting_mute_all">全員禁言</string>
     <string name="chat_setting_mute_all_tips">開啟全員禁言後，只允許群主和管理員發言。</string>
     <string name="chat_setting_modify_group_name">修改群名稱</string>
@@ -72,4 +72,6 @@
     <string name="chat_setting_select_chat_background">選擇聊天背景</string>
     <string name="chat_setting_chat_background_default">預設</string>
     <string name="chat_setting_chat_background_custom">已設定</string>
+    <string name="chat_setting_quit_group_sheet_desc">退出後不會再接收到此群聊訊息</string>
+    <string name="chat_setting_clear">清空</string>
 </resources>

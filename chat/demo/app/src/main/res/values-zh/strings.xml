@@ -9,6 +9,7 @@
     <string name="demo_login">登录</string>
     <string name="demo_input_user_id_tips">请输入用户 ID</string>
     <string name="demo_logout">退出登录</string>
+    <string name="demo_logout_confirm_desc">退出后不会删除任何历史数据，下次登录依然可以使用本账号。</string>
     <string name="demo_login_hero_title">腾讯云即时通信IM</string>
     <string name="demo_login_hero_subtitle">欢迎使用本 APP 体验腾讯云 IM 产品服务</string>
     <string name="demo_login_user_id_label">用户 ID</string>
@@ -61,6 +62,7 @@
     <string name="demo_settings_read_receipt_disabled_desc">开启后,您在群聊中收发的消息均带有消息阅读状态,并且可以看到对方是否已读。与您单聊的好友若也开启了消息阅读状态,您与好友在单聊中收发的消息也将带有消息阅读状态。</string>
     <string name="demo_settings_translate_target_language">翻译目标语言</string>
     <string name="demo_settings_self_detail_status">签名</string>
+    <string name="demo_settings_no_self_signature">暂无个性签名</string>
 
     <string name="demo_settings_self_detail_title">详情</string>
     <string name="demo_settings_self_detail_account">账号</string>
@@ -204,4 +206,10 @@
     <string name="demo_ai_agent_custom_desc">填入工作台的助手 ID</string>
     <string name="demo_ai_agent_custom_edit">修改</string>
     <string name="demo_ai_agent_custom_go">去体验</string>
+    <string name="demo_theme_color_red">红色</string>
+    <string name="demo_theme_color_orange">橙色</string>
+    <string name="demo_theme_color_yellow">黄色</string>
+    <string name="demo_theme_color_green">绿色</string>
+    <string name="demo_theme_color_blue">蓝色</string>
+    <string name="demo_theme_color_purple">紫色</string>
 </resources>

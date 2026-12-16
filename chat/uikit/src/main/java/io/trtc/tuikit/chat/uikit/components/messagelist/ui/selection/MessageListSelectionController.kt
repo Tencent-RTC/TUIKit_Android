@@ -5,10 +5,10 @@ import android.widget.FrameLayout
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.CallMessageParser
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.FORWARD_MESSAGE_COUNT_LIMIT
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.AtomicAlertDialog
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.cancelButton
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.confirmButton
-import io.trtc.tuikit.atomicx.widget.basicwidget.toast.AtomicToast
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatAlertDialog
+import io.trtc.tuikit.chat.uikit.components.widgets.cancelButton
+import io.trtc.tuikit.chat.uikit.components.widgets.confirmButton
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatToast
 import io.trtc.tuikit.atomicxcore.api.message.MessageForwardType
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import io.trtc.tuikit.atomicxcore.api.message.MessageStatus
@@ -67,24 +67,24 @@ internal class MessageListSelectionController(
         ) {
             MessageListSelectionPolicy.ForwardValidation.EMPTY_SELECTION -> return
             MessageListSelectionPolicy.ForwardValidation.CONTAINS_UNSENT_MESSAGE -> {
-                AtomicToast.show(
+                ChatToast.show(
                     context,
                     context.getString(R.string.message_list_forward_failed_tip),
-                    style = AtomicToast.Style.WARNING
+                    style = ChatToast.Style.WARNING
                 )
             }
             MessageListSelectionPolicy.ForwardValidation.CONTAINS_CALL_MESSAGE -> {
-                AtomicToast.show(
+                ChatToast.show(
                     context,
                     context.getString(R.string.message_list_forward_call_message_tip),
-                    style = AtomicToast.Style.WARNING
+                    style = ChatToast.Style.WARNING
                 )
             }
             MessageListSelectionPolicy.ForwardValidation.EXCEEDS_SEPARATE_FORWARD_LIMIT -> {
-                AtomicToast.show(
+                ChatToast.show(
                     context,
                     context.getString(R.string.message_list_forward_oneByOne_limit_number_tip),
-                    style = AtomicToast.Style.WARNING
+                    style = ChatToast.Style.WARNING
                 )
             }
             MessageListSelectionPolicy.ForwardValidation.ALLOWED -> {
@@ -95,12 +95,12 @@ internal class MessageListSelectionController(
     }
 
     private fun showDeleteMessagesConfirmDialog(onConfirm: () -> Unit) {
-        AtomicAlertDialog(context).apply {
+        ChatAlertDialog(context).apply {
             init {
                 content = context.getString(R.string.message_list_delete_messages_tips)
                 confirmButton(
                     context.getString(R.string.uikit_confirm),
-                    type = AtomicAlertDialog.TextColorPreset.RED
+                    type = ChatAlertDialog.TextColorPreset.RED
                 ) { _ ->
                     onConfirm()
                 }

@@ -39,6 +39,7 @@
     <string name="message_list_message_tips_unsupport_custom_message">[رسالة مخصصة غير مدعومة]</string>
     <string name="message_list_unsupported_message">[نوع رسالة غير مدعوم]</string>
     <string name="message_list_quote_deleted">تم حذف الرسالة الأصلية</string>
+    <string name="message_list_quote_not_found">المحتوى المقتبس غير متوفر</string>
     <string name="message_list_quote_revoked">تم سحب الرسالة الأصلية</string>
     <string name="message_list_quote_sender_format">%1$s:</string>
     <string name="message_list_quote_accessibility_format">اقتباس %1$s: %2$s</string>
@@ -99,7 +100,7 @@
     <string name="message_list_recent_conversations">الدردشات الأخيرة</string>
     <string name="message_list_select_from_contacts">اختيار من جهات الاتصال</string>
     <string name="message_list_forward_compatible_text">إعادة توجيه الرسائل المدمجة غير مدعومة. يرجى الترقية إلى أحدث إصدار.</string>
-    <string name="message_list_read_receipt_detail">إيصال القراءة</string>
+    <string name="message_list_read_receipt_detail">إيصالات القراءة</string>
     <string name="message_list_read_receipt_read_by">مقروء</string>
     <string name="message_list_read_receipt_read_by_count">قرأها %d</string>
     <string name="message_list_read_receipt_delivered_to">غير مقروء</string>
@@ -113,11 +114,8 @@
         <item quantity="one">رسالة جديدة واحدة</item>
         <item quantity="other">%d رسائل جديدة</item>
     </plurals>
-
-    <string name="message_list_reaction_detail_title">التفاعلات</string>
     <string name="message_list_reaction_recent_used">المستخدمة مؤخرًا</string>
     <string name="message_list_reaction_all_emojis">الكل</string>
-    <string name="message_list_reaction_tap_to_delete">انقر للإزالة</string>
     <string name="message_list_reaction_failed">تعذّر إضافة التفاعل</string>
     <string name="message_list_reaction_count_limit">بلغت التفاعلات على هذه الرسالة الحد الأقصى</string>
     <string name="message_list_reaction_user_count_limit">بلغ عدد المستخدمين لهذا التفاعل الحد الأقصى</string>
@@ -134,7 +132,7 @@
 
     <string name="message_list_call_start">بدء الاتصال</string>
     <string name="message_list_call_accept">تمت الإجابة</string>
-    <string name="message_list_call_duration_format">%s المدة</string>
+    <string name="message_list_call_duration_format">المدة %s</string>
     <string name="message_list_call_invalid_command">أمر اتصال غير صالح</string>
     <string name="message_list_call_switch_to_audio">التبديل إلى مكالمة صوتية</string>
     <string name="message_list_call_switch_to_audio_accept">تأكيد التحويل من الفيديو إلى الصوت</string>

@@ -4,12 +4,14 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import io.trtc.tuikit.atomicxcore.api.message.AudioMessagePayload
+import io.trtc.tuikit.atomicxcore.api.message.CustomMessagePayload
 import io.trtc.tuikit.atomicxcore.api.message.MessageActionStore
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import io.trtc.tuikit.atomicxcore.api.message.MessageStatus
 import io.trtc.tuikit.atomicxcore.api.message.MessageType
 import io.trtc.tuikit.atomicxcore.api.message.TextMessagePayload
 import io.trtc.tuikit.chat.uikit.R
+import io.trtc.tuikit.chat.uikit.components.common.jsonData2Dictionary
 import io.trtc.tuikit.chat.uikit.components.common.uicustom.CustomEditor
 import io.trtc.tuikit.chat.uikit.components.messagelist.config.MessageListConfigProtocol
 import io.trtc.tuikit.chat.uikit.components.messagelist.config.MessageActionCustomizer
@@ -22,6 +24,7 @@ import io.trtc.tuikit.chat.uikit.components.messagelist.utils.CallMessageParser
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.MessageListMessageSummaryFormatter
 import io.trtc.tuikit.chat.uikit.components.chatbot.ChatbotMessageProtocol
 import io.trtc.tuikit.chat.uikit.components.chatbot.ChatbotMessageSource
+import io.trtc.tuikit.chat.uikit.components.room.ChatMeetingMessage
 
 internal data class MessageListActionCallbacks(
     val onEnterMultiSelectMode: (MessageInfo) -> Unit = {},
@@ -306,6 +309,7 @@ internal fun resolveMessageListActionCapability(
             val isHidden = auxiliaryTextVisibilityStore.isHidden(messageID)
             translatedText.isNullOrEmpty() || isHidden
         }
+    val showListenFromHere = config.isSupportListenFromHere && !isQuickMeetingCard(message)
     return MessageListActionCapability(
         isSupportMultiSelect = config.isSupportMultiSelect,
         isSupportForward = config.isSupportForward &&
@@ -325,8 +329,13 @@ internal fun resolveMessageListActionCapability(
         isSupportDelete = config.isSupportDelete,
         showConvertToText = showConvertToText,
         showTranslate = showTranslate,
-        showListenFromHere = config.isSupportListenFromHere,
+        showListenFromHere = showListenFromHere,
     )
+}
+
+private fun isQuickMeetingCard(message: MessageInfo): Boolean {
+    val data = (message.messagePayload as? CustomMessagePayload)?.customData ?: return false
+    return jsonData2Dictionary(data)?.get("businessID") == ChatMeetingMessage.INVITATION_ID
 }
 
 internal object MessageRecallActionPolicy {

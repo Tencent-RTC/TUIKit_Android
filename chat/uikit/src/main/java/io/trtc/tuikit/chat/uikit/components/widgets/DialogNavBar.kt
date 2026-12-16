@@ -2,9 +2,8 @@ package io.trtc.tuikit.chat.uikit.components.widgets
 
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -13,9 +12,12 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.chat.uikit.components.common.expandTouchTarget
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatFontTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatMetrics
+import io.trtc.tuikit.chat.uikit.components.common.theme.applyChatFont
 
 class DialogNavBar @JvmOverloads constructor(
     context: Context,
@@ -31,7 +33,7 @@ class DialogNavBar @JvmOverloads constructor(
     data class Config(
         val mode: Mode,
         val title: CharSequence = "",
-        val colors: ColorTokens,
+        val colors: ChatColorTokens,
         val onLeadingClick: () -> Unit,
         val onConfirmClick: (() -> Unit)? = null,
         val showConfirm: Boolean = false,
@@ -64,17 +66,18 @@ class DialogNavBar @JvmOverloads constructor(
             )
         }
 
-        val dm = resources.displayMetrics
-        val iconSize = dp2px(BACK_ICON_SIZE_DP, dm).toInt()
         backIconView = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
-            setImageResource(R.drawable.uikit_ic_back)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            setImageResource(R.drawable.chat_ic_nav_back)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
         }
         backRow.addView(backIconView)
 
         cancelView = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, TITLE_TEXT_SIZE_SP)
+            applyChatFont(FONTS.body)
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LayoutParams(
                 LayoutParams.WRAP_CONTENT,
@@ -87,8 +90,9 @@ class DialogNavBar @JvmOverloads constructor(
         }
 
         titleView = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, TITLE_TEXT_SIZE_SP)
-            setTypeface(typeface, Typeface.BOLD)
+            applyChatFont(FONTS.navTitle)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
             gravity = Gravity.CENTER
             layoutParams = LayoutParams(
                 LayoutParams.WRAP_CONTENT,
@@ -97,12 +101,15 @@ class DialogNavBar @JvmOverloads constructor(
             )
         }
 
+        val confirmPadH = ChatMetrics.px(CONFIRM_PADDING_H_DP)
         confirmView = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, TITLE_TEXT_SIZE_SP)
-            gravity = Gravity.CENTER_VERTICAL
+            applyChatFont(FONTS.semibold15)
+            gravity = Gravity.CENTER
+            minWidth = ChatMetrics.px(CONFIRM_MIN_WIDTH_DP)
+            setPadding(confirmPadH, 0, confirmPadH, 0)
             layoutParams = LayoutParams(
                 LayoutParams.WRAP_CONTENT,
-                LayoutParams.MATCH_PARENT,
+                ChatMetrics.px(CONFIRM_HEIGHT_DP),
                 Gravity.END or Gravity.CENTER_VERTICAL
             )
             isClickable = true
@@ -188,33 +195,37 @@ class DialogNavBar @JvmOverloads constructor(
         confirmView.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
-    fun setConfirmEnabled(enabled: Boolean, colors: ColorTokens) {
+    fun setConfirmEnabled(enabled: Boolean, colors: ChatColorTokens) {
         confirmEnabled = enabled
         confirmView.isEnabled = enabled
         confirmView.isClickable = enabled
-        confirmView.setTextColor(
-            if (enabled) colors.textColorLink else colors.textColorDisable
-        )
+        applyConfirmColors(colors)
     }
 
-    fun applyColors(colors: ColorTokens) {
-        setBackgroundColor(colors.bgColorOperate)
+    fun applyColors(colors: ChatColorTokens) {
+        setBackgroundColor(colors.bgColorTopBar)
         titleView.setTextColor(colors.textColorPrimary)
-        backIconView.imageTintList = ColorStateList.valueOf(colors.textColorSecondary)
-        cancelView.setTextColor(colors.textColorLink)
-        if (confirmView.visibility == View.VISIBLE) {
-            confirmView.setTextColor(
-                if (confirmEnabled) colors.textColorLink else colors.textColorDisable
-            )
+        backIconView.imageTintList = ColorStateList.valueOf(colors.textColorPrimary)
+        cancelView.setTextColor(colors.textColorPrimary)
+        applyConfirmColors(colors)
+    }
+
+    private fun applyConfirmColors(colors: ChatColorTokens) {
+        confirmView.setTextColor(if (confirmEnabled) colors.textColorButton else colors.textColorButtonDisabled)
+        confirmView.background = GradientDrawable().apply {
+            cornerRadius = ChatMetrics.pxF(ChatMetrics.SMALL_BUTTON_RADIUS)
+            setColor(if (confirmEnabled) colors.buttonColorPrimaryDefault else colors.buttonColorPrimaryDisabled)
         }
     }
 
     companion object {
-        private const val DEFAULT_HEIGHT_DP = 56f
-        private const val BACK_ICON_SIZE_DP = 16f
-        private const val TITLE_TEXT_SIZE_SP = 16f
-        private const val BACK_TITLE_HORIZONTAL_PADDING_DP = 16f
-        private const val CANCEL_TITLE_HORIZONTAL_PADDING_DP = 10f
+        private const val DEFAULT_HEIGHT_DP = ChatMetrics.NAV_BAR_HEIGHT.toFloat()
+        private const val BACK_TITLE_HORIZONTAL_PADDING_DP = 8f
+        private const val CANCEL_TITLE_HORIZONTAL_PADDING_DP = 16f
+        private const val CONFIRM_HEIGHT_DP = 32
+        private const val CONFIRM_MIN_WIDTH_DP = 56
+        private const val CONFIRM_PADDING_H_DP = 12
+        private val FONTS = ChatFontTokens()
 
         fun create(context: Context, config: Config): DialogNavBar {
             return DialogNavBar(context).bind(config)

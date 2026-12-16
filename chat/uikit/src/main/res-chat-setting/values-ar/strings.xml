@@ -72,4 +72,6 @@
     <string name="chat_setting_select_chat_background">اختيار خلفية الدردشة</string>
     <string name="chat_setting_chat_background_default">افتراضي</string>
     <string name="chat_setting_chat_background_custom">مخصص</string>
+    <string name="chat_setting_quit_group_sheet_desc">لن تتلقى رسائل هذه المجموعة بعد مغادرتها</string>
+    <string name="chat_setting_clear">مسح</string>
 </resources>

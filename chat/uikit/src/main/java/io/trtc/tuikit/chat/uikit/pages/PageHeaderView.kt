@@ -7,14 +7,16 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatMetrics
+import io.trtc.tuikit.chat.uikit.components.common.theme.applyChatFont
 
 class PageHeaderView @JvmOverloads constructor(
     context: Context,
@@ -26,23 +28,22 @@ class PageHeaderView @JvmOverloads constructor(
     private val editContentContainer: FrameLayout
     private val leftActionContainer: FrameLayout
 
-    private val themeStore = ThemeStore.shared(context)
+    private val themeStore = ChatThemeStore.shared(context)
     private var viewScope: CoroutineScope? = null
 
     init {
         layoutDirection = LAYOUT_DIRECTION_LOCALE
         val density = resources.displayMetrics.density
         val paddingH = (16 * density).toInt()
-        val paddingV = (12 * density).toInt()
-        setPaddingRelative(paddingH, paddingV, paddingH, paddingV)
+        setPaddingRelative(paddingH, 0, paddingH, 0)
+        minimumHeight = ChatMetrics.px(ChatMetrics.NAV_BAR_HEIGHT)
 
         leftActionContainer = FrameLayout(context).apply {
             layoutDirection = LAYOUT_DIRECTION_LOCALE
         }
 
         tvTitle = TextView(context).apply {
-            textSize = 17f
-            setTypeface(typeface, Typeface.BOLD)
+            applyChatFont(themeStore.themeState.value.fonts.navTitle)
             gravity = Gravity.CENTER
             textAlignment = TEXT_ALIGNMENT_CENTER
             textDirection = TEXT_DIRECTION_LOCALE
@@ -74,7 +75,7 @@ class PageHeaderView @JvmOverloads constructor(
             )
         )
 
-        applyColors(themeStore.themeState.value.currentTheme.tokens.color)
+        applyColors(themeStore.themeState.value.colors)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -100,7 +101,7 @@ class PageHeaderView @JvmOverloads constructor(
         viewScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         viewScope?.launch {
             themeStore.themeState.collectLatest { state ->
-                applyColors(state.currentTheme.tokens.color)
+                applyColors(state.colors)
             }
         }
     }
@@ -111,8 +112,8 @@ class PageHeaderView @JvmOverloads constructor(
         viewScope = null
     }
 
-    private fun applyColors(colors: ColorTokens) {
-        setBackgroundColor(colors.bgColorOperate)
+    private fun applyColors(colors: ChatColorTokens) {
+        setBackgroundColor(colors.bgColorTopBar)
         tvTitle.setTextColor(colors.textColorPrimary)
     }
 

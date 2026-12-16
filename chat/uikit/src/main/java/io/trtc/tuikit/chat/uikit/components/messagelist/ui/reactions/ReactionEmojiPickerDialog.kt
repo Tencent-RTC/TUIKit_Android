@@ -21,11 +21,11 @@ import io.trtc.tuikit.chat.uikit.components.emojipicker.EmojiManager
 import io.trtc.tuikit.chat.uikit.components.emojipicker.RecentEmojiManager
 import io.trtc.tuikit.chat.uikit.components.emojipicker.model.Emoji
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 private const val REACTION_GRID_SPAN_COUNT = 8
 private const val PICKER_HEIGHT_SCREEN_RATIO = 0.6f
@@ -43,10 +43,13 @@ class ReactionEmojiPickerDialog(
 ) : Dialog(context) {
 
     private val density = context.resources.displayMetrics.density
-    private val themeStore = ThemeStore.shared(context)
+    private val themeStore = ChatThemeStore.shared(context)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 先 setContentView：浮动窗口主题在安装 DecorView 时会把窗口尺寸重置为 WRAP_CONTENT，
+        // 窗口参数必须在之后设置，否则弹框撑不满屏幕宽度
+        setContentView(buildContentView())
         window?.apply {
             setGravity(Gravity.BOTTOM)
             setBackgroundDrawableResource(android.R.color.transparent)
@@ -57,11 +60,10 @@ class ReactionEmojiPickerDialog(
             }
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, pickerHeight())
         }
-        setContentView(buildContentView())
     }
 
     private fun buildContentView(): View {
-        val colors = themeStore.themeState.value.currentTheme.tokens.color
+        val colors = themeStore.themeState.value.colors
         val items = buildPickerItems()
         val recyclerView = RecyclerView(context).apply {
             layoutManager = GridLayoutManager(context, REACTION_GRID_SPAN_COUNT).apply {
@@ -96,13 +98,16 @@ class ReactionEmojiPickerDialog(
             isFocusable = true
             contentDescription = context.getString(R.string.message_list_reaction_collapse)
             setOnClickListener { dismiss() }
+            // Ardot 02-07 #273:81：顶部 36x4 抓手条
             addView(
-                ImageView(context).apply {
-                    setImageResource(R.drawable.message_list_chevron_down)
-                    imageTintList = ColorStateList.valueOf(colors.strokeColorPrimary)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
+                View(context).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 2.dp.toFloat()
+                        setColor(colors.switchColorOff)
+                    }
                 },
-                FrameLayout.LayoutParams(40.dp, 16.dp, Gravity.CENTER)
+                FrameLayout.LayoutParams(36.dp, 4.dp, Gravity.CENTER)
             )
         }
         val contentView = LinearLayout(context).apply {
@@ -110,14 +115,14 @@ class ReactionEmojiPickerDialog(
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadii = floatArrayOf(
-                    20.dp.toFloat(), 20.dp.toFloat(),
-                    20.dp.toFloat(), 20.dp.toFloat(),
+                    12.dp.toFloat(), 12.dp.toFloat(),
+                    12.dp.toFloat(), 12.dp.toFloat(),
                     0f, 0f,
                     0f, 0f
                 )
                 setColor(colors.bgColorDialog)
             }
-            setPadding(16.dp, 0, 16.dp, 24.dp)
+            setPadding(12.dp, 0, 12.dp, 24.dp)
             addView(
                 dragHandle,
                 LinearLayout.LayoutParams(
@@ -236,7 +241,7 @@ class ReactionEmojiPickerDialog(
 
     private inner class ReactionPickerAdapter(
         private val items: List<ReactionPickerItem>,
-        private val colors: ColorTokens,
+        private val colors: ChatColorTokens,
         private val onItemClick: (Emoji) -> Unit
     ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
@@ -250,9 +255,9 @@ class ReactionEmojiPickerDialog(
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
             return if (viewType == VIEW_TYPE_HEADER) {
                 val titleView = TextView(parent.context).apply {
-                    textSize = 12f
+                    textSize = ChatThemeStore.shared(context).themeState.value.fonts.summary.size
                     setTextColor(colors.textColorSecondary)
-                    setPadding(0, 8.dp, 0, 8.dp)
+                    setPadding(8.dp, 8.dp, 8.dp, 6.dp)
                     layoutParams = RecyclerView.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
@@ -264,7 +269,7 @@ class ReactionEmojiPickerDialog(
                     foregroundGravity = Gravity.CENTER
                     layoutParams = RecyclerView.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        44.dp
+                        48.dp
                     )
                     foreground = GradientDrawable().apply {
                         shape = GradientDrawable.RECTANGLE
@@ -279,7 +284,7 @@ class ReactionEmojiPickerDialog(
                     FrameLayout.LayoutParams(
                         32.dp,
                         32.dp,
-                        Gravity.START or Gravity.CENTER_VERTICAL
+                        Gravity.CENTER
                     )
                 )
                 EmojiViewHolder(container, imageView)

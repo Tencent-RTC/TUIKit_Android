@@ -14,7 +14,6 @@ import io.trtc.tuikit.chat.uikit.components.common.findViewModelStoreOwner
 import io.trtc.tuikit.chat.uikit.components.contactlist.utils.matchesSearchQuery
 import io.trtc.tuikit.chat.uikit.components.contactlist.viewmodel.MyGroupSubViewModel
 import io.trtc.tuikit.chat.uikit.components.contactlist.viewmodel.MyGroupSubViewModelFactory
-import io.trtc.tuikit.atomicx.theme.ThemeStore
 import io.trtc.tuikit.chat.uikit.components.widgets.azorderedlist.AZOrderedListItem
 import io.trtc.tuikit.chat.uikit.components.widgets.azorderedlist.AtomicAZOrderedList
 import io.trtc.tuikit.atomicxcore.api.contact.ContactInfo
@@ -25,6 +24,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 internal class MyGroupDialog(
     context: Context,
@@ -150,8 +150,8 @@ internal class MyGroupDialog(
         }
 
         newScope.launch {
-            ThemeStore.shared(context).themeState.collectLatest {
-                val colors = it.currentTheme.tokens.color
+            ChatThemeStore.shared(context).themeState.collectLatest {
+                val colors = it.colors
                 refreshNavBarColors(colors)
                 appBarLayout.setBackgroundColor(colors.bgColorOperate)
                 searchBarView.applyTheme()

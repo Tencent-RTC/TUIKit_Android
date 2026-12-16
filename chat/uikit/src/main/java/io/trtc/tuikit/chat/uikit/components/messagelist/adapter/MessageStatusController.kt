@@ -12,15 +12,15 @@ import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.readreceipts.MessageReadReceiptIndicatorView
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.shouldShowReadReceiptIndicator
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.AtomicAlertDialog
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.cancelButton
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.confirmButton
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatAlertDialog
+import io.trtc.tuikit.chat.uikit.components.widgets.cancelButton
+import io.trtc.tuikit.chat.uikit.components.widgets.confirmButton
 import io.trtc.tuikit.atomicxcore.api.conversation.ConversationType
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import io.trtc.tuikit.atomicxcore.api.message.MessageStatus
 import io.trtc.tuikit.atomicxcore.api.message.MessageType
 import kotlin.math.ceil
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 internal class MessageStatusController(
     private val context: Context,
@@ -34,7 +34,7 @@ internal class MessageStatusController(
 
     fun update(
         message: MessageInfo,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         viewModel: MessageListViewModel,
         enableMessageInteraction: Boolean,
         showMessageReadReceipt: Boolean,
@@ -70,11 +70,11 @@ internal class MessageStatusController(
                     sendFailIcon.setTextColor(colors.textColorButton)
                     sendFailIcon.background = GradientDrawable().apply {
                         shape = GradientDrawable.OVAL
-                        setColor(colors.textColorError)
+                        setColor(colors.buttonColorHangupDefault)
                     }
                     if (enableMessageInteraction && message.status == MessageStatus.SEND_FAIL) {
                         sendFailIcon.setOnClickListener {
-                            AtomicAlertDialog(context).apply {
+                            ChatAlertDialog(context).apply {
                                 init {
                                     content = context.getString(R.string.message_list_resend_tips)
                                     confirmButton(context.getString(R.string.uikit_confirm)) { _ ->

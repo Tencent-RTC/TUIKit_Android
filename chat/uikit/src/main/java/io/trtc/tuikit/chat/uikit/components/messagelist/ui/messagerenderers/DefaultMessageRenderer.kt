@@ -9,17 +9,18 @@ import io.trtc.tuikit.chat.uikit.R
 import io.trtc.tuikit.chat.uikit.components.messagelist.config.MessageListConfigProtocol
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderer
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 class DefaultMessageRenderer : MessageRenderer {
 
     override fun createView(context: Context, parent: ViewGroup): View {
         return TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.body.size)
             val density = context.resources.displayMetrics.density
-            val horizontalPad = (16 * density).toInt()
-            val verticalPad = (8 * density).toInt()
+            val horizontalPad = (12 * density).toInt()
+            val verticalPad = (9 * density).toInt()
             setPadding(horizontalPad, verticalPad, horizontalPad, verticalPad)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -33,7 +34,7 @@ class DefaultMessageRenderer : MessageRenderer {
         message: MessageInfo,
         viewModel: MessageListViewModel,
         config: MessageListConfigProtocol,
-        colors: ColorTokens
+        colors: ChatColorTokens
     ) {
         val textView = view as TextView
         textView.text = view.context.getString(R.string.message_list_unsupported_message)

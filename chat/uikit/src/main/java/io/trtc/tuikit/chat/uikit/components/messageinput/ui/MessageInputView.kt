@@ -1,10 +1,14 @@
 package io.trtc.tuikit.chat.uikit.components.messageinput.ui
 import android.content.Context
+import android.content.res.ColorStateList
 import android.util.Log
+import android.util.TypedValue
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -40,11 +44,9 @@ import io.trtc.tuikit.chat.uikit.components.common.findViewModelStoreOwner
 import io.trtc.tuikit.chat.uikit.components.messageinput.viewmodel.AUDIO_MIN_RECORD_TIME
 import io.trtc.tuikit.chat.uikit.components.messageinput.viewmodel.MessageInputViewModel
 import io.trtc.tuikit.chat.uikit.components.messageinput.viewmodel.MessageInputViewModelFactory
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.MessageInputStore
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
-import io.trtc.tuikit.atomicx.widget.basicwidget.toast.AtomicToast
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatToast
 import androidx.lifecycle.ViewModelProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +55,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatMetrics
+import io.trtc.tuikit.chat.uikit.components.common.theme.applyChatFont
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class MessageInputView @JvmOverloads constructor(
     context: Context,
@@ -82,7 +88,7 @@ class MessageInputView @JvmOverloads constructor(
 
     private var config: MessageInputConfigProtocol = ChatMessageInputConfig()
     private var isKeyboardBridgePausedForVoiceOverlay = false
-    private var lastColors: ColorTokens? = null
+    private var lastColors: ChatColorTokens? = null
     private var morePanelActions: List<MessageInputMenuAction> = emptyList()
     private val dismissedMorePanelRedDotIds = mutableSetOf<String>()
 
@@ -93,7 +99,7 @@ class MessageInputView @JvmOverloads constructor(
     private lateinit var topDivider: View
     private lateinit var quoteContainer: LinearLayout
     private lateinit var quoteSummaryView: TextView
-    private lateinit var quoteCloseView: TextView
+    private lateinit var quoteCloseView: ImageView
     private lateinit var voiceTranscriptionContainer: LinearLayout
     private lateinit var voiceTranscriptionEditText: AtomicEditText
     private lateinit var voiceTranscriptionCancel: TextView
@@ -256,8 +262,8 @@ class MessageInputView @JvmOverloads constructor(
         }
 
         viewScope?.launch {
-            ThemeStore.shared(context).themeState.collectLatest {
-                updateColors(it.currentTheme.tokens.color)
+            ChatThemeStore.shared(context).themeState.collectLatest {
+                updateColors(it.colors)
             }
         }
 
@@ -440,6 +446,7 @@ class MessageInputView @JvmOverloads constructor(
             return
         }
         quoteContainer.visibility = View.VISIBLE
+        syncQuoteContainerInsets()
         val rawText = buildQuoteSummaryText(quoteInfo)
         val bindToken = "quote|${quoteInfo.messageId}|${quoteSummaryView.textSize}"
         quoteSummaryView.setTag(R.id.emoji_span_bind_token_tag, bindToken)
@@ -506,6 +513,7 @@ class MessageInputView @JvmOverloads constructor(
             is PanelEffect.SetPanelContent -> {
                 if (current.surface == InputSurfaceState.PANEL && current.panel == effect.panel) {
                     if (effect.panel == PanelState.MORE_PANEL) {
+                        viewModel?.refreshGroupCallStatus()
                         refreshMorePanelActions()
                     }
                     showPanelContent(effect.panel, crossfade = effect.crossfade)
@@ -613,7 +621,7 @@ class MessageInputView @JvmOverloads constructor(
     private fun updateSendButtonRedDotVisibility() {
         if (!hasBoundViews) return
         val colors = lastColors
-            ?: ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+            ?: ChatThemeStore.shared(context).themeState.value.colors
         btnSendRedDot.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(colors.textColorError)
@@ -637,10 +645,7 @@ class MessageInputView @JvmOverloads constructor(
     }
 
     private fun updateInputHintVisibility(state: InputUiState) {
-        val shouldHideHint = MessageInputTextAffordancePolicy.shouldHideInputHint(
-            surface = state.surface,
-            keyboardHeight = state.keyboardHeight
-        )
+        val shouldHideHint = state.surface != InputSurfaceState.NONE || state.keyboardHeight > 0
         val hintRes = if (config.enableLongPressToTalk) {
             R.string.message_input_edit_text_hint
         } else {
@@ -718,6 +723,7 @@ class MessageInputView @JvmOverloads constructor(
             onTypingContentChanged = { isTyping ->
                 typingStatusSender?.invoke(isTyping)
             },
+            onUserClearedText = { handleTextSubmitted() },
             initialInputText = previousInputText
         )
         mentionController = MessageInputMentionController(
@@ -780,11 +786,11 @@ class MessageInputView @JvmOverloads constructor(
                     override fun onSuccess() = Unit
 
                     override fun onFailure(code: Int, desc: String) {
-                        AtomicToast.show(
+                        ChatToast.show(
                             context,
                             desc.takeIf { it.isNotBlank() }
                                 ?: context.getString(R.string.message_input_send_failed),
-                            style = AtomicToast.Style.ERROR
+                            style = ChatToast.Style.ERROR
                         )
                     }
                 }
@@ -795,12 +801,40 @@ class MessageInputView @JvmOverloads constructor(
     }
 
     private fun setupQuotePreviewListeners() {
+        // 引用条起止边与输入框对齐：语音按钮显示/隐藏、发送/更多按钮切换、RTL 都随输入框实际位置变化
+        inputSwitchContainer.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            syncQuoteContainerInsets()
+        }
         quoteCloseView.isClickable = true
         quoteCloseView.isFocusable = true
         quoteCloseView.setOnClickListener {
             if (::coordinator.isInitialized) {
                 coordinator.dispatch(OverlayEvent.ClearQuote)
             }
+        }
+    }
+
+    /**
+     * 让引用预览条的 start/end 边与输入框（message_input_switch_container）的 start/end 边对齐。
+     * toolbarRow 与 quoteContainer 是同一父布局下的全宽兄弟节点，输入框在 toolbarRow 内的偏移即为所需外边距。
+     */
+    private fun syncQuoteContainerInsets() {
+        val inputWidth = inputSwitchContainer.width
+        val rowWidth = toolbarRow.width
+        if (inputWidth <= 0 || rowWidth <= 0 || toolbarRow.visibility != View.VISIBLE) return
+        val left = inputSwitchContainer.left
+        val right = rowWidth - inputSwitchContainer.right
+        val isRtl = quoteContainer.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val start = if (isRtl) right else left
+        val end = if (isRtl) left else right
+        val params = quoteContainer.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+        if (params.marginStart == start && params.marginEnd == end) return
+        quoteContainer.post {
+            val lp = quoteContainer.layoutParams as? ViewGroup.MarginLayoutParams ?: return@post
+            if (lp.marginStart == start && lp.marginEnd == end) return@post
+            lp.marginStart = start
+            lp.marginEnd = end
+            quoteContainer.layoutParams = lp
         }
     }
 
@@ -948,6 +982,7 @@ class MessageInputView @JvmOverloads constructor(
 
     private fun refreshMorePanelActions() {
         val vm = viewModel ?: return
+        if (!::panelContentController.isInitialized) return
         morePanelActions = vm.getActions(context, config)
         dismissedMorePanelRedDotIds.clear()
         panelContentController.refreshMorePanelActions(morePanelActions, dismissedMorePanelRedDotIds)
@@ -968,7 +1003,7 @@ class MessageInputView @JvmOverloads constructor(
             enableReleaseToSendVoice = config.enableSendRecordedVoice,
         )
         updateColors(
-            lastColors ?: ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+            lastColors ?: ChatThemeStore.shared(context).themeState.value.colors
         )
         lastRenderedState?.let {
             updateInputHintVisibility(it)
@@ -986,24 +1021,39 @@ class MessageInputView @JvmOverloads constructor(
         refreshMorePanelActions()
     }
 
-    private fun updateColors(colors: ColorTokens) {
+    private fun updateColors(colors: ChatColorTokens) {
         lastColors = colors
         val appearance = config.appearance
 
         background = MessageInputAppearanceApplier.fillDrawable(
-            fill = appearance?.fill ?: MessageInputFill.Color(colors.bgColorOperate),
+            fill = appearance?.fill ?: MessageInputFill.Color(colors.bgColorBottomBar),
             cornerRadiusDp = null,
             density = density
         )
-        topDivider.setBackgroundColor(colors.strokeColorSecondary)
+        topDivider.setBackgroundColor(colors.strokeColorPrimary)
         topDivider.visibility = if (appearance?.showTopDivider == false) {
             View.GONE
         } else {
             View.VISIBLE
         }
-        quoteContainer.setBackgroundColor(colors.bgColorDefault)
+        // Ardot 02-03 #269:79：bgColorTagMask 圆角 4（浅色叠栏底 ≈ #EAEAEA），13 号 secondary；关闭 16 圆 tertiary 底 + 白叉
+        quoteContainer.background = GradientDrawable().apply {
+            setColor(colors.bgColorTagMask)
+            cornerRadius = ChatMetrics.CHAT_BUBBLE_RADIUS * density
+        }
         quoteSummaryView.setTextColor(colors.textColorSecondary)
-        quoteCloseView.setTextColor(colors.textColorSecondary)
+        quoteSummaryView.setTextSize(
+            TypedValue.COMPLEX_UNIT_SP,
+            ChatThemeStore.shared(context).themeState.value.fonts.tip.size
+        )
+        quoteCloseView.imageTintList = ColorStateList.valueOf(colors.textColorButton)
+        quoteCloseView.background = InsetDrawable(
+            GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(colors.textColorTertiary)
+            },
+            quoteCloseView.paddingStart
+        )
         btnMoreRedDot.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(colors.textColorError)
@@ -1038,7 +1088,7 @@ class MessageInputView @JvmOverloads constructor(
 
     private fun applyInputFieldAppearance(
         field: MessageInputFieldAppearance?,
-        colors: ColorTokens
+        colors: ChatColorTokens
     ) {
         inputSwitchContainer.background = MessageInputAppearanceApplier.fillDrawable(
             fill = field?.fill ?: MessageInputFill.Color(colors.bgColorInput),
@@ -1071,11 +1121,11 @@ class MessageInputView @JvmOverloads constructor(
 
     private fun applyToolbarButtonAppearance(
         appearance: MessageInputAppearance?,
-        colors: ColorTokens
+        colors: ChatColorTokens
     ) {
         val secondaryDefaults = MessageInputAppearanceApplier.ActionButtonDefaults(
             sizeDp = DEFAULT_TOOLBAR_BUTTON_SIZE_DP,
-            iconTint = colors.textColorSecondary
+            iconTint = colors.textColorPrimary
         )
         MessageInputAppearanceApplier.applyActionButton(
             container = btnAudioRecord,
@@ -1112,12 +1162,23 @@ class MessageInputView @JvmOverloads constructor(
                 defaultIcon = R.drawable.message_input_send_arrow_icon
             )
         )
+        // Ardot 02-03 #269:76：默认发送按钮为 32 高、圆角 4 的主色「发送」文字按钮
+        val sendAppearance = appearance?.sendButton ?: MessageInputButtonAppearance(
+            heightDp = DEFAULT_SEND_BUTTON_HEIGHT_DP,
+            cornerRadiusDp = ChatMetrics.SMALL_BUTTON_RADIUS,
+            title = context.getString(R.string.message_input_send),
+            titleColor = colors.textColorButton,
+            horizontalPaddingDp = DEFAULT_SEND_BUTTON_PADDING_DP
+        )
+        if (appearance?.sendButton == null) {
+            btnSendText.applyChatFont(ChatThemeStore.shared(context).themeState.value.fonts.semibold15)
+        }
         MessageInputAppearanceApplier.applyActionButton(
             container = btnSend,
             iconView = btnSendIcon,
             labelView = btnSendText,
-            appearance = appearance?.sendButton,
-            defaults = primaryDefaults
+            appearance = sendAppearance,
+            defaults = primaryDefaults.copy(cornerRadiusDp = ChatMetrics.SMALL_BUTTON_RADIUS)
         )
         btnChatbotStopIcon.setImageResource(R.drawable.message_input_chatbot_stop_icon)
         MessageInputAppearanceApplier.applyActionButton(
@@ -1139,7 +1200,9 @@ class MessageInputView @JvmOverloads constructor(
         private const val BLANK_AREA_CLICK_EVENT = "onBlankAreaClick"
         private const val QUOTE_MESSAGE_EVENT = "onQuoteMessage"
         private const val DEFAULT_FIELD_CORNER_RADIUS_DP = 4
-        private const val DEFAULT_TOOLBAR_BUTTON_SIZE_DP = 28
+        private const val DEFAULT_TOOLBAR_BUTTON_SIZE_DP = 30
+        private const val DEFAULT_SEND_BUTTON_HEIGHT_DP = 32
+        private const val DEFAULT_SEND_BUTTON_PADDING_DP = 12
     }
 }
 

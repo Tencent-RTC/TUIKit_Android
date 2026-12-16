@@ -21,12 +21,13 @@ internal enum class MessageListMentionTargetVisibility {
 
 internal object MessageListFloatingEntryStyle {
     const val WIDTH_DP = 94
-    const val HEIGHT_DP = 35
+    const val HEIGHT_DP = 36
     const val MARGIN_END_DP = 16
     const val MARGIN_BOTTOM_DP = 16
+    const val OVERLAY_CLEARANCE_DP = 12
     const val HORIZONTAL_PADDING_DP = 10
-    const val CORNER_RADIUS_DP = 7
-    const val ELEVATION_DP = 8
+    const val CORNER_RADIUS_DP = 18
+    const val ELEVATION_DP = 4
     const val STROKE_WIDTH_DP = 0
     const val ICON_WIDTH_DP = 12
     const val ICON_HEIGHT_DP = 11

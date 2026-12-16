@@ -17,10 +17,7 @@ import io.trtc.tuikit.chat.uikit.R;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.core.VideoRecorderRecordCore;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.utils.VideoRecorderData.VideoRecorderDataObserver;
 import io.trtc.tuikit.chat.uikit.components.videorecorder.utils.VideoRecorderResourceUtils;
-import io.trtc.tuikit.chat.uikit.components.videorecorder.view.VideoRecorderAuthorizationPrompter;
-import io.trtc.tuikit.chat.uikit.components.videorecorder.view.VideoRecorderAuthorizationPrompter.PrompterType;
-import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.beauty.data.RecordInfo;
-import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.beauty.data.RecordInfo.RecordStatus;
+import io.trtc.tuikit.chat.uikit.components.videorecorder.view.recordview.RecordInfo.RecordStatus;
 
 @SuppressLint("ViewConstructor")
 public class RecordFunctionView extends LinearLayout {
@@ -36,18 +33,6 @@ public class RecordFunctionView extends LinearLayout {
     private RecordOperationView mRecordOperationView;
 
     private RelativeLayout mOperationViewContainer;
-    private final VideoRecorderDataObserver<Boolean> mIsShowBeautyView = new VideoRecorderDataObserver<Boolean>() {
-        @Override
-        public void onChanged(Boolean isShowBeautyView) {
-            if (mOperationViewContainer != null) {
-                mOperationViewContainer.setVisibility(isShowBeautyView ? GONE : VISIBLE);
-            }
-            if (isShowBeautyView && !mRecordCore.isSupportAdvanceFunction()) {
-                VideoRecorderAuthorizationPrompter.showPermissionPrompterDialog(mContext,
-                        mRecordCore.isUGCRecorderCore() ? PrompterType.NO_SIGNATURE : PrompterType.NO_LITEAV_SDK);
-            }
-        }
-    };
     private RelativeLayout mSettingViewContainer;
     private final VideoRecorderDataObserver<RecordStatus> mRecodeStatusOnChanged = new VideoRecorderDataObserver<RecordStatus>() {
         @Override
@@ -160,13 +145,11 @@ public class RecordFunctionView extends LinearLayout {
     }
 
     private void addObserver() {
-        mRecordInfo.isShowBeautyView.observe(mIsShowBeautyView);
         mRecordInfo.recordStatus.observe(mRecodeStatusOnChanged);
         mRecordInfo.aspectRatio.observe(this::adjustRecordOperationViewPosition);
     }
 
     private void removeObserver() {
-        mRecordInfo.isShowBeautyView.removeObserver(mIsShowBeautyView);
         mRecordInfo.recordStatus.removeObserver(mRecodeStatusOnChanged);
         mRecordInfo.aspectRatio.removeObserver(this::adjustRecordOperationViewPosition);
     }

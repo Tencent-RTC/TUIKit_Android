@@ -16,8 +16,8 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.cardview.widget.CardView
 import io.trtc.tuikit.chat.uikit.R
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 // Floating playback status bar for "listen from here". Collapsed by default (a
 // small round button); tap to expand and show the currently spoken text; the
@@ -35,6 +35,7 @@ class ListenPlaybackBar @JvmOverloads constructor(
     private val loadingView: ProgressBar
     private val textView: TextView
     private val closeView: ImageView
+    private val contentView: LinearLayout
 
     private var expanded = false
     private var isLoading = false
@@ -43,7 +44,7 @@ class ListenPlaybackBar @JvmOverloads constructor(
 
     init {
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
-        val iconSize = dp(20f)
+        val iconSize = dp(ICON_SIZE_DP)
 
         // Allow the card's rounded elevation shadow to render fully. Without this
         // the default child clipping cuts the soft shadow off at the card's
@@ -54,7 +55,7 @@ class ListenPlaybackBar @JvmOverloads constructor(
         setPadding(shadowPadding, shadowPadding, shadowPadding, shadowPadding)
 
         cardView = CardView(context).apply {
-            radius = dp(100f).toFloat()
+            radius = dp(LISTEN_BAR_RADIUS_DP).toFloat()
             cardElevation = dp(4f).toFloat()
             preventCornerOverlap = false
             useCompatPadding = false
@@ -66,20 +67,20 @@ class ListenPlaybackBar @JvmOverloads constructor(
         // [applyColors].
         borderDrawable = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(100f).toFloat()
+            cornerRadius = dp(LISTEN_BAR_RADIUS_DP).toFloat()
             setColor(Color.TRANSPARENT)
         }
-        val contentView = LinearLayout(context).apply {
+        contentView = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = borderDrawable
             // Fixed row height with horizontal-only padding so the full-height
             // close target does not change the bar height.
-            setPadding(dp(10f), 0, dp(10f), 0)
+            setPaddingRelative(dp(12f), 0, dp(2f), 0)
         }
         val iconContainer = FrameLayout(context)
         iconView = ImageView(context).apply {
-            setImageResource(R.drawable.message_list_menu_listen_icon)
+            setImageResource(R.drawable.message_list_listen_bar_icon)
         }
         loadingView = ProgressBar(context, null, android.R.attr.progressBarStyleSmall).apply {
             isIndeterminate = true
@@ -91,7 +92,7 @@ class ListenPlaybackBar @JvmOverloads constructor(
         textView = TextView(context).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.summary.size)
             visibility = View.GONE
         }
         closeView = ImageView(context).apply {
@@ -108,7 +109,7 @@ class ListenPlaybackBar @JvmOverloads constructor(
         contentView.addView(iconContainer, LinearLayout.LayoutParams(wrap, wrap))
         contentView.addView(
             textView,
-            LinearLayout.LayoutParams(0, wrap, 1f).apply { marginStart = dp(8f) }
+            LinearLayout.LayoutParams(0, wrap, 1f).apply { marginStart = dp(10f) }
         )
         contentView.addView(
             closeView,
@@ -134,7 +135,7 @@ class ListenPlaybackBar @JvmOverloads constructor(
         closeView.setOnClickListener { onCloseClick() }
 
         updateViews()
-        applyColors(ThemeStore.shared(context).themeState.value.currentTheme.tokens.color)
+        applyColors(ChatThemeStore.shared(context).themeState.value.colors)
     }
 
     fun setOnCloseClickListener(listener: () -> Unit) {
@@ -152,13 +153,14 @@ class ListenPlaybackBar @JvmOverloads constructor(
         updateViews()
     }
 
-    fun applyColors(colors: ColorTokens) {
-        cardView.setCardBackgroundColor(colors.bgColorOperate)
-        borderDrawable.setStroke(dp(0.5f), colors.strokeColorPrimary)
-        iconView.imageTintList = ColorStateList.valueOf(colors.textColorLink)
-        loadingView.indeterminateTintList = ColorStateList.valueOf(colors.textColorLink)
-        textView.setTextColor(colors.textColorSecondary)
-        closeView.imageTintList = ColorStateList.valueOf(colors.textColorPrimary)
+    fun applyColors(colors: ChatColorTokens) {
+        // Ardot 02-14 #280:74：白卡片、圆角 8、主色图标、14 号主文本、次要色关闭
+        cardView.setCardBackgroundColor(colors.listColorDefault)
+        borderDrawable.setStroke(0, Color.TRANSPARENT)
+        iconView.imageTintList = ColorStateList.valueOf(colors.buttonColorPrimaryDefault)
+        loadingView.indeterminateTintList = ColorStateList.valueOf(colors.buttonColorPrimaryDefault)
+        textView.setTextColor(colors.textColorPrimary)
+        closeView.imageTintList = ColorStateList.valueOf(colors.textColorSecondary)
     }
 
     // Cap the expanded bar at 320dp wide to match the Flutter playback bar; the
@@ -183,6 +185,14 @@ class ListenPlaybackBar @JvmOverloads constructor(
         textView.visibility = if (expanded) View.VISIBLE else View.GONE
         closeView.visibility = if (expanded) View.VISIBLE else View.GONE
         textView.text = currentText
+        // 收起时只有 20dp 图标：左右对称留白使卡片成为 36x36 方块、图标/转圈居中；
+        // 展开时保留左 12、右 2（关闭按钮自带触控留白）。
+        // 收起留白按像素由 (行高 - 图标) / 2 计算，避免 dp 分别取整造成左右/上下差 1px；
+        // 用 relative padding，RTL 下展开态 12/2 跟随起止边。
+        val collapsedPadding = (dp(ROW_HEIGHT_DP) - dp(ICON_SIZE_DP)) / 2
+        val startPadding = if (expanded) dp(12f) else collapsedPadding
+        val endPadding = if (expanded) dp(2f) else collapsedPadding
+        contentView.setPaddingRelative(startPadding, 0, endPadding, 0)
     }
 
     private fun dp(value: Float): Int {
@@ -194,7 +204,9 @@ class ListenPlaybackBar @JvmOverloads constructor(
     }
 
     private companion object {
-        const val MAX_EXPANDED_WIDTH_DP = 320f
+        const val MAX_EXPANDED_WIDTH_DP = 351f
+        const val LISTEN_BAR_RADIUS_DP = 8f
         const val ROW_HEIGHT_DP = 36f
+        const val ICON_SIZE_DP = 20f
     }
 }

@@ -18,8 +18,8 @@ import android.view.WindowManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import io.trtc.tuikit.atomicx.theme.ThemeStore
 import io.trtc.tuikit.chat.app.R
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 /**
  * 填写用户在体验工作台创建的助手 ID。
@@ -37,7 +37,7 @@ object CustomBotDialog {
 
     /** [onSaved] 在校验通过、已保存并选中自定义助手后回调（主线程）。 */
     fun show(context: Context, onSaved: () -> Unit) {
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
         val prefix = SupportAgentCatalog.BOT_USER_ID_PREFIX
 
         fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()

@@ -25,8 +25,8 @@ class TtsDecodeWorker(
     private val handler = Handler(thread.looper)
 
     /**
-     * 第一次真正播 TTS 时才打开：系统 `audio/opus` 编解码器实例有限，进通话页就占着解码器，
-     * 再去 startRealtimeTranscriber，识别会话会直接失败。只在解码线程上读写。
+     * 第一次真正播 TTS 时才打开：系统 `audio/opus` 解码器实例有限，没必要从进通话页起就占着。
+     * 只在解码线程上读写。
      */
     private var decoder: SystemOpusDecoder? = null
 

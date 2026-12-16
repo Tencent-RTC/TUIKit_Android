@@ -89,8 +89,8 @@
 
         <FrameLayout
             android:id="@+id/message_input_btn_audio_record"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
             android:contentDescription="@string/message_input_audio">
 
             <ImageView
@@ -112,7 +112,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:minHeight="34dp">
+            android:minHeight="40dp">
 
             <LinearLayout
                 android:id="@+id/message_input_container"
@@ -120,7 +120,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:minHeight="34dp"
+                android:minHeight="40dp"
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"
                 android:paddingTop="4dp"
@@ -140,17 +140,17 @@
                     android:scrollbars="vertical"
                     android:textAlignment="viewStart"
                     android:textDirection="locale"
-                    android:textSize="16sp" />
+                    android:textSize="17sp" />
 
             </LinearLayout>
 
             <io.trtc.tuikit.chat.uikit.components.messageinput.ui.AudioRecorderView
                 android:id="@+id/message_input_btn_press_to_talk"
                 android:layout_width="match_parent"
-                android:layout_height="34dp"
+                android:layout_height="40dp"
                 android:gravity="center"
                 android:text="@string/message_input_press_to_talk"
-                android:textSize="16sp"
+                android:textSize="17sp"
                 android:visibility="gone" />
 
         </FrameLayout>
@@ -161,8 +161,8 @@
 
         <FrameLayout
             android:id="@+id/message_input_btn_emoji"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
             android:contentDescription="@string/message_input_emoji">
 
             <ImageView
@@ -181,8 +181,8 @@
 
         <FrameLayout
             android:id="@+id/message_input_btn_send"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
             android:visibility="gone"
             android:contentDescription="@string/message_input_send">
 
@@ -200,7 +200,7 @@
                 android:layout_gravity="center"
                 android:gravity="center"
                 android:singleLine="true"
-                android:textSize="14sp"
+                android:textSize="15sp"
                 android:visibility="gone" />
 
             <View
@@ -221,8 +221,8 @@
 
         <FrameLayout
             android:id="@+id/message_input_btn_more"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
             android:contentDescription="@string/message_input_more">
 
             <ImageView
@@ -243,8 +243,8 @@
 
         <FrameLayout
             android:id="@+id/message_input_btn_chatbot_stop"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
             android:contentDescription="@string/message_input_chatbot_stop"
             android:visibility="gone">
 
@@ -259,16 +259,19 @@
 
     </LinearLayout>
 
+    <!-- Ardot 02-03 #269:79：引用预览条位于输入框下方，bgColorTagMask 圆角 4，背景由代码设置。
+         start/end 外边距由 MessageInputView.syncQuoteContainerInsets 按输入框实际位置同步（随语音按钮显隐、RTL），此处 8dp 仅为首帧兜底 -->
     <LinearLayout
         android:id="@+id/message_input_quote_container"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="8dp"
+        android:layout_marginBottom="8dp"
         android:gravity="center_vertical"
+        android:minHeight="32dp"
         android:orientation="horizontal"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp"
+        android:paddingStart="8dp"
         android:visibility="gone">
 
         <TextView
@@ -277,18 +280,22 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
-            android:maxLines="1"
+            android:includeFontPadding="false"
+            android:maxLines="2"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
             android:textAlignment="viewStart"
             android:textDirection="locale"
             android:textSize="13sp" />
 
-        <TextView
+        <ImageView
             android:id="@+id/message_input_quote_close"
             android:layout_width="32dp"
             android:layout_height="32dp"
-            android:gravity="center"
-            android:text="×"
-            android:textSize="20sp" />
+            android:contentDescription="@string/message_input_cancel"
+            android:padding="8dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/message_input_quote_close_icon" />
 
     </LinearLayout>
 

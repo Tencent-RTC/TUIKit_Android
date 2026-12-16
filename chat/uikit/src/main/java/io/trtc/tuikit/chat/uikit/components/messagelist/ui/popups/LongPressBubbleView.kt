@@ -15,13 +15,13 @@ internal class BubbleMenuLayout(context: Context) : FrameLayout(context) {
     private val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
-    private val cornerRadius = dp(7)
-    private val arrowWidth = dp(12)
-    private val arrowHeightPx = dp(6)
+    private val cornerRadius = dp(8)
+    private val arrowWidth = dp(16)
+    private val arrowHeightPx = dp(8)
     private val shadowBlur = dp(8)
     private val shadowOffsetY = dp(2)
     private val shadowColor = 0x33000000
-    private val shadowPadH = dp(8).toInt()
+    private val shadowPadH = LongPressDimens.popupShadowHorizontalPadding(density)
     private val shadowPadTop = dp(6).toInt()
     private val shadowPadBottom = dp(10).toInt()
     private val bubbleRect = RectF()

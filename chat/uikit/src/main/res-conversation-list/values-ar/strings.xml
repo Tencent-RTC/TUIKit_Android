@@ -14,4 +14,7 @@
     <string name="conversation_list_draft_prefix">[مسودة]</string>
     <string name="conversation_list_at_all_prefix">[@الجميع]</string>
     <string name="conversation_list_at_me_prefix">[@أنا]</string>
+    <string name="conversation_list_delete_sheet_title">حذف هذه الدردشة؟</string>
+    <string name="conversation_list_delete_sheet_desc">سيتم حذف هذه الدردشة وسجل رسائلها بالكامل</string>
+    <string name="conversation_list_delete_sheet_action">حذف</string>
 </resources>

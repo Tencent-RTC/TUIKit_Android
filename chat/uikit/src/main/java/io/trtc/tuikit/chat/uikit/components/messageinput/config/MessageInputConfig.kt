@@ -5,6 +5,8 @@ interface MessageInputConfigProtocol {
     val isShowPhotoTaker: Boolean
     val isShowAudioCall: Boolean
     val isShowVideoCall: Boolean
+    val isShowMeeting: Boolean
+        get() = true
     val isShowMore: Boolean
     val isShowEmoji: Boolean
     val enableMention: Boolean
@@ -126,6 +128,8 @@ class ChatMessageInputConfig : MessageInputConfigProtocol {
         set(value) {
             _isShowVideoCall = value
         }
+
+    override var isShowMeeting: Boolean = true
 
     override var isShowMore: Boolean
         get() = _isShowMore ?: true

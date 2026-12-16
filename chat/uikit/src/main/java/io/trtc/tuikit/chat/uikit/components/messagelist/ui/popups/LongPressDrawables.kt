@@ -6,11 +6,11 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
 import androidx.core.graphics.ColorUtils
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 internal object LongPressDrawables {
 
-    fun createActionItemRipple(colors: ColorTokens, density: Float): Drawable {
+    fun createActionItemRipple(colors: ChatColorTokens, density: Float): Drawable {
         return createHoverableBackground(
             colors = colors,
             cornerRadius = 8 * density,
@@ -18,7 +18,7 @@ internal object LongPressDrawables {
         )
     }
 
-    fun createEmojiCellRipple(colors: ColorTokens, cellSize: Int): Drawable {
+    fun createEmojiCellRipple(colors: ChatColorTokens, cellSize: Int): Drawable {
         return createHoverableBackground(
             colors = colors,
             cornerRadius = cellSize / 2f,
@@ -27,11 +27,11 @@ internal object LongPressDrawables {
     }
 
     private fun createHoverableBackground(
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         cornerRadius: Float,
         rippleAlpha: Int
     ): Drawable {
-        val hoverColor = colors.dropdownColorHover
+        val hoverColor = colors.floatingColorOperate
         val pressedDrawable = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             this.cornerRadius = cornerRadius
@@ -53,7 +53,7 @@ internal object LongPressDrawables {
         }
         return RippleDrawable(
             ColorStateList.valueOf(
-                ColorUtils.setAlphaComponent(colors.textColorPrimary, rippleAlpha)
+                ColorUtils.setAlphaComponent(colors.textColorFloating, rippleAlpha)
             ),
             stateListDrawable,
             maskDrawable

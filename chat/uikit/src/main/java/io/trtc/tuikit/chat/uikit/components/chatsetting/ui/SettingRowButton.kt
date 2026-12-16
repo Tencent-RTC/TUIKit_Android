@@ -7,8 +7,8 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,18 +57,18 @@ class SettingRowButton @JvmOverloads constructor(
 
     fun setDangerStyle(isDanger: Boolean) {
         buttonStyle = if (isDanger) Style.DANGER else Style.NORMAL
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
         applyThemeColors(colors)
     }
 
     fun setButtonStyle(style: Style) {
         buttonStyle = style
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
         applyThemeColors(colors)
     }
 
-    private fun applyThemeColors(colors: ColorTokens) {
-        setBackgroundColor(colors.bgColorOperate)
+    private fun applyThemeColors(colors: ChatColorTokens) {
+        setBackgroundColor(colors.listColorDefault)
         titleTextView.setTextColor(
             when (buttonStyle) {
                 Style.DANGER -> colors.textColorError
@@ -83,8 +83,8 @@ class SettingRowButton @JvmOverloads constructor(
         super.onAttachedToWindow()
         viewScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         viewScope?.launch {
-            ThemeStore.shared(context).themeState.collectLatest {
-                applyThemeColors(it.currentTheme.tokens.color)
+            ChatThemeStore.shared(context).themeState.collectLatest {
+                applyThemeColors(it.colors)
             }
         }
     }

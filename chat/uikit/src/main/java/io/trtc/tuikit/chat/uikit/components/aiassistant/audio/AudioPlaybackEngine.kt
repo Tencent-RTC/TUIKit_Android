@@ -29,7 +29,7 @@ private const val FADE_IN_SAMPLES = 160
  * TTS 音频播放：16kHz / 单声道 / PCM16。
  *
  * 用 USAGE_VOICE_COMMUNICATION 而不是 USAGE_MEDIA，是为了让系统把它识别成通话音频，
- * 从而能作为回声消除的参考信号——这是防止 TTS 播放被 VAD 误判成用户说话的第三层防护。
+ * 从而能作为回声消除的参考信号——这是防止 TTS 播放被 ASR 识别成用户说话的一层防护。
  *
  * [onFinished] 在播放线程上回调，需要切主线程由调用方自行 post。
  */
@@ -280,7 +280,7 @@ class AudioPlaybackEngine(private val onFinished: () -> Unit) {
      *
      * MODE_STREAM 下 write() 只保证数据进了缓冲区（这里至少 400ms），不代表已经从喇叭出去。
      * 不等就回调 [onFinished] 的话，上层会在 AI 话音未落时切回聆听态并开新的 ASR 会话，
-     * 而麦克风是常开的，这段尾音会被当成用户的下一句送进 ASR，同时干扰 VAD 断句。
+     * 而麦克风是常开的，这段尾音会被当成用户的下一句送进 ASR。
      *
      * @param epoch 进入本轮循环时的 [flushEpoch]，期间发生 flush 就放弃等待
      * @return true 表示可以回调 [onFinished]；false 表示被 [stop] 或 [flush] 打断

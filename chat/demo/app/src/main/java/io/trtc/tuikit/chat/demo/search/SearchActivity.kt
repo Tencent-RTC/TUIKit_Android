@@ -9,8 +9,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import io.trtc.tuikit.chat.uikit.components.search.ui.SearchView
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.conversation.ConversationType
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import io.trtc.tuikit.chat.demo.common.BaseActivity
@@ -21,13 +19,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class SearchActivity : BaseActivity() {
 
     private lateinit var rootContainer: FrameLayout
     private lateinit var searchView: SearchView
 
-    private val themeStore by lazy { ThemeStore.shared(this) }
+    private val themeStore by lazy { ChatThemeStore.shared(this) }
     private var activityScope: CoroutineScope? = null
 
     companion object {
@@ -89,17 +89,17 @@ class SearchActivity : BaseActivity() {
             },
             onBack = { finish() }
         )
-        applyColors(themeStore.themeState.value.currentTheme.tokens.color)
+        applyColors(themeStore.themeState.value.colors)
 
         activityScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         activityScope?.launch {
             themeStore.themeState.collectLatest { state ->
-                applyColors(state.currentTheme.tokens.color)
+                applyColors(state.colors)
             }
         }
     }
 
-    private fun applyColors(colors: ColorTokens) {
+    private fun applyColors(colors: ChatColorTokens) {
         rootContainer.setBackgroundColor(colors.bgColorOperate)
     }
 

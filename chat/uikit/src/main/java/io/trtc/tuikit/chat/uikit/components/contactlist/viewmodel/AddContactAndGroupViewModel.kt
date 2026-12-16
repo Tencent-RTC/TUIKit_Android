@@ -28,7 +28,8 @@ data class AddContactAndGroupUiState(
     val isAddingContact: Boolean = false,
     val currentUserId: String = "",
     val requestResult: RequestResult? = null,
-    val isSearching: Boolean = false
+    val isSearching: Boolean = false,
+    val hasSearched: Boolean = false
 )
 
 data class RequestResult(
@@ -64,6 +65,7 @@ class AddContactAndGroupViewModel(
     }
 
     fun updateSearchKeyword(keyword: String) {
+        val keywordChanged = _uiState.value.searchKeyword != keyword
         _uiState.value = _uiState.value.copy(searchKeyword = keyword)
         if (keyword.isEmpty()) {
             searchRequestTracker.invalidate()
@@ -71,8 +73,11 @@ class AddContactAndGroupViewModel(
                 joinGroupInfo = null,
                 addFriendInfo = null,
                 isJoinGroupAlready = false,
-                isSearching = false
+                isSearching = false,
+                hasSearched = false
             )
+        } else if (keywordChanged) {
+            _uiState.value = _uiState.value.copy(hasSearched = false)
         }
     }
 
@@ -96,6 +101,7 @@ class AddContactAndGroupViewModel(
                     val isJoined = groupStoreState.joinedGroupList.value.any { it.groupID == groupInfo.groupID }
                     _uiState.value = _uiState.value.copy(
                         isSearching = false,
+                        hasSearched = true,
                         joinGroupInfo = joinGroupInfo,
                         isJoinGroupAlready = isJoined
                     )
@@ -107,6 +113,7 @@ class AddContactAndGroupViewModel(
                     }
                     _uiState.value = _uiState.value.copy(
                         isSearching = false,
+                        hasSearched = true,
                         joinGroupInfo = null,
                         isJoinGroupAlready = false
                     )
@@ -129,6 +136,7 @@ class AddContactAndGroupViewModel(
                     }
                     _uiState.value = _uiState.value.copy(
                         isSearching = false,
+                        hasSearched = true,
                         addFriendInfo = contactInfoList.firstOrNull()
                     )
                 }
@@ -139,6 +147,7 @@ class AddContactAndGroupViewModel(
                     }
                     _uiState.value = _uiState.value.copy(
                         isSearching = false,
+                        hasSearched = true,
                         addFriendInfo = null
                     )
                 }
@@ -154,7 +163,7 @@ class AddContactAndGroupViewModel(
         failureMessageMapper: (Int, String) -> String
     ) {
         _uiState.value = _uiState.value.copy(isAddingContact = true, requestResult = null)
-        val friendRemark = remark.trim().ifEmpty { result.nickname ?: result.userID }
+        val friendRemark = remark.trim()
         contactStore.addFriend(
             userID = result.userID,
             remark = friendRemark,
@@ -233,7 +242,8 @@ class AddContactAndGroupViewModel(
             joinGroupInfo = null,
             addFriendInfo = null,
             isJoinGroupAlready = false,
-            isSearching = false
+            isSearching = false,
+            hasSearched = false
         )
     }
 

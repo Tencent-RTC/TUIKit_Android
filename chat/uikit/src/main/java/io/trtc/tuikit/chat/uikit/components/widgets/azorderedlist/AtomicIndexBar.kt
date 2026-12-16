@@ -8,8 +8,8 @@ import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -81,6 +81,13 @@ class AtomicIndexBar @JvmOverloads constructor(
         )
     }
 
+    private fun letterHeightPx(): Float {
+        if (letters.isEmpty()) return 0f
+        val dm = resources.displayMetrics
+        val availableHeight = (height - dp2px(VERTICAL_PADDING_DP, dm) * 2).coerceAtLeast(0f)
+        return minOf(dp2px(LETTER_HEIGHT_DP, dm), availableHeight / letters.size)
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (letters.isEmpty()) return
@@ -88,9 +95,9 @@ class AtomicIndexBar @JvmOverloads constructor(
         val dm = resources.displayMetrics
         val colors = getColors()
 
-        val letterHeightPx = dp2px(LETTER_HEIGHT_DP, dm)
-        val highlightedSizePx = dp2px(HIGHLIGHTED_SIZE_DP, dm)
+        val letterHeightPx = letterHeightPx()
         val verticalPaddingPx = dp2px(VERTICAL_PADDING_DP, dm)
+        val highlightedSizePx = minOf(dp2px(HIGHLIGHTED_SIZE_DP, dm), letterHeightPx + verticalPaddingPx * 2)
         val fontSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, FONT_SIZE_SP, dm)
         val centerX = width / 2f
 
@@ -104,7 +111,7 @@ class AtomicIndexBar @JvmOverloads constructor(
             val centerY = currentY + letterHeightPx / 2
 
             if (isHighlighted) {
-                backgroundPaint.color = colors.textColorLink
+                backgroundPaint.color = colors.buttonColorPrimaryDefault
                 canvas.drawCircle(centerX, centerY, highlightedSizePx / 2, backgroundPaint)
             }
 
@@ -161,7 +168,7 @@ class AtomicIndexBar @JvmOverloads constructor(
     private fun getLetterFromY(y: Float): String? {
         if (letters.isEmpty() || height <= 0) return null
         val dm = resources.displayMetrics
-        val letterHeightPx = dp2px(LETTER_HEIGHT_DP, dm)
+        val letterHeightPx = letterHeightPx()
         val verticalPaddingPx = dp2px(VERTICAL_PADDING_DP, dm)
         if (letterHeightPx <= 0f) return null
 
@@ -173,7 +180,7 @@ class AtomicIndexBar @JvmOverloads constructor(
         super.onAttachedToWindow()
         viewScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         viewScope?.launch {
-            ThemeStore.shared(context).themeState.collectLatest {
+            ChatThemeStore.shared(context).themeState.collectLatest {
                 invalidate()
             }
         }
@@ -185,8 +192,8 @@ class AtomicIndexBar @JvmOverloads constructor(
         viewScope = null
     }
 
-    private fun getColors(): ColorTokens {
-        return ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    private fun getColors(): ChatColorTokens {
+        return ChatThemeStore.shared(context).themeState.value.colors
     }
 
 }

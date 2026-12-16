@@ -5,8 +5,8 @@ import android.animation.ValueAnimator
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import androidx.core.graphics.ColorUtils
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 internal class MessageItemHighlightController(
     private val bubbleContainer: MaxWidthFrameLayout,
@@ -24,7 +24,7 @@ internal class MessageItemHighlightController(
 
     fun apply(
         message: MessageInfo,
-        colors: ColorTokens,
+        colors: ChatColorTokens,
         shouldHighlight: Boolean,
         onHighlightConsumed: (String) -> Unit
     ) {

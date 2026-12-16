@@ -22,13 +22,11 @@ import io.trtc.tuikit.chat.uikit.components.chatsetting.viewmodel.C2CChatSetting
 import io.trtc.tuikit.chat.uikit.components.chatsetting.viewmodel.C2CChatSettingViewModelFactory
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
 import io.trtc.tuikit.chat.uikit.components.common.AtomicCallEventPublisher
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.AtomicAlertDialog
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.cancelButton
-import io.trtc.tuikit.atomicx.widget.basicwidget.alertdialog.confirmButton
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatAlertDialog
+import io.trtc.tuikit.chat.uikit.components.widgets.cancelButton
+import io.trtc.tuikit.chat.uikit.components.widgets.confirmButton
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
-import io.trtc.tuikit.atomicx.widget.basicwidget.toast.AtomicToast
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatToast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,6 +34,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class C2CChatSettingView @JvmOverloads constructor(
     context: Context,
@@ -105,19 +105,19 @@ class C2CChatSettingView @JvmOverloads constructor(
         layoutDirection = LAYOUT_DIRECTION_LOCALE
         removeAllViews()
         val dm = resources.displayMetrics
-        val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+        val colors = ChatThemeStore.shared(context).themeState.value.colors
 
         scrollView = ScrollView(context).apply {
             layoutDirection = LAYOUT_DIRECTION_LOCALE
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-            setBackgroundColor(colors.bgColorInput)
+            setBackgroundColor(colors.bgColorDefault)
         }
 
         contentLayout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = LAYOUT_DIRECTION_LOCALE
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-            setBackgroundColor(colors.bgColorInput)
+            setBackgroundColor(colors.bgColorDefault)
         }
 
         userInfoLayout = LinearLayout(context).apply {
@@ -129,7 +129,7 @@ class C2CChatSettingView @JvmOverloads constructor(
         }
 
         avatarView = Avatar(context).apply {
-            setSize(Avatar.AvatarSize.L)
+            setSize(Avatar.AvatarSize.XL)
         }
         userInfoLayout.addView(avatarView)
 
@@ -142,13 +142,13 @@ class C2CChatSettingView @JvmOverloads constructor(
         }
 
         nicknameTextView = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.profileName.size)
             maxLines = 1
         }
         textInfoLayout.addView(nicknameTextView)
 
         idTextView = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.summary.size)
             val topMargin = dp2px(4f, dm).toInt()
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -158,7 +158,7 @@ class C2CChatSettingView @JvmOverloads constructor(
         textInfoLayout.addView(idTextView)
 
         signatureTextView = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.summary.size)
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             textDirection = View.TEXT_DIRECTION_LOCALE
             maxLines = 1
@@ -359,10 +359,14 @@ class C2CChatSettingView @JvmOverloads constructor(
             setTitle(context.getString(R.string.chat_setting_clear_history_messages))
             setDangerStyle(true)
             setOnClickListener {
-                AtomicAlertDialog(context).apply {
+                ChatAlertDialog(context).apply {
                     init {
                         content = context.getString(R.string.chat_setting_clear_contact_history_messages_tips)
-                        confirmButton(context.getString(R.string.uikit_confirm)) { _ ->
+                        confirmButton(
+                            context.getString(R.string.chat_setting_clear),
+                            type = ChatAlertDialog.TextColorPreset.RED,
+                            isBold = true
+                        ) { _ ->
                             viewModel?.clearChatHistory()
                         }
                         cancelButton(context.getString(R.string.uikit_cancel))
@@ -378,17 +382,18 @@ class C2CChatSettingView @JvmOverloads constructor(
             setTitle(context.getString(R.string.chat_setting_delete_friend))
             setButtonStyle(SettingRowButton.Style.DANGER)
             setOnClickListener {
-                AtomicAlertDialog(context).apply {
+                ChatAlertDialog(context).apply {
                     init {
                         content = context.getString(R.string.chat_setting_delete_friend_tips)
                         confirmButton(
                             context.getString(R.string.uikit_confirm),
-                            type = AtomicAlertDialog.TextColorPreset.RED
+                            type = ChatAlertDialog.TextColorPreset.RED,
+                            isBold = true
                         ) { _ ->
                             viewModel?.deleteFriend(
                                 onSuccess = { onContactDeleted?.invoke() },
                                 onFailure = { _, desc ->
-                                    AtomicToast.show(context, desc, style = AtomicToast.Style.ERROR)
+                                    ChatToast.show(context, desc, style = ChatToast.Style.ERROR)
                                 }
                             )
                         }
@@ -407,8 +412,8 @@ class C2CChatSettingView @JvmOverloads constructor(
         viewScope = scope
 
         scope.launch {
-            ThemeStore.shared(context).themeState.collectLatest {
-                applyThemeColors(it.currentTheme.tokens.color)
+            ChatThemeStore.shared(context).themeState.collectLatest {
+                applyThemeColors(it.colors)
             }
         }
 
@@ -433,7 +438,7 @@ class C2CChatSettingView @JvmOverloads constructor(
                     signatureTextView.visibility = View.GONE
                 }
                 remarkRow.setTitle(context.getString(R.string.chat_setting_remark_name))
-                remarkRow.setValue(remark)
+                remarkRow.setValue(remark.ifEmpty { context.getString(R.string.chat_setting_not_set) })
             }
         }
         scope.launch {
@@ -466,7 +471,7 @@ class C2CChatSettingView @JvmOverloads constructor(
     private fun showChatBackgroundPicker(viewModel: C2CChatSettingViewModel) {
         ChatBackgroundPickerDialog(
             context = context,
-            selectedImageUri = viewModel.chatBackgroundImageUri.value,
+            selectedImageUri = viewModel.currentChatBackgroundUri(),
             onBackgroundSelected = { imageUri ->
                 if (imageUri.isNullOrBlank()) {
                     viewModel.clearChatBackground()
@@ -482,10 +487,10 @@ class C2CChatSettingView @JvmOverloads constructor(
         viewScope = null
     }
 
-    private fun applyThemeColors(colors: ColorTokens) {
-        setBackgroundColor(colors.bgColorInput)
-        scrollView.setBackgroundColor(colors.bgColorInput)
-        contentLayout.setBackgroundColor(colors.bgColorInput)
+    private fun applyThemeColors(colors: ChatColorTokens) {
+        setBackgroundColor(colors.bgColorDefault)
+        scrollView.setBackgroundColor(colors.bgColorDefault)
+        contentLayout.setBackgroundColor(colors.bgColorDefault)
         userInfoLayout.setBackgroundColor(colors.bgColorOperate)
         nicknameTextView.setTextColor(colors.textColorPrimary)
         idTextView.setTextColor(colors.textColorTertiary)

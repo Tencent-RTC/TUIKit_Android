@@ -11,9 +11,9 @@ import io.trtc.tuikit.chat.uikit.components.messagelist.config.MessageListConfig
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderConfig
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderer
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.FaceMessagePayload
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class FaceMessageRenderer : MessageRenderer {
 
@@ -36,7 +36,7 @@ class FaceMessageRenderer : MessageRenderer {
         message: MessageInfo,
         viewModel: MessageListViewModel,
         config: MessageListConfigProtocol,
-        colors: ColorTokens
+        colors: ChatColorTokens
     ) {
         val imageView = view as ImageView
         val payload = message.messagePayload as? FaceMessagePayload

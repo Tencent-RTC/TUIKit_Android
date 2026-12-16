@@ -9,6 +9,7 @@
     <string name="demo_login">تسجيل الدخول</string>
     <string name="demo_input_user_id_tips">يرجى إدخال معرّف المستخدم</string>
     <string name="demo_logout">تسجيل الخروج</string>
+    <string name="demo_logout_confirm_desc">لن يؤدي تسجيل الخروج إلى حذف أي سجل. يمكنك الاستمرار في استخدام هذا الحساب عند تسجيل الدخول في المرة القادمة.</string>
     <string name="demo_login_hero_title">Tencent Cloud Chat</string>
     <string name="demo_login_hero_subtitle">مرحبًا بك في استخدام هذا التطبيق لتجربة منتجات Tencent Cloud Chat</string>
     <string name="demo_login_user_id_label">معرّف المستخدم</string>
@@ -26,7 +27,7 @@
     <string name="demo_chat_custom_message_view_details">عرض التفاصيل</string>
 
     <string name="demo_start_chat">بدء دردشة</string>
-    <string name="demo_create_group">إنشاء مجموعة</string>
+    <string name="demo_create_group">إنشاء دردشة جماعية</string>
     <string name="demo_add_friend">إضافة صديق</string>
     <string name="demo_add_group">إضافة مجموعة</string>
     <string name="demo_chat_header_back">رجوع</string>
@@ -61,6 +62,7 @@
     <string name="demo_settings_read_receipt_disabled_desc">عند تشغيل هذا الخيار، ستعرض جميع الرسائل المرسلة والمستلمة في الدردشات الجماعية حالة القراءة، ويمكنك معرفة ما إذا كان الطرف الآخر قد قرأها. وإذا فعّل صديقك في الدردشة الفردية هذا الخيار أيضًا، فستعرض الرسائل المتبادلة بينكما حالة القراءة.</string>
     <string name="demo_settings_translate_target_language">الترجمة إلى</string>
     <string name="demo_settings_self_detail_status">الحالة</string>
+    <string name="demo_settings_no_self_signature">لا يوجد توقيع شخصي حاليًا</string>
 
     <string name="demo_settings_self_detail_title">التفاصيل</string>
     <string name="demo_settings_self_detail_account">الحساب</string>
@@ -150,4 +152,10 @@
     <string name="demo_ai_agent_custom_desc">أدخل معرّف المساعد</string>
     <string name="demo_ai_agent_custom_edit">تعديل</string>
     <string name="demo_ai_agent_custom_go">جرّب</string>
+    <string name="demo_theme_color_red">أحمر</string>
+    <string name="demo_theme_color_orange">برتقالي</string>
+    <string name="demo_theme_color_yellow">أصفر</string>
+    <string name="demo_theme_color_green">أخضر</string>
+    <string name="demo_theme_color_blue">أزرق</string>
+    <string name="demo_theme_color_purple">بنفسجي</string>
 </resources>

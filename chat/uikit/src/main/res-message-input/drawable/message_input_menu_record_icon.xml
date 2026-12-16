@@ -1,18 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="30dp"
-    android:height="30dp"
-    android:viewportWidth="30"
-    android:viewportHeight="30">
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="28dp"
+    android:height="28dp"
+    android:viewportWidth="28"
+    android:viewportHeight="28">
+    <group android:translateX="-18" android:translateY="-18">
     <group
-        android:scaleX="1.6667"
-        android:scaleY="1.6667"
-        android:pivotX="0"
-        android:pivotY="0"
-        android:translateY="5">
-      <path
-          android:pathData="M1.286,0.054C0.576,0.054 0,0.63 0,1.34V10.66C0,11.37 0.576,11.946 1.286,11.946H11.838C12.548,11.946 13.124,11.37 13.124,10.66V1.34C13.124,0.63 12.548,0.054 11.838,0.054H1.286ZM2.396,2.543C2.218,2.543 2.074,2.687 2.074,2.864V4.331C2.074,4.508 2.218,4.652 2.396,4.652H3.842C4.019,4.652 4.163,4.508 4.163,4.331V2.864C4.163,2.687 4.019,2.543 3.842,2.543H2.396ZM14.519,8.144V3.897L17.516,2.119C17.73,1.992 18.001,2.146 18.001,2.395V9.769C18.001,10.023 17.722,10.177 17.508,10.041L14.519,8.144Z"
-          android:fillColor="#ffffff"
-          android:fillAlpha="0.55"
-          android:fillType="evenOdd" />
+        android:translateX="21.2667"
+        android:translateY="25"
+        android:scaleX="1.1667"
+        android:scaleY="1.1667"
+        >
+        <path
+        android:pathData="M11 -0.7Q12.1128 -0.7 12.9064 0.0936Q13.7 0.8872 13.7 2L13.7 3.0103L18.0601 0.5881Q18.3125 0.4382 18.5923 0.5269Q18.8768 0.5994 19.0119 0.86Q19.0553 0.938 19.0776 1.0244Q19.1001 1.1108 19.1 1.2L19.1 10.8Q19.1084 11.0934 18.895 11.295Q18.6934 11.5084 18.4 11.5Q18.3108 11.5001 18.2244 11.4776Q18.138 11.4553 18.0601 11.4119L13.7 8.9897L13.7 10Q13.7 11.1129 12.9064 11.9064Q12.1128 12.7 11 12.7L2 12.7Q0.8872 12.7 0.0936 11.9064Q-0.7 11.1128 -0.7 10L-0.7 2Q-0.7 0.8872 0.0936 0.0936Q0.8872 -0.7 2 -0.7L11 -0.7ZM12.3 4.2973Q12.2879 4.2127 12.3 4.1254L12.3 2Q12.3 1.4671 11.9165 1.0835Q11.5329 0.7 11 0.7L2 0.7Q1.4671 0.7 1.0835 1.0835Q0.7 1.4671 0.7 2L0.7 10Q0.7 10.5329 1.0835 10.9165Q1.4671 11.3 2 11.3L11 11.3Q11.5329 11.3 11.9165 10.9165Q12.3 10.533 12.3 10L12.3 7.8746Q12.2879 7.7873 12.3 7.7027L12.3 4.2973ZM13.7 4.6119L13.7 7.3881L17.7 9.6104L17.7 2.3896L13.7 4.6119Z"
+        android:fillColor="#191919"
+        />
+    </group>
+    <path
+        android:pathData="M26.25 32a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z"
+        android:fillColor="#191919" />
     </group>
 </vector>

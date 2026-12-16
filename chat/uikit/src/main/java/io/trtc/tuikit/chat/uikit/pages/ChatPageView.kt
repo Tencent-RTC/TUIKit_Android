@@ -9,6 +9,7 @@ import io.trtc.tuikit.chat.uikit.components.chatbot.ChatbotConversationControlle
 import io.trtc.tuikit.chat.uikit.components.chatbot.ChatbotConversationControllers
 import io.trtc.tuikit.chat.uikit.components.chatbot.ChatbotConversationPolicy
 import io.trtc.tuikit.chat.uikit.components.chatbot.ChatbotMessageListConfig
+import io.trtc.tuikit.chat.uikit.components.conversationlist.utils.ConversationUnreadClearer
 import io.trtc.tuikit.chat.uikit.components.messagelist.typing.TypingIndicatorController
 import io.trtc.tuikit.chat.uikit.components.messageinput.config.ChatMessageInputConfig
 import io.trtc.tuikit.chat.uikit.components.messageinput.config.MessageInputConfigProtocol
@@ -16,12 +17,12 @@ import io.trtc.tuikit.chat.uikit.components.messageinput.ui.MessageInputView
 import io.trtc.tuikit.chat.uikit.components.messagelist.config.ChatMessageListConfig
 import io.trtc.tuikit.chat.uikit.components.messagelist.config.MessageListConfigProtocol
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageListView
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
+import io.trtc.tuikit.chat.uikit.components.room.ChatRoomModule
+import io.trtc.tuikit.chat.uikit.components.room.ChatRoomPageVisibility
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.conversation.ConversationListStore
-import io.trtc.tuikit.atomicx.widget.basicwidget.toast.AtomicToast
+import io.trtc.tuikit.chat.uikit.components.widgets.ChatToast
 import io.trtc.tuikit.chat.uikit.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +31,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class ChatPageView @JvmOverloads constructor(
     context: Context,
@@ -40,8 +43,9 @@ class ChatPageView @JvmOverloads constructor(
     private val messageListView: MessageListView
     private val messageInputView: MessageInputView
     private val footerOverlay: FrameLayout
+    private val inputTopAccessory: FrameLayout
 
-    private val themeStore = ThemeStore.shared(context)
+    private val themeStore = ChatThemeStore.shared(context)
     private var viewScope: CoroutineScope? = null
 
     private var typingController: TypingIndicatorController? = null
@@ -54,17 +58,20 @@ class ChatPageView @JvmOverloads constructor(
 
     private var onTypingStatusChanged: (Boolean) -> Unit = {}
 
+    private val meetingVisibility = ChatRoomPageVisibility(this)
+
     init {
         LayoutInflater.from(context).inflate(R.layout.uikit_page_chat, this, true)
         messageListView = findViewById(R.id.uikit_message_list_view)
         messageInputView = findViewById(R.id.uikit_message_input_view)
         footerOverlay = findViewById(R.id.uikit_message_list_footer_overlay)
+        inputTopAccessory = findViewById(R.id.uikit_message_input_top_accessory)
         footerOverlay.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
             if (bottom - top != oldBottom - oldTop) {
                 post { updateMessageListBottomInset() }
             }
         }
-        applyColors(themeStore.themeState.value.currentTheme.tokens.color)
+        applyColors(themeStore.themeState.value.colors)
     }
 
     override fun onAttachedToWindow() {
@@ -73,23 +80,31 @@ class ChatPageView @JvmOverloads constructor(
         viewScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         viewScope?.launch {
             themeStore.themeState.collectLatest { state ->
-                applyColors(state.currentTheme.tokens.color)
+                applyColors(state.colors)
             }
         }
         obtainTypingControllerIfNeeded()
         bindTypingController()
+        if (typingConversationID != null) meetingVisibility.onAttached()
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        meetingVisibility.onDetached()
         releaseTypingController()
         releaseChatbotController(clearReference = false)
         viewScope?.cancel()
         viewScope = null
     }
 
-    private fun applyColors(colors: ColorTokens) {
-        setBackgroundColor(colors.bgColorOperate)
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus) meetingVisibility.onWindowFocused()
+    }
+
+    private fun applyColors(colors: ChatColorTokens) {
+        // 02-01：聊天页底色与消息列表一致（bgColorDefault）
+        setBackgroundColor(colors.bgColorDefault)
     }
 
     private fun obtainTypingControllerIfNeeded() {
@@ -127,6 +142,7 @@ class ChatPageView @JvmOverloads constructor(
         onUserClick: (String) -> Unit = {}
     ) {
         this.onTypingStatusChanged = onTypingStatusChanged
+        ChatRoomModule.ensureRegistered(context)
 
         releaseTypingController()
         releaseChatbotController(clearReference = true)
@@ -197,6 +213,25 @@ class ChatPageView @JvmOverloads constructor(
                 typingStatusSender = null
             )
         }
+        meetingVisibility.onAttached()
+    }
+
+    /**
+     * 在输入框正上方插入一个宿主视图（如 AI 助手的快捷回复）。它参与布局占位，
+     * 消息列表收缩到它上方，不会被遮挡；传 null 收起。
+     */
+    fun setInputTopAccessory(view: View?) {
+        inputTopAccessory.removeAllViews()
+        if (view != null) {
+            inputTopAccessory.addView(
+                view,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+        inputTopAccessory.visibility = if (view != null) VISIBLE else GONE
     }
 
     fun setMessageListFooterOverlay(view: View?) {
@@ -239,15 +274,16 @@ class ChatPageView @JvmOverloads constructor(
         val conversationID = chatbotConversationID ?: return false
         val controller = chatbotController ?: return false
         if (controller.isActive) {
-            AtomicToast.show(
+            ChatToast.show(
                 context,
                 context.getString(R.string.message_input_chatbot_waiting_tips)
             )
             return false
         }
-        ConversationListStore.create().clearConversationMessages(
-            conversationID,
-            object : CompletionHandler {
+        ConversationUnreadClearer.clearMessages(
+            store = ConversationListStore.create(),
+            conversationID = conversationID,
+            completion = object : CompletionHandler {
                 override fun onSuccess() {
                     ChatbotConversationControllers.clear(conversationID)
                     completion?.onSuccess()

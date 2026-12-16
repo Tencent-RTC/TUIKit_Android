@@ -283,12 +283,10 @@ internal object MessageInputListenerBinder {
 
         private fun canArmRecording(): Boolean {
             val state = coordinatorProvider().state.value
-            return MessageInputLongPressRecordingPolicy.shouldArmRecording(
-                inputMode = state.inputMode,
-                surface = state.surface,
-                isLongPressToTalkEnabled = isLongPressToTalkEnabled(),
-                hasInputText = hasInputText(),
-            )
+            return isLongPressToTalkEnabled() &&
+                !hasInputText() &&
+                state.inputMode == InputMode.TEXT &&
+                state.surface == InputSurfaceState.NONE
         }
 
         private fun reset() {

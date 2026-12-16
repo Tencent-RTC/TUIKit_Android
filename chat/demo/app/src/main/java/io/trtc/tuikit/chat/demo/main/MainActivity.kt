@@ -7,13 +7,12 @@ import io.trtc.tuikit.chat.demo.common.CustomerSeatConversations
 import io.trtc.tuikit.chat.demo.customerservice.CustomerServiceManager
 import io.trtc.tuikit.chat.demo.settings.SettingsPageView
 
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
-import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Bundle
@@ -37,9 +36,9 @@ import androidx.fragment.app.FragmentContainerView
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.tencent.mmkv.MMKV
+//import com.tencent.qcloud.tuikit.tuicallkit.view.component.recents.RecentCallsFragment
+import io.trtc.tuikit.chat.uikit.components.conversationlist.utils.ConversationUnreadClearer
 import io.trtc.tuikit.chat.uikit.components.contactlist.ui.ContactFlowLauncher
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.contact.ContactStore
 import io.trtc.tuikit.atomicxcore.api.conversation.ConversationListStore
@@ -47,12 +46,13 @@ import io.trtc.tuikit.atomicxcore.api.group.GetGroupInfoCompletionHandler
 import io.trtc.tuikit.atomicxcore.api.group.GroupEvent
 import io.trtc.tuikit.atomicxcore.api.group.GroupInfo
 import io.trtc.tuikit.atomicxcore.api.group.GroupStore
-import io.trtc.tuikit.atomicxcore.api.login.LoginStore
 import io.trtc.tuikit.chat.app.R
-import io.trtc.tuikit.chat.demo.ai.AIVoiceHomeView
+import io.trtc.tuikit.chat.demo.ai.AIChatHomeView
 import io.trtc.tuikit.chat.demo.ai.AIStayReporter
 import io.trtc.tuikit.chat.demo.chat.ChatActivity
 import io.trtc.tuikit.chat.demo.search.SearchActivity
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 import io.trtc.tuikit.chat.uikit.components.widgets.AvatarBadgeView
 import io.trtc.tuikit.chat.uikit.pages.ContactsPageView
 import io.trtc.tuikit.chat.uikit.pages.ConversationsPageView
@@ -73,17 +73,15 @@ private data class BottomTab(
     val icon: ImageView,
     val text: TextView,
     val iconResId: Int,
-    val iconCutoutResId: Int = 0
+    val iconCutoutResId: Int = 0,
+    val selectedIconResId: Int = iconResId,
+    val selectedCutoutResId: Int = iconCutoutResId
 )
 
 private const val BADGE_CLEAR_DRAG_THRESHOLD_DP = 48
-private const val TAB_ICON_SIZE_DP = 24
-
-// Gradient handle positions of the selected tab icon, normalized to the icon canvas.
-private const val TAB_ICON_GRADIENT_LIGHT_X = 0.66f
-private const val TAB_ICON_GRADIENT_LIGHT_Y = -0.33f
-private const val TAB_ICON_GRADIENT_DARK_X = -0.24f
-private const val TAB_ICON_GRADIENT_DARK_Y = 0.6875f
+private const val TAB_ICON_SIZE_DP = 28
+private const val SHOW_AI_TAB = false
+private const val STATE_CURRENT_TAB_ID = "state_current_tab_id"
 
 class MainActivity : BaseActivity() {
 
@@ -99,7 +97,7 @@ class MainActivity : BaseActivity() {
     private var conversationsAddButton: ImageView? = null
     private var contactsAddButton: ImageView? = null
     private var selectedTabIndex = 0
-    private var currentTabId = R.id.demo_tab_ai
+    private var currentTabId = if (SHOW_AI_TAB) R.id.demo_tab_ai else R.id.demo_tab_messages
     private val aiStayReporter = AIStayReporter()
     private var isActivityStarted = false
     private val tabPageCache = mutableMapOf<Int, View>()
@@ -111,7 +109,7 @@ class MainActivity : BaseActivity() {
     private var contactsBadgeAnchorLayoutListener: View.OnLayoutChangeListener? = null
     private var trackedContactsBadgeAnchorView: View? = null
 
-    private val themeStore by lazy { ThemeStore.shared(this) }
+    private val themeStore by lazy { ChatThemeStore.shared(this) }
     private val conversationListStore by lazy { ConversationListStore.create() }
     private val contactStore by lazy { ContactStore.shared }
     private val groupStore by lazy { GroupStore.shared }
@@ -122,6 +120,8 @@ class MainActivity : BaseActivity() {
         if (isFinishing) {
             return
         }
+        // 切 tab 会改屏幕方向并重建 Activity，必须恢复到重建前的 tab，否则会被拉回默认的 AI tab
+        savedInstanceState?.getInt(STATE_CURRENT_TAB_ID, currentTabId)?.let { currentTabId = it }
 
         setContentView(R.layout.demo_activity_main)
 
@@ -137,15 +137,16 @@ class MainActivity : BaseActivity() {
                 root = findViewById(R.id.demo_tab_ai),
                 icon = findViewById(R.id.demo_tab_ai_icon),
                 text = findViewById(R.id.demo_tab_ai_text),
-                iconResId = R.drawable.demo_ic_tab_ai
+                iconResId = R.drawable.demo_ic_tab_ai_normal,
+                selectedIconResId = R.drawable.demo_ic_tab_ai
             ),
             BottomTab(
                 tabId = R.id.demo_tab_messages,
                 root = findViewById(R.id.demo_tab_messages),
                 icon = findViewById(R.id.demo_tab_messages_icon),
                 text = findViewById(R.id.demo_tab_messages_text),
-                iconResId = R.drawable.demo_ic_tab_messages,
-                iconCutoutResId = R.drawable.demo_ic_tab_messages_lines
+                iconResId = R.drawable.demo_ic_tab_messages_normal,
+                selectedIconResId = R.drawable.demo_ic_tab_messages_selected
             ),
             BottomTab(
                 tabId = R.id.demo_tab_calls,
@@ -159,25 +160,38 @@ class MainActivity : BaseActivity() {
                 root = findViewById(R.id.demo_tab_contacts),
                 icon = findViewById(R.id.demo_tab_contacts_icon),
                 text = findViewById(R.id.demo_tab_contacts_text),
-                iconResId = R.drawable.demo_ic_tab_contacts
+                iconResId = R.drawable.demo_ic_tab_contacts_normal,
+                selectedIconResId = R.drawable.demo_ic_tab_contacts_selected
             ),
             BottomTab(
                 tabId = R.id.demo_tab_me,
                 root = findViewById(R.id.demo_tab_me),
                 icon = findViewById(R.id.demo_tab_me_icon),
                 text = findViewById(R.id.demo_tab_me_text),
-                iconResId = R.drawable.demo_ic_tab_me
+                iconResId = R.drawable.demo_ic_tab_me_normal,
+                selectedIconResId = R.drawable.demo_ic_tab_me_selected,
+                selectedCutoutResId = R.drawable.demo_ic_tab_me_selected_cutout
             )
         )
         val showCallsTab = false
         bottomTabs = filterVisibleTabs(showCallsTab)
         allBottomTabs.first { it.tabId == R.id.demo_tab_calls }.root.visibility =
             if (showCallsTab) View.VISIBLE else View.GONE
+        allBottomTabs.first { it.tabId == R.id.demo_tab_ai }.root.visibility =
+            if (SHOW_AI_TAB) View.VISIBLE else View.GONE
 
         ViewCompat.setOnApplyWindowInsetsListener(mainContainer) { view, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.updatePadding(top = systemBars.top)
-            bottomNav.updatePadding(bottom = systemBars.bottom)
+            // 手势导航隐藏底部横条时 inset 为 0，文字会贴近屏幕底边；保底留白对齐微信（文字底到屏幕底约 8.6dp）
+            val bottomGap = maxOf(
+                systemBars.bottom,
+                resources.getDimensionPixelSize(R.dimen.demo_tab_bar_min_bottom_gap)
+            )
+            bottomNav.updatePadding(bottom = bottomGap)
+            // minHeight 包含 padding：叠加底部留白，保证 Tab 内容区仍是 49dp，整体位于底部操作线之上
+            bottomNav.minimumHeight =
+                resources.getDimensionPixelSize(R.dimen.demo_tab_bar_height) + bottomGap
             // 键盘弹起时收起 tab 栏。输入框是 UIKit 自己按 IME 高度顶上去的，而它算高度时
             // 只扣了导航栏 inset，不知道底下还压着一条 tab 栏——于是输入框与键盘之间会空出
             // 正好一条 tab 栏的高度。收起它既补掉这段空白，也让聊天区域更高。
@@ -188,7 +202,7 @@ class MainActivity : BaseActivity() {
 
         setupViewPager()
         setupBottomNav()
-        applyColors(themeStore.themeState.value.currentTheme.tokens.color)
+        applyColors(themeStore.themeState.value.colors)
         refreshUnreadCounts()
     }
 
@@ -201,7 +215,7 @@ class MainActivity : BaseActivity() {
 
         mainScope?.launch {
             themeStore.themeState.collectLatest { state ->
-                applyColors(state.currentTheme.tokens.color)
+                applyColors(state.colors)
             }
         }
         mainScope?.launch {
@@ -244,9 +258,10 @@ class MainActivity : BaseActivity() {
         mainScope = null
     }
 
-    private fun applyColors(colors: ColorTokens) {
+    private fun applyColors(colors: ChatColorTokens) {
         updateStatusBarAreaColor(colors)
         bottomNav.setBackgroundColor(colors.bgColorBottomBar)
+        findViewById<View>(R.id.demo_bottomNavDivider)?.setBackgroundColor(colors.strokeColorPrimary)
 
         conversationsAddButton?.setColorFilter(colors.textColorPrimary)
         contactsAddButton?.setColorFilter(colors.textColorPrimary)
@@ -268,6 +283,11 @@ class MainActivity : BaseActivity() {
             }
         })
         rebuildPages()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_CURRENT_TAB_ID, currentTabId)
     }
 
     private fun rebuildPages() {
@@ -292,7 +312,9 @@ class MainActivity : BaseActivity() {
     }
 
     private fun filterVisibleTabs(showCalls: Boolean): List<BottomTab> {
-        return allBottomTabs.filter { it.tabId != R.id.demo_tab_calls || showCalls }
+        return allBottomTabs.filter {
+            (it.tabId != R.id.demo_tab_calls || showCalls) && (it.tabId != R.id.demo_tab_ai || SHOW_AI_TAB)
+        }
     }
 
     fun setCallsTabVisible(show: Boolean) {
@@ -337,19 +359,24 @@ class MainActivity : BaseActivity() {
         }
         selectedTabIndex = index
         currentTabId = bottomTabs[index].tabId
+        // AI 助手页只支持竖屏，其他 tab 跟随系统
+        requestedOrientation = if (currentTabId == R.id.demo_tab_ai) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
         updateAiStay()
-        (tabPageCache[R.id.demo_tab_ai] as? AIVoiceHomeView)?.isCurrentTab = currentTabId == R.id.demo_tab_ai
         if (currentTabId == R.id.demo_tab_ai) {
-            (tabPageCache[currentTabId] as? AIVoiceHomeView)?.onPageVisible()
+            (tabPageCache[currentTabId] as? AIChatHomeView)?.onPageVisible()
         }
         if (updatePager && viewPager.currentItem != index) {
             viewPager.setCurrentItem(index, false)
         }
-        val colors = themeStore.themeState.value.currentTheme.tokens.color
+        val colors = themeStore.themeState.value.colors
         updateSelectedTabColors(colors)
         updateStatusBarAreaColor(colors)
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars =
-            appearanceLightStatusBarsOverride() ?: isColorLight(colors.bgColorOperate)
+            appearanceLightStatusBarsOverride() ?: isColorLight(resolvePageTopColor(colors))
     }
 
     override fun appearanceLightStatusBarsOverride(): Boolean? {
@@ -361,7 +388,7 @@ class MainActivity : BaseActivity() {
         return null
     }
 
-    private fun updateStatusBarAreaColor(colors: ColorTokens) {
+    private fun updateStatusBarAreaColor(colors: ChatColorTokens) {
         if (!::bottomTabs.isInitialized) {
             return
         }
@@ -369,7 +396,16 @@ class MainActivity : BaseActivity() {
         if (isCallsTab) {
             mainContainer.setBackgroundColor(resolveCallsPageTopColor())
         } else {
-            mainContainer.setBackgroundColor(colors.bgColorOperate)
+            mainContainer.setBackgroundColor(resolvePageTopColor(colors))
+        }
+    }
+
+    // Messages / contacts pages sit under a grey WeChat top bar; AI page header uses bgColorDefault; "Me" starts on a white surface.
+    private fun resolvePageTopColor(colors: ChatColorTokens): Int {
+        return when (bottomTabs.getOrNull(selectedTabIndex)?.tabId) {
+            R.id.demo_tab_messages, R.id.demo_tab_contacts -> colors.bgColorTopBar
+            R.id.demo_tab_ai -> colors.bgColorDefault
+            else -> colors.listColorDefault
         }
     }
 
@@ -383,10 +419,11 @@ class MainActivity : BaseActivity() {
                 return typedValue.data
             }
         }
+//        return ContextCompat.getColor(this, com.tencent.qcloud.tuikit.tuicallkit.R.color.callkit_color_white)
         return android.graphics.Color.WHITE
     }
 
-    private fun updateSelectedTabColors(colors: ColorTokens) {
+    private fun updateSelectedTabColors(colors: ChatColorTokens) {
         if (!::bottomTabs.isInitialized) {
             return
         }
@@ -395,41 +432,31 @@ class MainActivity : BaseActivity() {
             tab.icon.setImageDrawable(renderTabIcon(tab, colors, selected))
             tab.text.setTextColor(
                 if (selected) {
-                    colors.textColorLink
+                    colors.tabColorSelected
                 } else {
-                    colors.textColorTertiary
+                    colors.tabColorUnselected
                 }
             )
         }
     }
 
-    private fun renderTabIcon(tab: BottomTab, colors: ColorTokens, selected: Boolean): Drawable {
+    private fun renderTabIcon(tab: BottomTab, colors: ChatColorTokens, selected: Boolean): Drawable {
         val sizePx = TAB_ICON_SIZE_DP.dpToPx()
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        ContextCompat.getDrawable(this, tab.iconResId)?.let { base ->
+        val iconResId = if (selected) tab.selectedIconResId else tab.iconResId
+        val cutoutResId = if (selected) tab.selectedCutoutResId else tab.iconCutoutResId
+        ContextCompat.getDrawable(this, iconResId)?.let { base ->
             base.setBounds(0, 0, sizePx, sizePx)
             base.draw(canvas)
         }
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
-            if (selected) {
-                shader = LinearGradient(
-                    sizePx * TAB_ICON_GRADIENT_LIGHT_X,
-                    sizePx * TAB_ICON_GRADIENT_LIGHT_Y,
-                    sizePx * TAB_ICON_GRADIENT_DARK_X,
-                    sizePx * TAB_ICON_GRADIENT_DARK_Y,
-                    colors.bgColorBubbleOwn,
-                    colors.textColorLink,
-                    Shader.TileMode.CLAMP
-                )
-            } else {
-                color = colors.textColorTertiary
-            }
+            color = if (selected) colors.tabColorSelected else colors.tabColorUnselected
         }
         canvas.drawRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), fillPaint)
-        if (tab.iconCutoutResId != 0) {
-            ContextCompat.getDrawable(this, tab.iconCutoutResId)?.let { cutout ->
+        if (cutoutResId != 0) {
+            ContextCompat.getDrawable(this, cutoutResId)?.let { cutout ->
                 val tinted = DrawableCompat.wrap(cutout)
                 tinted.setBounds(0, 0, sizePx, sizePx)
                 DrawableCompat.setTint(tinted, colors.bgColorBottomBar)
@@ -568,13 +595,15 @@ class MainActivity : BaseActivity() {
                 badgeView.alpha = 1f
             }
             .start()
-        runCatching {
-            conversationListStore.clearConversationUnreadCount("")
-        }.onSuccess {
-            Toast.makeText(this, R.string.demo_clear_all_unread_success, Toast.LENGTH_SHORT).show()
-        }.onFailure {
-            resetMessageBadgeDrag(badgeView)
-        }
+        ConversationUnreadClearer.clearAllUnread(conversationListStore, object : CompletionHandler {
+            override fun onSuccess() {
+                Toast.makeText(this@MainActivity, R.string.demo_clear_all_unread_success, Toast.LENGTH_SHORT).show()
+            }
+
+            override fun onFailure(code: Int, desc: String) {
+                resetMessageBadgeDrag(badgeView)
+            }
+        })
     }
 
     private fun refreshUnreadCounts() {
@@ -782,14 +811,17 @@ class MainActivity : BaseActivity() {
     }
 
     private fun createAIPage(): View {
-        return AIVoiceHomeView(this).also { it.isCurrentTab = currentTabId == R.id.demo_tab_ai }
+        return AIChatHomeView(this)
     }
 
     private fun createConversationsPage(): View {
         val page = ConversationsPageView(this)
         val addButton = ImageView(this).apply {
-            setImageResource(io.trtc.tuikit.chat.uikit.R.drawable.uikit_ic_add_circle)
-            layoutParams = ViewGroup.LayoutParams(24.dpToPx(), 24.dpToPx())
+            setImageResource(io.trtc.tuikit.chat.uikit.R.drawable.chat_ic_nav_add)
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
         }
         conversationsAddButton = addButton
         addButton.setOnClickListener { anchor ->
@@ -803,7 +835,7 @@ class MainActivity : BaseActivity() {
                                 ChatActivity.start(this, conversationId)
                             }
                         },
-                        iconResId = io.trtc.tuikit.chat.uikit.R.drawable.uikit_ic_user_add
+                        iconResId = io.trtc.tuikit.chat.uikit.R.drawable.chat_ic_menu_start_chat
                     ),
                     PopupMenuItem(
                         title = getString(R.string.demo_create_group),
@@ -812,7 +844,7 @@ class MainActivity : BaseActivity() {
                                 ChatActivity.start(this, conversationId)
                             }
                         },
-                        iconResId = io.trtc.tuikit.chat.uikit.R.drawable.uikit_ic_chat_add
+                        iconResId = io.trtc.tuikit.chat.uikit.R.drawable.chat_ic_menu_create_group
                     )
                 )
             )
@@ -839,8 +871,11 @@ class MainActivity : BaseActivity() {
     private fun createContactsPage(): View {
         val page = ContactsPageView(this)
         val addButton = ImageView(this).apply {
-            setImageResource(io.trtc.tuikit.chat.uikit.R.drawable.uikit_ic_add_circle)
-            layoutParams = ViewGroup.LayoutParams(24.dpToPx(), 24.dpToPx())
+            setImageResource(io.trtc.tuikit.chat.uikit.R.drawable.chat_ic_nav_add)
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
         }
         contactsAddButton = addButton
         addButton.setOnClickListener { anchor ->
@@ -850,12 +885,12 @@ class MainActivity : BaseActivity() {
                     PopupMenuItem(
                         title = getString(R.string.demo_add_friend),
                         onClick = { ContactFlowLauncher.showAddFriendPage(this) },
-                        iconResId = io.trtc.tuikit.chat.uikit.R.drawable.uikit_ic_user_add
+                        iconResId = io.trtc.tuikit.chat.uikit.R.drawable.chat_ic_menu_add_friend
                     ),
                     PopupMenuItem(
                         title = getString(R.string.demo_add_group),
                         onClick = { ContactFlowLauncher.showAddGroupPage(this) },
-                        iconResId = io.trtc.tuikit.chat.uikit.R.drawable.uikit_ic_chat_add
+                        iconResId = io.trtc.tuikit.chat.uikit.R.drawable.chat_ic_menu_create_group
                     )
                 )
             )
@@ -897,6 +932,7 @@ class MainActivity : BaseActivity() {
                 // is never attached to this new container, so replace it with a fresh one.
                 fragmentManager.beginTransaction().apply {
                     existing?.let { remove(it) }
+//                    add(container.id, RecentCallsFragment())
                 }.commit()
             }
 

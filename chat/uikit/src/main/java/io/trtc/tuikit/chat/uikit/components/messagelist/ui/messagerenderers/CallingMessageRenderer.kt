@@ -19,8 +19,9 @@ import io.trtc.tuikit.chat.uikit.components.messagelist.utils.CallMessageParser
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.CallStreamMediaType
 import io.trtc.tuikit.chat.uikit.components.messagelist.utils.getCallMessageDisplayString
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 class CallingMessageRenderer : MessageRenderer {
 
@@ -47,7 +48,7 @@ class CallingMessageRenderer : MessageRenderer {
 
         val textView = TextView(context).apply {
             tag = TAG_TEXT
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.body.size)
             setLineSpacing(0f, 1.3f)
             maxLines = 2
         }
@@ -82,7 +83,7 @@ class CallingMessageRenderer : MessageRenderer {
         message: MessageInfo,
         viewModel: MessageListViewModel,
         config: MessageListConfigProtocol,
-        colors: ColorTokens
+        colors: ChatColorTokens
     ) {
         val container = view as LinearLayout
         val textView = container.findViewWithTag<TextView>(TAG_TEXT)

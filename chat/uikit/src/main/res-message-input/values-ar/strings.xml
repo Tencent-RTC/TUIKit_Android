@@ -23,6 +23,7 @@
     <string name="message_input_slide_to_transcribe_hint">اسحب للتحويل إلى نص</string>
     <string name="message_input_release_transcribe_hint">حرر للتحويل إلى نص</string>
     <string name="message_input_transcribe_to_text">إلى نص</string>
+    <string name="message_input_transcribe_glyph">نص</string>
     <string name="message_input_realtime_transcribing">جارٍ الاستماع…</string>
     <string name="message_input_auto_stop_countdown">سيتوقف التسجيل بعد %1$d ث</string>
     <string name="message_input_convert_to_text_failed">فشل التحويل إلى نص</string>
@@ -43,4 +44,5 @@
     <string name="message_input_message_type_animate_emoji">[ملصق متحرك]</string>
     <string name="message_input_chatbot_stop">إيقاف الإجابة</string>
     <string name="message_input_chatbot_waiting_tips">يرجى انتظار الإجابة الحالية أو إيقافها أولاً.</string>
+    <string name="message_input_group_call_in_progress">توجد مكالمة جارية بالفعل في هذه المجموعة</string>
 </resources>

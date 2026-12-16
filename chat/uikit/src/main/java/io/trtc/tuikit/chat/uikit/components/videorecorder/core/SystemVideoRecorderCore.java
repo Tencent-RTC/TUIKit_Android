@@ -577,12 +577,6 @@ public class SystemVideoRecorderCore implements IVideoRecorderCoreInterface {
     }
 
     @Override
-    public void setFilter(Bitmap leftBitmap, float leftIntensity, Bitmap rightBitmap, float rightIntensity,
-            float leftRatio) {
-        Log.w(TAG, "system video recorder do not support set filter");
-    }
-
-    @Override
     public int getMaxZoom() {
         Log.w(TAG, "system video recorder do not support get max zoom");
         return 0;
@@ -612,12 +606,6 @@ public class SystemVideoRecorderCore implements IVideoRecorderCoreInterface {
     @Override
     public void setRenderRotation(int renderRotation) {
         Log.w(TAG, "system video recorder do not support set render rotation");
-    }
-
-    @Override
-    public IBeautyManager getBeautyManager() {
-        Log.w(TAG, "system video recorder do not support get beauty manager");
-        return null;
     }
 
     @Override

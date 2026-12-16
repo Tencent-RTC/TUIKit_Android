@@ -26,8 +26,6 @@ import io.trtc.tuikit.chat.uikit.components.contactlist.model.buildContactListIt
 import io.trtc.tuikit.chat.uikit.components.contactlist.utils.matchesSearchQuery
 import io.trtc.tuikit.chat.uikit.components.contactlist.viewmodel.ContactListViewModel
 import io.trtc.tuikit.chat.uikit.components.contactlist.viewmodel.ContactListViewModelFactory
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.widgets.azorderedlist.AZOrderedListItem
 import io.trtc.tuikit.chat.uikit.components.widgets.azorderedlist.AtomicAZOrderedList
 import io.trtc.tuikit.atomicxcore.api.contact.ContactInfo
@@ -39,6 +37,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.BrandIconTint
 
 class ContactListView @JvmOverloads constructor(
     context: Context,
@@ -47,18 +48,17 @@ class ContactListView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     companion object {
-        private const val DEFAULT_ITEM_HEIGHT_DP = 60f
+        private const val DEFAULT_ITEM_HEIGHT_DP = 56f
         private const val DEFAULT_ITEM_HORIZONTAL_PADDING_DP = 16f
         private const val DEFAULT_ITEM_ICON_SIZE_DP = 40f
         private const val DEFAULT_ITEM_ICON_TEXT_SPACING_DP = 12f
-        private const val DEFAULT_ITEM_TITLE_SIZE_SP = 18f
         private const val BADGE_SIZE_DP = 18f
-        private const val BADGE_TEXT_SIZE_SP = 11f
         private const val DIVIDER_HEIGHT_DP = 0.5f
         private const val DIVIDER_LEFT_MARGIN_DP = 68f
         private const val EMPTY_ILLUSTRATION_WIDTH_DP = 88f
         private const val EMPTY_TEXT_SIZE_SP = 14f
         private const val EMPTY_TEXT_TOP_MARGIN_DP = 14f
+        private val BRAND_TILE_ICON_RES_IDS = setOf(R.drawable.contact_list_ic_my_group)
     }
 
     private val azOrderedList: AtomicAZOrderedList
@@ -292,10 +292,10 @@ class ContactListView @JvmOverloads constructor(
         }
 
         scope.launch {
-            ThemeStore.shared(context).themeState.collectLatest {
-                val colors = it.currentTheme.tokens.color
-                setBackgroundColor(colors.bgColorOperate)
-                appBarLayout.setBackgroundColor(colors.bgColorOperate)
+            ChatThemeStore.shared(context).themeState.collectLatest {
+                val colors = it.colors
+                setBackgroundColor(colors.listColorDefault)
+                appBarLayout.setBackgroundColor(colors.bgColorTopBar)
                 emptyTextView.setTextColor(colors.textColorTertiary)
                 searchBarView.applyTheme()
                 refreshHeaderColors(colors)
@@ -414,7 +414,7 @@ class ContactListView @JvmOverloads constructor(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
-            setBackgroundColor(colors.bgColorOperate)
+            setBackgroundColor(colors.listColorDefault)
         }
 
         val rowView = LinearLayout(context).apply {
@@ -433,9 +433,8 @@ class ContactListView @JvmOverloads constructor(
             scaleType = ImageView.ScaleType.FIT_CENTER
             layoutParams = LinearLayout.LayoutParams(iconSizePx, iconSizePx)
             if (item.iconResID != 0) {
-                setImageDrawable(ContextCompat.getDrawable(context, item.iconResID)?.apply {
-                    isAutoMirrored = true
-                })
+                tag = item.iconResID
+                setImageDrawable(headerIconDrawable(item.iconResID, colors, iconSizePx))
             } else {
                 visibility = GONE
             }
@@ -451,7 +450,7 @@ class ContactListView @JvmOverloads constructor(
         rowView.addView(iconTextSpacer)
 
         val titleView = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, DEFAULT_ITEM_TITLE_SIZE_SP)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.body.size)
             setTextColor(colors.textColorPrimary)
             text = item.title.ifEmpty {
                 if (item.titleResID != 0) context.getString(item.titleResID) else ""
@@ -487,7 +486,7 @@ class ContactListView @JvmOverloads constructor(
 
         return View(context).apply {
             layoutDirection = LAYOUT_DIRECTION_LOCALE
-            setBackgroundColor(colors.strokeColorPrimary)
+            setBackgroundColor(colors.strokeColorSecondary)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 dividerHeightPx
@@ -509,25 +508,40 @@ class ContactListView @JvmOverloads constructor(
         }
     }
 
-    private fun refreshHeaderColors(colors: ColorTokens) {
+    private fun refreshHeaderColors(colors: ChatColorTokens) {
         defaultItemViews.values.forEach { holder ->
-            holder.itemContainer.setBackgroundColor(colors.bgColorOperate)
+            holder.itemContainer.setBackgroundColor(colors.listColorDefault)
             holder.titleView.setTextColor(colors.textColorPrimary)
-            holder.badgeView.setBadgeColor(colors.textColorError)
+            holder.badgeView.setBadgeColor(colors.buttonColorHangupDefault)
+            val iconResID = holder.iconView.tag as? Int
+            if (iconResID != null && iconResID in BRAND_TILE_ICON_RES_IDS) {
+                holder.iconView.setImageDrawable(headerIconDrawable(iconResID, colors, holder.iconView.layoutParams.width))
+            }
         }
 
         headerView?.let { container ->
             for (i in 0 until container.childCount) {
                 val child = container.getChildAt(i)
                 if (child.tag == "divider") {
-                    child.setBackgroundColor(colors.strokeColorPrimary)
+                    child.setBackgroundColor(colors.strokeColorSecondary)
                 }
             }
         }
     }
 
-    private fun getColors(): ColorTokens {
-        return ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    // Built-in entries drawn as a brand-colored tile with a white glyph; the tile follows the primary color.
+    private fun headerIconDrawable(iconResID: Int, colors: ChatColorTokens, sizePx: Int) =
+        ContextCompat.getDrawable(context, iconResID)?.let { drawable ->
+            drawable.isAutoMirrored = true
+            if (iconResID in BRAND_TILE_ICON_RES_IDS) {
+                BrandIconTint.tintKeepingWhite(resources, drawable, colors.buttonColorPrimaryDefault, sizePx, sizePx)
+            } else {
+                drawable
+            }
+        }
+
+    private fun getColors(): ChatColorTokens {
+        return ChatThemeStore.shared(context).themeState.value.colors
     }
 
     private data class DefaultItemViewHolder(
@@ -552,9 +566,9 @@ class ContactListView @JvmOverloads constructor(
         }
 
         init {
-            val colors = ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
-            bgPaint.color = colors.textColorError
-            textPaint.textSize = context.resources.displayMetrics.density * BADGE_TEXT_SIZE_SP
+            val colors = ChatThemeStore.shared(context).themeState.value.colors
+            bgPaint.color = colors.buttonColorHangupDefault
+            textPaint.textSize = context.resources.displayMetrics.density * ChatThemeStore.shared(context).themeState.value.fonts.caption.size
         }
 
         fun setBadgeColor(color: Int) {

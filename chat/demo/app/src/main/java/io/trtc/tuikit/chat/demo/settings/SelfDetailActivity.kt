@@ -1,7 +1,6 @@
 package io.trtc.tuikit.chat.demo.settings
 
 import io.trtc.tuikit.chat.demo.common.BaseActivity
-
 import android.app.DatePickerDialog
 import android.content.Context
 import android.content.Intent
@@ -21,16 +20,13 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import io.trtc.tuikit.chat.uikit.components.chatsetting.ui.TextInputDialog
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.widgets.ActionItem
 import io.trtc.tuikit.chat.uikit.components.widgets.ActionSheet
 import io.trtc.tuikit.chat.uikit.components.widgets.Avatar
-import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.login.Gender
-import io.trtc.tuikit.atomicxcore.api.login.LoginStore
 import io.trtc.tuikit.atomicxcore.api.login.UserProfile
 import io.trtc.tuikit.chat.app.R
+import io.trtc.tuikit.chat.demo.common.SelfProfileStore
 import io.trtc.tuikit.chat.uikit.components.widgets.AvatarPickerDialog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,10 +38,12 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class SelfDetailActivity : BaseActivity() {
 
-    private val themeStore by lazy { ThemeStore.shared(this) }
+    private val themeStore by lazy { ChatThemeStore.shared(this) }
     private var activityScope: CoroutineScope? = null
 
     private lateinit var rootContainer: LinearLayout
@@ -119,16 +117,16 @@ class SelfDetailActivity : BaseActivity() {
         tvTitle.text = getString(R.string.demo_settings_self_detail_title)
 
         buildBody()
-        applyColors(themeStore.themeState.value.currentTheme.tokens.color)
+        applyColors(themeStore.themeState.value.colors)
 
         activityScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         activityScope?.launch {
             themeStore.themeState.collectLatest { state ->
-                applyColors(state.currentTheme.tokens.color)
+                applyColors(state.colors)
             }
         }
         activityScope?.launch {
-            LoginStore.shared.loginState.loginUserInfo.collectLatest { profile ->
+            SelfProfileStore.profile.collectLatest { profile ->
                 updateUserProfile(profile)
             }
         }
@@ -236,14 +234,14 @@ class SelfDetailActivity : BaseActivity() {
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
 
-    private fun applyColors(colors: ColorTokens) {
-        rootContainer.setBackgroundColor(colors.bgColorTopBar)
-        headerContainer.setBackgroundColor(colors.bgColorOperate)
+    private fun applyColors(colors: ChatColorTokens) {
+        rootContainer.setBackgroundColor(colors.bgColorDefault)
+        headerContainer.setBackgroundColor(colors.bgColorTopBar)
         tvTitle.setTextColor(colors.textColorPrimary)
-        btnBack.imageTintList = ColorStateList.valueOf(colors.textColorSecondary)
-        headerDivider.setBackgroundColor(colors.strokeColorPrimary)
+        btnBack.imageTintList = ColorStateList.valueOf(colors.textColorPrimary)
+        headerDivider.visibility = View.GONE
 
-        entryContainer.setBackgroundColor(colors.bgColorOperate)
+        entryContainer.setBackgroundColor(colors.listColorDefault)
         tvDisplayName.setTextColor(colors.textColorPrimary)
 
         accountItem.applyColors(colors)
@@ -299,7 +297,7 @@ class SelfDetailActivity : BaseActivity() {
             imageUrls = urls,
             onImageSelected = { _, url ->
                 val profile = UserProfile(avatarURL = url)
-                LoginStore.shared.setSelfInfo(profile, noopCompletion())
+                SelfProfileStore.setSelfInfo(profile)
             }
         ).show()
     }
@@ -310,10 +308,8 @@ class SelfDetailActivity : BaseActivity() {
             title = getString(R.string.demo_settings_self_detail_edit_nickname_title),
             initialText = cachedNickname,
             onConfirm = { text ->
-                if (text.isNotBlank()) {
-                    val profile = UserProfile(nickname = text)
-                    LoginStore.shared.setSelfInfo(profile, noopCompletion())
-                }
+                val profile = UserProfile(nickname = text)
+                SelfProfileStore.setSelfInfo(profile)
             }
         ).show()
     }
@@ -325,7 +321,7 @@ class SelfDetailActivity : BaseActivity() {
             initialText = cachedSignature,
             onConfirm = { text ->
                 val profile = UserProfile(selfSignature = text)
-                LoginStore.shared.setSelfInfo(profile, noopCompletion())
+                SelfProfileStore.setSelfInfo(profile)
             }
         ).show()
     }
@@ -348,7 +344,7 @@ class SelfDetailActivity : BaseActivity() {
         ActionSheet.show(this, options) { selected ->
             val gender = selected.value as? Gender ?: Gender.UNKNOWN
             val profile = UserProfile(gender = gender)
-            LoginStore.shared.setSelfInfo(profile, noopCompletion())
+            SelfProfileStore.setSelfInfo(profile)
         }
     }
 
@@ -374,7 +370,7 @@ class SelfDetailActivity : BaseActivity() {
                 val birthdayStr = SimpleDateFormat("yyyyMMdd", Locale.getDefault())
                     .format(Date(cal.timeInMillis))
                 val profile = UserProfile(birthday = birthdayStr.toLong())
-                LoginStore.shared.setSelfInfo(profile, noopCompletion())
+                SelfProfileStore.setSelfInfo(profile)
             },
             calendar.get(Calendar.YEAR),
             calendar.get(Calendar.MONTH),
@@ -389,11 +385,6 @@ class SelfDetailActivity : BaseActivity() {
             list.add(String.format(USER_AVATAR_URL_TEMPLATE, i))
         }
         return list
-    }
-
-    private fun noopCompletion(): CompletionHandler = object : CompletionHandler {
-        override fun onSuccess() {}
-        override fun onFailure(code: Int, desc: String) {}
     }
 
     private class SettingsEntry(
@@ -420,9 +411,8 @@ class SelfDetailActivity : BaseActivity() {
                 layoutDirection = View.LAYOUT_DIRECTION_LOCALE
                 gravity = Gravity.CENTER_VERTICAL
                 val padH = (16f * density).toInt()
-                val padV = (12f * density).toInt()
-                setPadding(padH, padV, padH, padV)
-                minimumHeight = (48f * density).toInt()
+                setPadding(padH, 0, padH, 0)
+                minimumHeight = (ROW_HEIGHT_DP * density).toInt()
                 if (onClick != null) {
                     isClickable = true
                     isFocusable = true
@@ -432,7 +422,7 @@ class SelfDetailActivity : BaseActivity() {
 
             tvTitle = TextView(context).apply {
                 text = title
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.body.size)
                 maxLines = 1
                 textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             }
@@ -462,8 +452,8 @@ class SelfDetailActivity : BaseActivity() {
                 ImageView(context).apply {
                     setImageResource(R.drawable.demo_ic_arrow_right)
                     layoutParams = LinearLayout.LayoutParams(
-                        (7f * density).toInt(),
-                        (12f * density).toInt()
+                        (ARROW_SIZE_DP * density).toInt(),
+                        (ARROW_SIZE_DP * density).toInt()
                     )
                 }.also { row.addView(it) }
             } else {
@@ -499,12 +489,16 @@ class SelfDetailActivity : BaseActivity() {
             tvValue.text = value
         }
 
-        fun applyColors(colors: ColorTokens) {
-            tvTitle.setTextColor(colors.textColorSecondary)
-            tvValue.setTextColor(colors.textColorPrimary)
+        fun applyColors(colors: ChatColorTokens) {
+            tvTitle.setTextColor(colors.textColorPrimary)
+            tvValue.setTextColor(colors.textColorSecondary)
             arrowView?.setColorFilter(colors.textColorTertiary)
             divider?.setBackgroundColor(colors.strokeColorPrimary)
-            view.setBackgroundColor(colors.bgColorOperate)
+            view.setBackgroundColor(colors.listColorDefault)
         }
     }
 }
+
+// UIKit Metrics settingCellH and the 16pt disclosure arrow.
+private const val ROW_HEIGHT_DP = 56f
+private const val ARROW_SIZE_DP = 16f

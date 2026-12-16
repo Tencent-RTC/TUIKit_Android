@@ -11,18 +11,18 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.DrawableRes
-import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import io.trtc.tuikit.chat.uikit.components.messagelist.model.MessageCustomAction
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import kotlin.math.roundToInt
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 internal class LongPressActionMenuBuilder(
     private val context: Context,
     private val density: Float,
-    private val colors: ColorTokens,
+    private val colors: ChatColorTokens,
     private val message: MessageInfo,
     private val actions: List<LongPressPopupAction>,
     private val onDismiss: () -> Unit,
@@ -37,7 +37,7 @@ internal class LongPressActionMenuBuilder(
                 itemCount = pageItems.size,
                 forceFullColumns = forceFullColumns
             )
-            val contentWidth = LongPressDimens.popupCardWidth(columnCount, density)
+            val contentWidth = LongPressDimens.popupCardWidth(columnCount, density, screenWidthPx)
             val cardWidth = cardWidthForColumns(columnCount)
             val pageView = buildPage(pageItems, columnCount)
             pageView.measure(
@@ -52,7 +52,7 @@ internal class LongPressActionMenuBuilder(
             )
         }
 
-        val contentWidth = LongPressDimens.popupCardWidth(LongPressDimens.COLUMNS, density)
+        val contentWidth = LongPressDimens.popupCardWidth(LongPressDimens.COLUMNS, density, screenWidthPx)
         val cardWidth = cardWidthForColumns(LongPressDimens.COLUMNS)
         val pageHeight = LongPressDimens.popupPageHeight(LongPressDimens.MAX_ROWS, density)
         val pagerHeight = pageHeight + LongPressDimens.popupPagerVerticalPadding() * 2
@@ -125,22 +125,21 @@ internal class LongPressActionMenuBuilder(
     private fun cardWidthForColumns(columnCount: Int): Int {
         return LongPressDimens.cardWidthForColumns(
             columnCount = columnCount,
-            density = density
+            density = density,
+            screenWidthPx = screenWidthPx
         )
     }
 
     private fun buildPage(items: List<LongPressPopupAction>, columnCount: Int): View {
-        val itemCellWidth = LongPressDimens.popupItemCellWidth(density)
+        val itemCellWidth = LongPressDimens.popupItemCellWidth(density, screenWidthPx)
         val itemCellHeight = LongPressDimens.popupItemCellHeight(density)
         val rows = items.chunked(columnCount)
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(4.dp, 4.dp, 4.dp, 4.dp)
-            rows.forEachIndexed { rowIndex, rowItems ->
+            val horizontalPadding = LongPressDimens.popupCardHorizontalPadding(density)
+            setPadding(horizontalPadding, 4.dp, horizontalPadding, 4.dp)
+            rows.forEach { rowItems ->
                 addView(buildRow(rowItems, itemCellWidth, itemCellHeight, columnCount))
-                if (rowIndex < rows.lastIndex) {
-                    addView(buildDivider())
-                }
             }
         }
     }
@@ -169,12 +168,12 @@ internal class LongPressActionMenuBuilder(
     }
 
     private fun buildActionItem(action: LongPressPopupAction, cellHeight: Int): View {
-        val itemColor = colors.textColorPrimary
+        val itemColor = colors.textColorFloating
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             minimumHeight = cellHeight
-            setPadding(0.dp, 12.dp, 0.dp, 0.dp)
+            setPadding(0.dp, 10.dp, 0.dp, 0.dp)
             isClickable = true
             isFocusable = true
             background = LongPressDrawables.createActionItemRipple(colors, density)
@@ -195,7 +194,7 @@ internal class LongPressActionMenuBuilder(
                         visibility = View.GONE
                     }
                 },
-                LinearLayout.LayoutParams(16.dp, 16.dp).apply {
+                LinearLayout.LayoutParams(ACTION_ICON_SIZE_DP.dp, ACTION_ICON_SIZE_DP.dp).apply {
                     gravity = Gravity.CENTER_HORIZONTAL
                 }
             )
@@ -204,10 +203,10 @@ internal class LongPressActionMenuBuilder(
                     text = action.title
                     gravity = Gravity.CENTER
                     setTextColor(itemColor)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-                    maxLines = 2
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, ChatThemeStore.shared(context).themeState.value.fonts.caption.size)
+                    maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
-                    setPadding(0, 4.dp, 0, 0)
+                    setPadding(2.dp, 6.dp, 2.dp, 0)
                 },
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -225,21 +224,15 @@ internal class LongPressActionMenuBuilder(
         }
     }
 
-    private fun buildDivider(): View {
-        return View(context).apply {
-            setBackgroundColor(ColorUtils.setAlphaComponent(colors.strokeColorPrimary, 140))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                1
-            ).apply {
-                marginStart = 8.dp
-                marginEnd = 8.dp
-            }
-        }
-    }
+    private val screenWidthPx: Int
+        get() = context.resources.displayMetrics.widthPixels
 
     private val Int.dp: Int
         get() = (this * density).roundToInt()
+
+    private companion object {
+        const val ACTION_ICON_SIZE_DP = 22
+    }
 }
 
 internal object LongPressActionMenuPolicy {

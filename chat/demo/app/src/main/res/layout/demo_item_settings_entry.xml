@@ -7,10 +7,18 @@
     android:focusable="true"
     android:gravity="center_vertical"
     android:layoutDirection="locale"
-    android:minHeight="48dp"
+    android:minHeight="@dimen/demo_settings_row_height"
     android:orientation="horizontal"
-    android:paddingHorizontal="16dp"
-    android:paddingVertical="12dp">
+    android:paddingHorizontal="16dp">
+
+    <ImageView
+        android:id="@+id/demo_ivSettingsIcon"
+        android:layout_width="24dp"
+        android:layout_height="22dp"
+        android:layout_marginEnd="12dp"
+        android:contentDescription="@null"
+        android:scaleType="fitCenter"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/demo_tvSettingsTitle"
@@ -19,13 +27,13 @@
         android:maxLines="1"
         android:textAlignment="viewStart"
         android:textDirection="locale"
-        android:textSize="16sp"
+        android:textSize="17sp"
         tools:text="Theme" />
 
     <FrameLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
+        android:layout_marginStart="12dp"
         android:layout_weight="1">
 
         <TextView
@@ -43,17 +51,17 @@
 
         <View
             android:id="@+id/demo_vSettingsColorPreview"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
             android:layout_gravity="center_vertical|end"
             android:visibility="gone" />
     </FrameLayout>
 
     <ImageView
         android:id="@+id/demo_ivArrow"
-        android:layout_width="7dp"
-        android:layout_height="12dp"
-        android:layout_marginStart="8dp"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_marginStart="4dp"
         android:contentDescription="@null"
         android:src="@drawable/demo_ic_arrow_right" />
 </LinearLayout>

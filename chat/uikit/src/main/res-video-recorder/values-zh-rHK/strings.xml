@@ -4,47 +4,13 @@
     <string name="video_recorder_empty">""</string>
     <string name="video_recorder_torch">手電筒</string>
     <string name="video_recorder_aspect">比例</string>
-    <string name="video_recorder_beauty">美顏</string>
 
     <string name="video_recorder_confirm">確認</string>
     <string name="video_recorder_cancel">取消</string>
     <string name="video_recorder_close">關閉</string>
-    <string name="video_recorder_strength">強度</string>
     <string name="video_recorder_setup">設置</string>
     <string name="video_recorder_common_none">無</string>
     <string name="video_recorder_palm_out">手掌展開</string>
-
-    <string name="video_recorder_setting_panel_style">風格</string>
-    <string name="video_recorder_setting_panel_beauty">美顏</string>
-    <string name="video_recorder_setting_panel_filter">濾鏡</string>
-
-    <string name="video_recorder_beauty_cancel">取消</string>
-    <string name="video_recorder_panel_style_smooth">平滑</string>
-    <string name="video_recorder_panel_style_natural">自然美顏</string>
-    <string name="video_recorder_panel_style_pitu">美顏(PS)</string>
-
-    <string name="video_recorder_panel_white">美白</string>
-    <string name="video_recorder_panel_ruddy">紅潤</string>
-
-    <string name="video_recorder_panel_filter_standard">標準</string>
-    <string name="video_recorder_panel_filter_ziran">自然</string>
-    <string name="video_recorder_panel_filter_baixi">白皙</string>
-    <string name="video_recorder_panel_filter_cheery">活潑</string>
-    <string name="video_recorder_panel_filter_cloud">雲</string>
-    <string name="video_recorder_panel_filter_pure">純淨</string>
-    <string name="video_recorder_panel_filter_orchid">蘭花</string>
-    <string name="video_recorder_panel_filter_vitality">活力</string>
-    <string name="video_recorder_panel_filter_super">超級</string>
-    <string name="video_recorder_panel_filter_fragrance">香氣</string>
-    <string name="video_recorder_panel_filter_white">白色</string>
-    <string name="video_recorder_panel_filter_romantic">浪漫</string>
-    <string name="video_recorder_panel_filter_fresh">清新</string>
-    <string name="video_recorder_panel_filter_beautiful">美觀</string>
-    <string name="video_recorder_panel_filter_pink">粉紅</string>
-    <string name="video_recorder_panel_filter_reminiscence">懷舊</string>
-    <string name="video_recorder_panel_filter_blues">藍調</string>
-    <string name="video_recorder_panel_filter_cool">涼爽</string>
-    <string name="video_recorder_panel_filter_Japanese">甜美</string>
 
     <string name="video_recorder_default_bgm_name">未知音樂名稱</string>
     <string name="video_recorder_default_time">00:00</string>

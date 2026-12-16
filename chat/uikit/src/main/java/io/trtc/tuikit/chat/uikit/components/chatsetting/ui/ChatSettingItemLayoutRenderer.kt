@@ -5,10 +5,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import io.trtc.tuikit.atomicx.common.util.ScreenUtil.dp2px
-import io.trtc.tuikit.atomicx.theme.ThemeStore
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.chat.uikit.components.chatsetting.model.ChatSettingCustomItem
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 import io.trtc.tuikit.chat.uikit.components.common.uicustom.EditorContext
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatMetrics
 
 internal class ChatSettingItemLayoutRenderer<C : EditorContext>(
     private val context: Context,
@@ -82,10 +83,10 @@ internal class ChatSettingItemLayoutRenderer<C : EditorContext>(
         }
     }
 
-    fun applyThemeColors(colors: ColorTokens) {
-        parent.setBackgroundColor(colors.bgColorInput)
-        sectionContainers.forEach { it.setBackgroundColor(colors.bgColorOperate) }
-        spacers.forEach { it.setBackgroundColor(colors.bgColorInput) }
+    fun applyThemeColors(colors: ChatColorTokens) {
+        parent.setBackgroundColor(colors.bgColorDefault)
+        sectionContainers.forEach { it.setBackgroundColor(colors.listColorDefault) }
+        spacers.forEach { it.setBackgroundColor(colors.bgColorDefault) }
         dividers.forEach { it.setBackgroundColor(colors.strokeColorPrimary) }
     }
 
@@ -113,9 +114,9 @@ internal class ChatSettingItemLayoutRenderer<C : EditorContext>(
         return View(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp2px(10f, resources.displayMetrics).toInt(),
+                dp2px(ChatMetrics.GROUP_GAP.toFloat(), resources.displayMetrics).toInt(),
             )
-            setBackgroundColor(currentColors().bgColorInput)
+            setBackgroundColor(currentColors().bgColorDefault)
             spacers.add(this)
         }
     }
@@ -125,13 +126,13 @@ internal class ChatSettingItemLayoutRenderer<C : EditorContext>(
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 dp2px(0.5f, resources.displayMetrics).toInt().coerceAtLeast(1),
-            )
+            ).apply { marginStart = dp2px(ChatMetrics.SCREEN_PADDING_H.toFloat(), resources.displayMetrics).toInt() }
             setBackgroundColor(currentColors().strokeColorPrimary)
             dividers.add(this)
         }
     }
 
-    private fun currentColors(): ColorTokens {
-        return ThemeStore.shared(context).themeState.value.currentTheme.tokens.color
+    private fun currentColors(): ChatColorTokens {
+        return ChatThemeStore.shared(context).themeState.value.colors
     }
 }

@@ -13,10 +13,10 @@ import io.trtc.tuikit.chat.uikit.components.messagelist.config.MessageListConfig
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderConfig
 import io.trtc.tuikit.chat.uikit.components.messagelist.ui.MessageRenderer
 import io.trtc.tuikit.chat.uikit.components.messagelist.viewmodel.MessageListViewModel
-import io.trtc.tuikit.atomicx.theme.tokens.ColorTokens
 import io.trtc.tuikit.atomicxcore.api.message.ImageMessagePayload
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import io.trtc.tuikit.atomicxcore.api.message.MessageStatus
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatColorTokens
 
 class ImageMessageRenderer : MessageRenderer {
 
@@ -53,28 +53,39 @@ class ImageMessageRenderer : MessageRenderer {
         message: MessageInfo,
         viewModel: MessageListViewModel,
         config: MessageListConfigProtocol,
-        colors: ColorTokens
+        colors: ChatColorTokens
     ) {
         val imageView = view as ImageView
         val density = view.context.resources.displayMetrics.density
         val payload = message.messagePayload as? ImageMessagePayload
-        val originalWidth = payload?.originalImageWidth?.takeIf { it > 0 } ?: 100
-        val originalHeight = payload?.originalImageHeight?.takeIf { it > 0 } ?: 100
-
         val maxSize = (MAX_SIZE_DP * density).toInt()
         val minSize = (MIN_SIZE_DP * density).toInt()
-        val ratio = originalWidth.toFloat() / originalHeight.toFloat()
-        val width: Int
-        val height: Int
-        if (ratio > 1) {
-            width = maxSize
-            height = (maxSize / ratio).toInt().coerceIn(minSize, maxSize)
-        } else {
-            height = maxSize
-            width = (maxSize * ratio).toInt().coerceIn(minSize, maxSize)
+        val resolvedDimensions = MediaBubbleSizeResolver.resolveDimensions(
+            explicitWidth = payload?.originalImageWidth ?: 0,
+            explicitHeight = payload?.originalImageHeight ?: 0,
+            candidatePaths = listOf(
+                payload?.originalImagePath,
+                payload?.largeImagePath,
+                payload?.thumbImagePath,
+                payload?.originalImageURL,
+                payload?.largeImageURL,
+                payload?.thumbImageURL
+            )
+        )
+        val bubbleSize = MediaBubbleSizeResolver.calculateBubbleSize(
+            mediaWidth = resolvedDimensions?.width ?: 0,
+            mediaHeight = resolvedDimensions?.height ?: 0,
+            minSizePx = minSize,
+            maxSizePx = maxSize
+        )
+        val layoutParams = imageView.layoutParams
+        if (layoutParams != null &&
+            (layoutParams.width != bubbleSize.width || layoutParams.height != bubbleSize.height)
+        ) {
+            layoutParams.width = bubbleSize.width
+            layoutParams.height = bubbleSize.height
+            imageView.layoutParams = layoutParams
         }
-        imageView.layoutParams.width = width
-        imageView.layoutParams.height = height
 
         val options = ImageOptions.Builder()
             .setPlaceImage(R.drawable.message_list_image_error_image)

@@ -11,7 +11,6 @@ import io.trtc.tuikit.chat.uikit.components.search.viewmodel.SearchContactViewMo
 import io.trtc.tuikit.chat.uikit.components.search.viewmodel.SearchGroupViewModel
 import io.trtc.tuikit.chat.uikit.components.search.viewmodel.SearchMessageInConversationViewModel
 import io.trtc.tuikit.chat.uikit.components.search.viewmodel.SearchMessageViewModel
-import io.trtc.tuikit.atomicx.theme.ThemeStore
 import io.trtc.tuikit.atomicxcore.api.message.MessageInfo
 import io.trtc.tuikit.atomicxcore.api.search.FriendSearchInfo
 import io.trtc.tuikit.atomicxcore.api.search.GroupSearchInfo
@@ -23,6 +22,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import io.trtc.tuikit.chat.uikit.components.common.theme.ChatThemeStore
 
 enum class SearchFlowStep {
     GLOBAL_SEARCH,
@@ -50,7 +50,7 @@ class SearchView @JvmOverloads constructor(
     private var messageInConversationPage: SearchMessageInConversationPage? = null
 
     private var viewScope: CoroutineScope? = null
-    private val themeStore = ThemeStore.shared(context)
+    private val themeStore = ChatThemeStore.shared(context)
 
     private var onContactSelect: ((FriendSearchInfo) -> Unit)? = null
     private var onGroupSelect: ((GroupSearchInfo) -> Unit)? = null
@@ -220,8 +220,8 @@ class SearchView @JvmOverloads constructor(
     }
 
     private fun applyTheme() {
-        val colors = themeStore.themeState.value.currentTheme.tokens.color
-        setBackgroundColor(colors.bgColorOperate)
+        val colors = themeStore.themeState.value.colors
+        setBackgroundColor(colors.bgColorDefault)
     }
 
     private inline fun <reified VM : ViewModel> searchViewModel(): VM {

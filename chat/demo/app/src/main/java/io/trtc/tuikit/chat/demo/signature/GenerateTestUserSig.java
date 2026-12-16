@@ -18,11 +18,11 @@ import javax.crypto.spec.SecretKeySpec;
 
 public class GenerateTestUserSig {
 
-    public static final int SDKAPPID = ;
+    public static final int SDKAPPID = 0;
 
     private static final int EXPIRETIME = 604800;
 
-    private static final String SECRETKEY = ;
+    private static final String SECRETKEY = "";
 
     public static String genTestUserSig(String userId) {
         return GenTLSSignature(SDKAPPID, userId, EXPIRETIME, null, SECRETKEY);

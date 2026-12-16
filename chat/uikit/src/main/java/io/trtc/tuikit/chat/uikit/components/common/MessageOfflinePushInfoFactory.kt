@@ -2,7 +2,7 @@ package io.trtc.tuikit.chat.uikit.components.common
 import com.google.gson.JsonObject
 import io.trtc.tuikit.atomicxcore.api.message.OfflinePushInfo
 
-internal object MessageOfflinePushInfoFactory {
+object MessageOfflinePushInfoFactory {
     fun create(
         title: String,
         description: String,
@@ -64,6 +64,8 @@ internal object MessageOfflinePushInfoFactory {
         faceUrl: String?
     ): String {
         val businessInfo = JsonObject().apply {
+            addProperty("version", 1)
+            addProperty("action", 1)
             addOptionalProperty("content", description.takeIf { it.isNotEmpty() })
             addProperty("sender", senderId)
             addOptionalProperty("faceUrl", faceUrl)
