@@ -1,0 +1,256 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/roomkit_bg_canvas"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:id="@+id/video_effect_nav_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/roomkit_bg_surface"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="52dp">
+
+            <FrameLayout
+                android:id="@+id/nav_back_button"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="start|center_vertical"
+                android:layout_marginStart="8dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackgroundBorderless">
+
+                <ImageView
+                    android:id="@+id/nav_back_icon"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@string/roomkit_room_common_back"
+                    android:src="@drawable/roomkit_icon_back_primary" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/nav_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                style="@style/RoomKit.NavTitle"
+                android:includeFontPadding="false"
+                android:text="@string/roomkit_settings_video_effect_title"
+                android:textColor="@color/roomkit_fg_primary"
+                android:textSize="@dimen/roomkit_fs_xl" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:overScrollMode="never"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/video_effect_content"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="12dp">
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                xmlns:app="http://schemas.android.com/apk/res-auto"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <FrameLayout
+                    android:id="@+id/preview"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:background="@drawable/roomkit_bg_video_preview"
+                    app:layout_constraintDimensionRatio="1:1"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent">
+
+                    <io.trtc.tuikit.atomicxcore.api.view.CameraView
+                        android:id="@+id/camera_view"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent" />
+                </FrameLayout>
+            </androidx.constraintlayout.widget.ConstraintLayout>
+
+            <LinearLayout
+                android:id="@+id/beauty_switch_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center_vertical"
+                android:minHeight="44dp"
+                android:orientation="horizontal">
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    android:id="@+id/beauty_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:text="@string/roomkit_beauty_title"
+                    android:textColor="@color/roomkit_fg_primary"
+                    android:textSize="@dimen/roomkit_fs_lg" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <FrameLayout
+                    android:id="@+id/reset_button"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:background="@drawable/roomkit_bg_video_effect_reset">
+
+                    <androidx.appcompat.widget.AppCompatImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/roomkit_beauty_reset"
+                        android:src="@drawable/roomkit_icon_reset" />
+                </FrameLayout>
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/beauty_switch"
+                    style="@style/RoomKit.Switch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:contentDescription="@string/roomkit_beauty_title" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/smooth_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="44dp"
+                android:orientation="horizontal">
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    android:id="@+id/smooth_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:minWidth="40dp"
+                    android:text="@string/roomkit_beauty_smooth"
+                    android:textColor="@color/roomkit_fg_secondary"
+                    android:textSize="@dimen/roomkit_fs_md" />
+
+                <com.trtc.uikit.roomkit.base.theme.RoomSlider
+                    android:id="@+id/smooth_slider"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:contentDescription="@string/roomkit_beauty_smooth" />
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    android:id="@+id/smooth_value"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:fontFeatureSettings="tnum"
+                    android:gravity="end"
+                    android:includeFontPadding="false"
+                    android:minWidth="28dp"
+                    android:textColor="@color/roomkit_fg_tertiary"
+                    android:textSize="@dimen/roomkit_fs_md" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/whitening_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="44dp"
+                android:orientation="horizontal">
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    android:id="@+id/whitening_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:minWidth="40dp"
+                    android:text="@string/roomkit_beauty_whitening"
+                    android:textColor="@color/roomkit_fg_secondary"
+                    android:textSize="@dimen/roomkit_fs_md" />
+
+                <com.trtc.uikit.roomkit.base.theme.RoomSlider
+                    android:id="@+id/whitening_slider"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:contentDescription="@string/roomkit_beauty_whitening" />
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    android:id="@+id/whitening_value"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:fontFeatureSettings="tnum"
+                    android:gravity="end"
+                    android:includeFontPadding="false"
+                    android:minWidth="28dp"
+                    android:textColor="@color/roomkit_fg_tertiary"
+                    android:textSize="@dimen/roomkit_fs_md" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/ruddy_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="44dp"
+                android:orientation="horizontal">
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    android:id="@+id/ruddy_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:minWidth="40dp"
+                    android:text="@string/roomkit_beauty_ruddy"
+                    android:textColor="@color/roomkit_fg_secondary"
+                    android:textSize="@dimen/roomkit_fs_md" />
+
+                <com.trtc.uikit.roomkit.base.theme.RoomSlider
+                    android:id="@+id/ruddy_slider"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:contentDescription="@string/roomkit_beauty_ruddy" />
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    android:id="@+id/ruddy_value"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:fontFeatureSettings="tnum"
+                    android:gravity="end"
+                    android:includeFontPadding="false"
+                    android:minWidth="28dp"
+                    android:textColor="@color/roomkit_fg_tertiary"
+                    android:textSize="@dimen/roomkit_fs_md" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

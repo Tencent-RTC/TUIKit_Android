@@ -36,7 +36,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-class RoomSettingsDialog(context: Context) : RoomSettingsView.NavigationHost {
+class RoomSettingsDialog(context: Context, private val root: View? = null) : RoomSettingsView.NavigationHost {
+
+    var onDismiss: (() -> Unit)? = null
 
     private val activity: Activity = requireNotNull(context as? Activity) {
         "RoomSettingsDialog requires an Activity context"
@@ -74,23 +76,25 @@ class RoomSettingsDialog(context: Context) : RoomSettingsView.NavigationHost {
                 dismiss()
             }
         })
-        push(RoomSettingsView(activity).apply { navigationHost = this@RoomSettingsDialog })
+        push(root ?: RoomSettingsView(activity).apply { navigationHost = this@RoomSettingsDialog })
     }
 
-    fun show() {
-        if (activity.isFinishing || activity.isDestroyed) return
-        if (activeDialog?.dialog?.isShowing == true) return
+    fun show(): Boolean {
+        if (activity.isFinishing || activity.isDestroyed) return false
+        if (activeDialog?.dialog?.isShowing == true) return false
         activeDialog = this
         dialog.setOnDismissListener {
             activity.unregisterComponentCallbacks(configurationCallback)
             RoomTheme.unregister(this)
             activeDialog = null
+            onDismiss?.invoke()
         }
         dialog.show()
         activity.registerComponentCallbacks(configurationCallback)
         RoomTheme.register(this, RoomSettingsDialog::applyTheme)
         applyTheme()
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        return true
     }
 
     fun dismiss() {

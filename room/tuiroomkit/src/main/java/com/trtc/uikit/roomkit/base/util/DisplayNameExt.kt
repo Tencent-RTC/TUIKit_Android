@@ -9,6 +9,12 @@ import io.trtc.tuikit.atomicxcore.api.room.RoomUser
 fun UserProfile.getDisplayName(): String =
     nickname.orEmpty().ifBlank { userID }
 
+fun UserProfile.getRoomUser(): RoomUser = RoomUser(
+    userID = userID,
+    userName = getDisplayName(),
+    avatarURL = avatarURL.orEmpty(),
+)
+
 fun RoomParticipant.getDisplayName(): String =
     nameCard.ifBlank { userName }.ifBlank { userID }
 

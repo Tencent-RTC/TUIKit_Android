@@ -12,11 +12,13 @@ import androidx.appcompat.widget.AppCompatTextView
 import androidx.core.net.toUri
 import androidx.core.view.isVisible
 import com.trtc.uikit.roomkit.R
-import com.trtc.uikit.roomkit.inroom.views.TitleDisplaying
 import com.trtc.uikit.roomkit.base.dialog.RoomDialog
 import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.toast.RoomToast
 import com.trtc.uikit.roomkit.base.util.getDisplayName
+import com.trtc.uikit.roomkit.core.RoomKitInterceptorAction
+import com.trtc.uikit.roomkit.core.impl.RoomKitManagerImpl
+import com.trtc.uikit.roomkit.inroom.views.TitleDisplaying
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStatus
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStore
 import io.trtc.tuikit.atomicxcore.api.room.ParticipantRole
@@ -118,7 +120,8 @@ class ScreenShareButton @JvmOverloads constructor(
     }
 
     private fun applyTheme() {
-        (iconView.parent as View).background = AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_toolbar_button)
+        (iconView.parent as View).background =
+            AppCompatResources.getDrawable(context, R.drawable.roomkit_bg_toolbar_button)
         labelView.setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.roomkit_fg_secondary))
         render(isSharing)
     }
@@ -140,6 +143,14 @@ class ScreenShareButton @JvmOverloads constructor(
             confirmStopSharing()
             return
         }
+        CoroutineScope(Dispatchers.Main).launch {
+            val isIntercepted =
+                RoomKitManagerImpl.instance?.isIntercepted(RoomKitInterceptorAction.START_SCREEN_SHARE) == true
+            if (!isIntercepted) startScreenShare()
+        }
+    }
+
+    private fun startScreenShare() {
         if (isShareRestricted) {
             RoomToast.show(context, context.getString(R.string.roomkit_screen_share_owner_admin_only))
             return

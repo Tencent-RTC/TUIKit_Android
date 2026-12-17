@@ -26,6 +26,7 @@ import com.trtc.uikit.roomkit.inroom.features.device.speakerbutton.RoomSpeakerBu
 import com.trtc.uikit.roomkit.inroom.features.participants.participantbutton.RoomParticipantButton
 import com.trtc.uikit.roomkit.inroom.features.recording.cloudrecordingbutton.RoomRecordingButton
 import com.trtc.uikit.roomkit.inroom.features.screenshare.screensharebutton.ScreenShareButton
+import com.trtc.uikit.roomkit.inroom.features.setting.RoomVideoEffectButton
 import com.trtc.uikit.roomkit.inroom.features.setting.SettingsButton
 import com.trtc.uikit.roomkit.inroom.features.transcription.captionbutton.CaptionButton
 import io.trtc.tuikit.atomicxcore.api.room.RoomParticipantStore
@@ -45,6 +46,7 @@ class MeetingToolBar @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     var onShowTranscriptList: (() -> Unit)? = null
+    var onShowVideoEffect: (() -> Unit)? = null
 
     private val container: LinearLayout
     private val micButton = RoomMicButton(context)
@@ -54,6 +56,7 @@ class MeetingToolBar @JvmOverloads constructor(
     private val chatButton = RoomChatButton(context)
     private val screenShareButton = ScreenShareButton(context)
     private val recordingButton = RoomRecordingButton(context)
+    private val videoEffectButton = RoomVideoEffectButton(context)
     private val settingsButton = SettingsButton(context)
     private val captionButton = CaptionButton(context)
     private val moreButton: View
@@ -76,6 +79,7 @@ class MeetingToolBar @JvmOverloads constructor(
         container.clipChildren = false
         moreButton = LayoutInflater.from(context).inflate(R.layout.roomkit_more_button, container, false)
         captionButton.onShowTranscriptList = { onShowTranscriptList?.invoke() }
+        videoEffectButton.onRequestShow = { onShowVideoEffect?.invoke() }
         setupMoreButton()
         applyBottomWindowInsets()
     }
@@ -176,24 +180,17 @@ class MeetingToolBar @JvmOverloads constructor(
         if (overflow.isEmpty()) return
 
         val content = LayoutInflater.from(context).inflate(R.layout.roomkit_more_menu, this, false) as LinearLayout
-        overflow.forEach { view ->
-            (view as? TitleDisplaying)?.showsTitle = true
-            applyMenuIconSize(view, menu = true)
-            (view.parent as? ViewGroup)?.removeView(view)
-            val cell = FrameLayout(context).apply {
-                setPadding(context.dp(2), context.dp(10), context.dp(2), context.dp(10))
+        overflow.chunked(MENU_COLUMN_COUNT).forEach { rowButtons ->
+            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            rowButtons.forEach { view ->
+                row.addView(createMenuCell(view), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             }
-            cell.addView(
-                view,
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { gravity = Gravity.START },
-            )
-            content.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        }
-        repeat((MENU_COLUMN_COUNT - overflow.size).coerceAtLeast(0)) {
-            content.addView(Space(context), LinearLayout.LayoutParams(0, 1, 1f))
+            repeat(MENU_COLUMN_COUNT - rowButtons.size) {
+                row.addView(Space(context), LinearLayout.LayoutParams(0, 1, 1f))
+            }
+            content.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                if (content.childCount > 0) topMargin = context.dp(MENU_ROW_SPACING_DP)
+            })
         }
 
         val popup = RoomPopup(context)
@@ -202,17 +199,37 @@ class MeetingToolBar @JvmOverloads constructor(
         screenShareButton.onRequestDismiss = { dismissMoreMenu() }
         captionButton.onRequestDismiss = { dismissMoreMenu() }
         recordingButton.onRequestDismiss = { dismissMoreMenu() }
+        videoEffectButton.onRequestDismiss = { dismissMoreMenu() }
         settingsButton.onRequestDismiss = { dismissMoreMenu() }
         morePopup = popup
         popup.show()
     }
 
+    private fun createMenuCell(view: View): View {
+        (view as? TitleDisplaying)?.showsTitle = true
+        applyMenuIconSize(view, menu = true)
+        (view.parent as? ViewGroup)?.removeView(view)
+        (view.parent as? ViewGroup)?.removeView(view)
+        if (view is CaptionButton) return view
+        return FrameLayout(context).apply {
+            setPadding(context.dp(2), context.dp(10), context.dp(2), context.dp(10))
+            addView(
+                view,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { gravity = Gravity.CENTER_HORIZONTAL },
+            )
+        }
+    }
+
     private fun applyMenuIconSize(view: View, menu: Boolean) {
-        val root = (view as? ViewGroup)?.getChildAt(0) as? ViewGroup ?: return
-        val iconBox = root.getChildAt(0) ?: return
-        val box = context.dp(if (menu) MENU_ICON_BOX_DP else BUTTON_SIZE_DP)
-        iconBox.layoutParams = iconBox.layoutParams.apply { width = box; height = box }
         val icon = view.findViewById<View>(R.id.icon) ?: return
+        val iconBox = icon.parent as? View ?: return
+        val box = context.dp(if (menu) MENU_ICON_BOX_DP else BUTTON_SIZE_DP)
+        if (iconBox !== view) {
+            iconBox.layoutParams = iconBox.layoutParams.apply { width = box; height = box }
+        }
         val size = context.dp(if (menu) MENU_ICON_DP else TOOLBAR_ICON_DP)
         icon.layoutParams = icon.layoutParams.apply { width = size; height = size }
     }
@@ -235,6 +252,7 @@ class MeetingToolBar @JvmOverloads constructor(
         const val BUTTON_SPACING_DP = 12
         const val TOOLBAR_ICON_DP = 20
         const val MENU_COLUMN_COUNT = 4
+        const val MENU_ROW_SPACING_DP = 4
         const val MENU_ICON_BOX_DP = 46
         const val MENU_ICON_DP = 21
         const val PRESSED_SCALE = 0.92f

@@ -155,6 +155,7 @@
     <string name="roomkit_device_speaker_test">Speaker test</string>
     <string name="roomkit_device_speaker_test_hint">Play a test sound</string>
     <string name="roomkit_invitation_room_id">Meeting ID</string>
+    <string name="roomkit_invitation_link">Link</string>
     <string name="roomkit_invitation_room_name">Meeting topic</string>
     <string name="roomkit_invitation_time">Time</string>
     <string name="roomkit_layout_gallery_right">Gallery on right</string>
@@ -578,7 +579,7 @@
     <string name="roomkit_settings_theme_system">System</string>
     <string name="roomkit_settings_theme_to_light">Switch to light theme</string>
     <string name="roomkit_settings_title">Settings</string>
-    <string name="roomkit_settings_video_effect_title">Background &amp; beauty</string>
+    <string name="roomkit_settings_video_effect_title">Visual effects</string>
     <string name="roomkit_settings_video_title">Video settings</string>
     <string name="roomkit_transcription_close">Hide transcript</string>
     <string name="roomkit_transcription_copied_all">Copied %1$s transcript entries</string>

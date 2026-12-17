@@ -142,6 +142,46 @@
                 android:padding="3dp"
                 android:src="@drawable/roomkit_icon_copy_accent" />
         </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/link_row"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/info_link_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="@string/roomkit_invitation_link"
+                android:textColor="@color/roomkit_fg_secondary"
+                android:textSize="@dimen/roomkit_fs_lg" />
+
+            <TextView
+                android:id="@+id/link_value"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/roomkit_fg_primary"
+                android:textSize="@dimen/roomkit_fs_lg" />
+
+            <ImageView
+                android:id="@+id/link_copy_icon"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:background="@drawable/roomkit_bg_info_copy"
+                android:importantForAccessibility="no"
+                android:padding="3dp"
+                android:src="@drawable/roomkit_icon_copy_accent" />
+        </LinearLayout>
     </LinearLayout>
 
     <TextView

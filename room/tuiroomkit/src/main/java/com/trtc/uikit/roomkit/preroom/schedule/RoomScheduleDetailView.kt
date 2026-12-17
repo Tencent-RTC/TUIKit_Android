@@ -66,10 +66,7 @@ class RoomScheduleDetailView @JvmOverloads constructor(
     private var roomID = ""
     private var roomInfo: RoomInfo? = null
     private var attendees: List<RoomUser> = emptyList()
-    private var allMembers: List<RoomUser> = emptyList()
     private var memberList: RoomSelectedUserListView? = null
-    private var requestGeneration = 0
-    private var isCancelling = false
     private var isLoadingRoomInfo = false
     private var popover: RoomPopover? = null
     private var flashedCopyIcon: ImageView? = null
@@ -107,8 +104,6 @@ class RoomScheduleDetailView @JvmOverloads constructor(
         this.roomID = roomID
         roomInfo = null
         attendees = emptyList()
-        isCancelling = false
-        isLoadingRoomInfo = false
         setActionsEnabled(true)
         loadRoomInfo()
     }
@@ -123,14 +118,12 @@ class RoomScheduleDetailView @JvmOverloads constructor(
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility == VISIBLE && isAttachedToWindow && roomID.isNotEmpty() && !isCancelling) {
+        if (visibility == VISIBLE && roomID.isNotEmpty()) {
             loadRoomInfo()
         }
     }
 
     override fun onDetachedFromWindow() {
-        requestGeneration++
-        isLoadingRoomInfo = false
         RoomStore.shared().removeRoomListener(roomListener)
         popover?.close(false)
         popover = null
@@ -192,31 +185,28 @@ class RoomScheduleDetailView @JvmOverloads constructor(
     private fun loadRoomInfo() {
         if (roomID.isEmpty() || isLoadingRoomInfo) return
         isLoadingRoomInfo = true
-        val generation = ++requestGeneration
         RoomStore.shared().getRoomInfo(roomID, object : GetRoomInfoCompletionHandler {
             override fun onSuccess(roomInfo: RoomInfo) {
-                if (generation == requestGeneration) isLoadingRoomInfo = false
-                if (!isActive(generation)) return
+                isLoadingRoomInfo = false
                 this@RoomScheduleDetailView.roomInfo = roomInfo
                 attendees = roomInfo.scheduleAttendees
                 updateRoomInfo()
-                loadAttendees(generation)
+                loadAttendees()
             }
 
             override fun onFailure(code: Int, desc: String) {
-                if (generation == requestGeneration) isLoadingRoomInfo = false
-                if (isActive(generation)) ErrorLocalized.show(context, code)
+                isLoadingRoomInfo = false
+                ErrorLocalized.show(context, code)
             }
         })
     }
 
-    private fun loadAttendees(generation: Int) {
+    private fun loadAttendees() {
         val resultAttendees = mutableListOf<RoomUser>()
         val cursors = mutableSetOf<String>()
         fun loadPage(cursor: String?) {
             RoomStore.shared().getScheduledAttendees(roomID, cursor, object : ListResultCompletionHandler<RoomUser> {
                 override fun onSuccess(result: List<RoomUser>, cursor: String) {
-                    if (!isActive(generation)) return
                     resultAttendees.addAll(result)
                     if (cursor.isNotEmpty() && cursors.add(cursor)) {
                         loadPage(cursor)
@@ -227,7 +217,7 @@ class RoomScheduleDetailView @JvmOverloads constructor(
                 }
 
                 override fun onFailure(code: Int, desc: String) {
-                    if (isActive(generation)) ErrorLocalized.show(context, code)
+                    ErrorLocalized.show(context, code)
                 }
             })
         }
@@ -257,7 +247,7 @@ class RoomScheduleDetailView @JvmOverloads constructor(
 
     private fun updateMembers() {
         val info = roomInfo ?: return
-        allMembers = listOf(info.roomOwner) + attendees.filter { it.userID != info.roomOwner.userID }
+        val allMembers = listOf(info.roomOwner) + attendees.filter { it.userID != info.roomOwner.userID }
         membersRow.visibility = if (allMembers.size <= 1) GONE else VISIBLE
         memberAvatars.forEachIndexed { index, avatar ->
             val user = allMembers.getOrNull(index)
@@ -277,7 +267,6 @@ class RoomScheduleDetailView @JvmOverloads constructor(
 
     private fun showMoreMenu() {
         val info = roomInfo ?: return
-        if (!canManage(info) || isCancelling) return
         popover?.close(false)
         val menu = LayoutInflater.from(context).inflate(R.layout.roomkit_schedule_detail_menu, null, false)
         val popup = RoomPopover(navigation.moreButton).apply {
@@ -327,19 +316,14 @@ class RoomScheduleDetailView @JvmOverloads constructor(
     }
 
     private fun cancelRoom() {
-        if (isCancelling) return
-        isCancelling = true
         setActionsEnabled(false)
         RoomStore.shared().cancelScheduledRoom(roomID, object : CompletionHandler {
             override fun onSuccess() {
-                if (!isAttachedToWindow) return
                 RoomToast.show(context, context.getString(R.string.roomkit_schedule_meeting_cancelled))
-                mainHandler.postDelayed({ (context as? Activity)?.finish() }, 500)
+                (context as? Activity)?.finish()
             }
 
             override fun onFailure(code: Int, desc: String) {
-                if (!isAttachedToWindow) return
-                isCancelling = false
                 setActionsEnabled(true)
                 ErrorLocalized.show(context, code)
             }
@@ -357,12 +341,12 @@ class RoomScheduleDetailView @JvmOverloads constructor(
 
     private fun openAttendees() {
         val info = roomInfo ?: return
+        val allMembers = listOf(info.roomOwner) + attendees.filter { it.userID != info.roomOwner.userID }
         memberList = RoomSelectedUserListView(context, allMembers, info.roomOwner.userID)
         memberList?.show()
     }
 
     private fun copyField(value: String, icon: ImageView) {
-        if (value.isEmpty()) return
         if (!setClipboard(value)) {
             RoomToast.show(context, context.getString(R.string.roomkit_schedule_copy_failed))
             return
@@ -424,25 +408,18 @@ class RoomScheduleDetailView @JvmOverloads constructor(
         (context as? Activity)?.finish()
     }
 
-    private fun isActive(generation: Int): Boolean =
-        isAttachedToWindow && generation == requestGeneration && !isCancelling
-
     private val roomListener = object : RoomListener() {
         override fun onScheduledRoomCancelled(roomInfo: RoomInfo, operator: RoomUser) {
-            handleRemovedEvent(roomInfo.roomID)
+            handleRemovedEvent()
         }
 
         override fun onRemovedFromScheduledRoom(roomInfo: RoomInfo, operator: RoomUser) {
-            handleRemovedEvent(roomInfo.roomID)
+            handleRemovedEvent()
         }
     }
 
-    private fun handleRemovedEvent(eventRoomID: String) {
-        if (eventRoomID != roomID || isCancelling) return
-        mainHandler.post {
-            if (!isAttachedToWindow) return@post
-            RoomToast.show(context, context.getString(R.string.roomkit_schedule_meeting_cancelled))
-            (context as? Activity)?.finish()
-        }
+    private fun handleRemovedEvent() {
+        RoomToast.show(context, context.getString(R.string.roomkit_schedule_meeting_cancelled))
+        (context as? Activity)?.finish()
     }
 }

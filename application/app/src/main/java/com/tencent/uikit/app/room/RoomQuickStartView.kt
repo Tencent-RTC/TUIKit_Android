@@ -11,14 +11,10 @@ import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
 import com.tencent.uikit.app.R
-import com.trtc.uikit.roomkit.base.util.applyBottomWindowInsets
 import com.trtc.uikit.roomkit.base.util.applyTopWindowInsets
 import com.trtc.uikit.roomkit.base.util.generateRoomID
 import com.trtc.uikit.roomkit.base.util.getDisplayName
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
-import io.trtc.tuikit.atomicxcore.api.room.GetRoomInfoCompletionHandler
-import io.trtc.tuikit.atomicxcore.api.room.RoomInfo
-import io.trtc.tuikit.atomicxcore.api.room.RoomStore
 
 class RoomQuickStartView @JvmOverloads constructor(
     context: Context,
@@ -98,7 +94,7 @@ class RoomQuickStartView @JvmOverloads constructor(
     private fun startMeeting(roomName: String, isMicrophoneOn: Boolean, isSpeakerOn: Boolean, isCameraOn: Boolean) {
         if (isGeneratingRoomID) return
         isGeneratingRoomID = true
-        generateUnusedRoomID(remainingAttempts = 5) { roomID ->
+        generateRoomID { roomID ->
             isGeneratingRoomID = false
             onCreateMeeting?.invoke(
                 roomID,
@@ -110,29 +106,7 @@ class RoomQuickStartView @JvmOverloads constructor(
         }
     }
 
-    private fun generateUnusedRoomID(remainingAttempts: Int, onReady: (String) -> Unit) {
-        val roomID = generateRoomID()
-        RoomStore.shared().getRoomInfo(roomID, object : GetRoomInfoCompletionHandler {
-            override fun onSuccess(roomInfo: RoomInfo) {
-                if (remainingAttempts > 0) {
-                    generateUnusedRoomID(remainingAttempts - 1, onReady)
-                } else {
-                    onReady(roomID + "-" + System.currentTimeMillis().toString().take(6))
-                }
-            }
-
-            override fun onFailure(code: Int, desc: String) {
-                if (code == ROOM_NOT_FOUND_CODE) {
-                    onReady(roomID)
-                } else {
-                    onReady(roomID + "-" + System.currentTimeMillis().toString().take(6))
-                }
-            }
-        })
-    }
-
     private companion object {
-        const val ROOM_NOT_FOUND_CODE = 100004
         const val DISPLAY_NAME_MAX_LENGTH = 10
     }
 }

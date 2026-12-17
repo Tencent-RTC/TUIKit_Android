@@ -17,9 +17,13 @@ import com.trtc.uikit.roomkit.base.util.RoomDataReporter
 import com.trtc.uikit.roomkit.base.util.RoomDevicePermission
 import com.trtc.uikit.roomkit.base.util.getDisplayName
 import com.trtc.uikit.roomkit.base.util.getSenderName
+import com.trtc.uikit.roomkit.core.RoomKitExitReason
+import com.trtc.uikit.roomkit.core.impl.RoomKitManagerImpl
 import com.trtc.uikit.roomkit.inroom.features.recording.CloudRecordingConfirm
 import com.trtc.uikit.roomkit.inroom.features.roomview.RoomView
 import com.trtc.uikit.roomkit.inroom.features.screenshare.RoomScreenSharingPlaceholderView
+import com.trtc.uikit.roomkit.inroom.features.setting.RoomSettingsDialog
+import com.trtc.uikit.roomkit.inroom.features.setting.RoomVideoEffectView
 import com.trtc.uikit.roomkit.inroom.features.transcription.captionoverlay.CaptionOverlay
 import com.trtc.uikit.roomkit.inroom.features.transcription.transcriptlist.TranscriptListView
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
@@ -79,6 +83,7 @@ class MeetingView @JvmOverloads constructor(
         sharingPlaceholder = findViewById(R.id.screen_sharing_placeholder)
         captionOverlay = findViewById(R.id.caption_overlay)
         toolBar.onShowTranscriptList = { showTranscript() }
+        toolBar.onShowVideoEffect = { showVideoEffect() }
         captionOverlay.onShowTranscriptList = { showTranscript() }
     }
 
@@ -92,7 +97,7 @@ class MeetingView @JvmOverloads constructor(
         setBackgroundColor(ContextCompat.getColor(context, R.color.roomkit_meeting_bg))
     }
 
-    fun init(roomID: String, behavior: RoomBehavior, config: ConnectConfig) {
+    fun init(roomID: String, behavior: RoomBehavior, config: ConnectConfig, password: String = "") {
         connectConfig = config
         this.roomID = roomID
         topBar.init(roomID)
@@ -108,7 +113,7 @@ class MeetingView @JvmOverloads constructor(
         RoomDataReporter.reportComponent()
         when (behavior) {
             is RoomBehavior.CreateAndJoinRoom -> quickStart(behavior.options)
-            RoomBehavior.Join -> joinRoom()
+            RoomBehavior.Join -> joinRoom(password)
         }
     }
 
@@ -131,6 +136,13 @@ class MeetingView @JvmOverloads constructor(
             transcriptPopup = popup
         }
         transcriptPopup?.show()
+    }
+
+    private fun showVideoEffect() {
+        val page = RoomVideoEffectView(context).apply { init(roomID) }
+        val dialog = RoomSettingsDialog(context, root = page)
+        page.navigationHost = dialog
+        dialog.show()
     }
 
     private fun quickStart(options: CreateRoomOptions) {
@@ -286,6 +298,7 @@ class MeetingView @JvmOverloads constructor(
     private val roomListener = object : RoomListener() {
         override fun onRoomEnded(roomInfo: RoomInfo) {
             RoomToast.show(context, context.getString(R.string.roomkit_room_ended_by_host))
+            RoomKitManagerImpl.instance?.onMeetingExited(roomID, RoomKitExitReason.ROOM_DISMISS)
             closeMeetingPage()
         }
 
@@ -333,6 +346,7 @@ class MeetingView @JvmOverloads constructor(
                 else -> R.string.roomkit_room_notifications_default_kicked_out
             }
             RoomToast.show(context, context.getString(messageRes))
+            RoomKitManagerImpl.instance?.onMeetingExited(roomID, RoomKitExitReason.KICKED_OUT)
             closeMeetingPage()
         }
 

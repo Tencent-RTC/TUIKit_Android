@@ -32,6 +32,6 @@ include ':tuilivekit', ':tuiroomkit', ':tuicallkit-kt', ':chatkit', ':atomic_x',
 project(':tuilivekit').projectDir = file('../live/tuilivekit')
 project(':tuiroomkit').projectDir = file('../room/tuiroomkit')
 project(':tuicallkit-kt').projectDir = file('../call/tuicallkit-kt')
-project(':chatkit').projectDir = file('../chat/view/uikit')
+project(':chatkit').projectDir = file('../chat/uikit')
 project(':atomic_x').projectDir = file('../atomic_x')
 project(':tceffectplayerkit').projectDir = file('../tceffectplayerkit')
