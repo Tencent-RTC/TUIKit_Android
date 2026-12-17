@@ -9,18 +9,13 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.WindowCompat
 import com.trtc.uikit.roomkit.R
+import com.trtc.uikit.roomkit.core.RoomKitTheme
 import java.util.WeakHashMap
 
-internal enum class RoomThemeMode {
-    SYSTEM,
-    LIGHT,
-    DARK,
-}
-
-internal fun themeDisplayName(mode: RoomThemeMode): Int = when (mode) {
-    RoomThemeMode.SYSTEM -> R.string.roomkit_settings_theme_system
-    RoomThemeMode.LIGHT -> R.string.roomkit_settings_theme_light
-    RoomThemeMode.DARK -> R.string.roomkit_settings_theme_dark
+internal fun themeDisplayName(mode: RoomKitTheme): Int = when (mode) {
+    RoomKitTheme.AUTO -> R.string.roomkit_settings_theme_system
+    RoomKitTheme.LIGHT -> R.string.roomkit_settings_theme_light
+    RoomKitTheme.DARK -> R.string.roomkit_settings_theme_dark
 }
 
 private fun interface RoomThemeBinding {
@@ -29,7 +24,7 @@ private fun interface RoomThemeBinding {
 
 internal object RoomTheme {
 
-    var mode: RoomThemeMode = RoomThemeMode.SYSTEM
+    var mode: RoomKitTheme = RoomKitTheme.AUTO
         private set
 
     private val listeners = WeakHashMap<Any, (Any) -> Unit>()
@@ -38,13 +33,13 @@ internal object RoomTheme {
 
     fun apply(activity: AppCompatActivity) {
         activity.delegate.localNightMode = when (mode) {
-            RoomThemeMode.SYSTEM -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-            RoomThemeMode.LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
-            RoomThemeMode.DARK -> AppCompatDelegate.MODE_NIGHT_YES
+            RoomKitTheme.AUTO -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+            RoomKitTheme.LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
+            RoomKitTheme.DARK -> AppCompatDelegate.MODE_NIGHT_YES
         }
     }
 
-    fun setMode(newMode: RoomThemeMode) {
+    fun setMode(newMode: RoomKitTheme) {
         if (mode == newMode) return
         mode = newMode
         dispatchThemeChanged()

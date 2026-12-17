@@ -27,6 +27,10 @@
         <item name="android:switchMinWidth">40dp</item>
         <item name="android:thumbTextPadding">0dp</item>
     </style>
+    <style name="RoomKit.NavTitle" parent="">
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
     <style name="RoomKitFullScreenDialog" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:windowIsFloating">false</item>
         <item name="android:windowBackground">@android:color/transparent</item>

@@ -14,6 +14,7 @@ import androidx.appcompat.widget.AppCompatImageView
 import androidx.core.content.ContextCompat
 import com.trtc.uikit.roomkit.R
 import com.trtc.uikit.roomkit.base.theme.RoomTheme
+import com.trtc.uikit.roomkit.core.impl.RoomKitManagerImpl
 import io.trtc.tuikit.atomicxcore.api.room.RoomInfo
 import io.trtc.tuikit.atomicxcore.api.room.RoomStore
 import java.util.IdentityHashMap
@@ -30,6 +31,8 @@ class RoomInfoPopup(context: Context) : LinearLayout(context) {
     private val idValue: TextView
     private val passwordRow: View
     private val passwordValue: TextView
+    private val linkRow: View
+    private val linkValue: TextView
     private val invite: TextView
     private val copyIcons: List<AppCompatImageView>
     private val secondaryLabels: List<TextView>
@@ -46,16 +49,24 @@ class RoomInfoPopup(context: Context) : LinearLayout(context) {
         idValue = findViewById(R.id.id_value)
         passwordRow = findViewById(R.id.password_row)
         passwordValue = findViewById(R.id.password_value)
+        linkRow = findViewById(R.id.link_row)
+        linkValue = findViewById(R.id.link_value)
         invite = findViewById(R.id.info_invite)
-        copyIcons = listOf(findViewById(R.id.id_copy_icon), findViewById(R.id.password_copy_icon))
+        copyIcons = listOf(
+            findViewById(R.id.id_copy_icon),
+            findViewById(R.id.password_copy_icon),
+            findViewById(R.id.link_copy_icon),
+        )
         secondaryLabels = listOf(
             findViewById(R.id.info_host_label),
             findViewById(R.id.info_id_label),
             findViewById(R.id.info_password_label),
+            findViewById(R.id.info_link_label),
         )
 
         bindCopyIcon(copyIcons[0], idValue)
         bindCopyIcon(copyIcons[1], passwordValue)
+        bindCopyIcon(copyIcons[2], linkValue)
         invite.setOnClickListener { handleInviteTap() }
         RoomTheme.bind(this, ::applyTheme)
         applyTheme()
@@ -63,7 +74,7 @@ class RoomInfoPopup(context: Context) : LinearLayout(context) {
 
     private fun applyTheme() {
         val primary = ContextCompat.getColor(context, R.color.roomkit_fg_primary)
-        listOf(titleText, hostName, idValue, passwordValue).forEach { it.setTextColor(primary) }
+        listOf(titleText, hostName, idValue, passwordValue, linkValue).forEach { it.setTextColor(primary) }
         secondaryLabels.forEach {
             it.setTextColor(ContextCompat.getColor(context, R.color.roomkit_fg_secondary))
         }
@@ -117,6 +128,9 @@ class RoomInfoPopup(context: Context) : LinearLayout(context) {
         passwordRow.visibility = if (password.isNullOrEmpty()) View.GONE else View.VISIBLE
         passwordValue.text = password.orEmpty()
         hostName.text = room.roomOwner.userName.ifEmpty { room.roomOwner.userID }
+        val shareLink = RoomKitManagerImpl.instance?.shareLinkFor(roomID).orEmpty()
+        linkRow.visibility = if (shareLink.isEmpty()) View.GONE else View.VISIBLE
+        linkValue.text = shareLink
         invitationText = buildString {
             append(room.roomName)
             append('\n').append(context.getString(R.string.roomkit_invitation_room_id))
@@ -124,6 +138,9 @@ class RoomInfoPopup(context: Context) : LinearLayout(context) {
             if (!password.isNullOrEmpty()) {
                 append('\n').append(context.getString(R.string.roomkit_schedule_password))
                 append(": ").append(password)
+            }
+            if (shareLink.isNotEmpty()) {
+                append('\n').append(context.getString(R.string.roomkit_room_info_invitation_link, shareLink))
             }
         }
     }

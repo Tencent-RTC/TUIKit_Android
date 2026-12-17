@@ -17,6 +17,8 @@ import com.trtc.uikit.roomkit.base.popup.RoomPopover
 import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.toast.RoomToast
 import com.trtc.uikit.roomkit.base.util.dp
+import com.trtc.uikit.roomkit.core.RoomKitExitReason
+import com.trtc.uikit.roomkit.core.impl.RoomKitManagerImpl
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.ai.AITranscriberStore
 import io.trtc.tuikit.atomicxcore.api.room.ParticipantRole
@@ -136,6 +138,8 @@ class LeaveRoomButton @JvmOverloads constructor(
         val completion = object : CompletionHandler {
             override fun onSuccess() {
                 showLeaveToast(endAll)
+                val reason = if (endAll) RoomKitExitReason.ROOM_DISMISS else RoomKitExitReason.ROOM_LEAVE
+                RoomKitManagerImpl.instance?.onMeetingExited(roomID, reason)
                 (context as? Activity)?.finish()
             }
 
@@ -164,10 +168,5 @@ class LeaveRoomButton @JvmOverloads constructor(
         roleJob = null
         closePrompt(false)
         super.onDetachedFromWindow()
-    }
-
-    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
-        super.onWindowFocusChanged(hasWindowFocus)
-        if (!hasWindowFocus) closePrompt(false)
     }
 }

@@ -45,11 +45,7 @@ class RoomScheduleListView @JvmOverloads constructor(
     private val emptyArt: ImageView
     private val adapter = RoomScheduleListAdapter(::openDetail, ::enterRoom)
     private var subscribeJob: Job? = null
-    private var rooms: List<RoomInfo> = emptyList()
-    private var isLoggedIn = LoginStore.shared.loginState.loginUserInfo.value != null
     private var isLoading = false
-    private var hasLoaded = false
-    private var requestGeneration = 0
 
     init {
         LayoutInflater.from(context).inflate(R.layout.roomkit_schedule_list, this, true)
@@ -73,7 +69,7 @@ class RoomScheduleListView @JvmOverloads constructor(
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility == VISIBLE && isAttachedToWindow) refresh()
+        if (visibility == VISIBLE) refresh()
     }
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
@@ -91,10 +87,8 @@ class RoomScheduleListView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
-        requestGeneration++
         subscribeJob?.cancel()
         subscribeJob = null
-        isLoading = false
         super.onDetachedFromWindow()
     }
 
@@ -115,56 +109,32 @@ class RoomScheduleListView @JvmOverloads constructor(
     }
 
     private fun subscribe() {
-        subscribeJob?.cancel()
         subscribeJob = CoroutineScope(Dispatchers.Main).launch {
-            launch {
-                LoginStore.shared.loginState.loginUserInfo.collect {
-                    val wasLoggedIn = isLoggedIn
-                    isLoggedIn = it != null
-                    if (wasLoggedIn && !isLoggedIn) {
-                        requestGeneration++
-                        isLoading = false
-                        hasLoaded = false
-                        rooms = emptyList()
-                        adapter.updateData(emptyList())
-                    }
-                    if (!wasLoggedIn && isLoggedIn) refresh()
-                    updateVisibility()
-                }
-            }
-            launch {
-                RoomStore.shared().state.scheduledRoomList.collect { updateRooms(it) }
-            }
+            RoomStore.shared().state.scheduledRoomList.collect { updateRooms(it) }
         }
     }
 
     private fun refresh() {
-        if (isLoading || !isLoggedIn) {
+        if (isLoading) {
             updateVisibility()
             return
         }
         isLoading = true
-        hasLoaded = false
         updateVisibility()
-        val generation = ++requestGeneration
         val cursors = mutableSetOf<String>()
         fun loadPage(cursor: String?) {
             RoomStore.shared().getScheduledRoomList(cursor, object : ListResultCompletionHandler<RoomInfo> {
                 override fun onSuccess(result: List<RoomInfo>, cursor: String) {
-                    if (generation != requestGeneration || !isAttachedToWindow) return
                     if (cursor.isNotEmpty() && cursors.add(cursor)) {
                         loadPage(cursor)
                     } else {
                         isLoading = false
-                        hasLoaded = true
                         updateVisibility()
                     }
                 }
 
                 override fun onFailure(code: Int, desc: String) {
-                    if (generation != requestGeneration || !isAttachedToWindow) return
                     isLoading = false
-                    hasLoaded = true
                     updateVisibility()
                     ErrorLocalized.show(context, code)
                 }
@@ -175,21 +145,20 @@ class RoomScheduleListView @JvmOverloads constructor(
 
     private fun updateRooms(roomList: List<RoomInfo>) {
         val nowSeconds = System.currentTimeMillis() / 1000L
-        rooms = roomList.filter {
+        val rooms = roomList.filter {
             it.roomStatus == RoomStatus.RUNNING || it.scheduledEndTime.toLong() > nowSeconds
         }.sortedBy { it.scheduledStartTime }
-        if (rooms.isNotEmpty()) hasLoaded = true
         adapter.updateData(buildRows(rooms))
         updateVisibility()
     }
 
     private fun updateVisibility() {
-        val showLoading = isLoggedIn && (isLoading || !hasLoaded) && rooms.isEmpty()
-        val showList = isLoggedIn && rooms.isNotEmpty()
+        val showLoading = isLoading && adapter.itemCount == 0
+        val showList = adapter.itemCount > 0
         loadingView.visibility = if (showLoading) VISIBLE else GONE
         listView.visibility = if (showList) VISIBLE else GONE
         emptyView.visibility = if (!showLoading && !showList) VISIBLE else GONE
-        emptyText.setText(if (isLoggedIn) R.string.roomkit_calendar_empty_recent else R.string.roomkit_calendar_login_to_view)
+        emptyText.setText(R.string.roomkit_calendar_empty_recent)
     }
 
     private fun buildRows(roomList: List<RoomInfo>): List<Row> {

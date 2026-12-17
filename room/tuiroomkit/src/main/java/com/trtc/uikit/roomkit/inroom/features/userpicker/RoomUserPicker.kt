@@ -24,6 +24,8 @@ import com.trtc.uikit.roomkit.base.popup.RoomPopup
 import com.trtc.uikit.roomkit.base.theme.RoomTheme
 import com.trtc.uikit.roomkit.base.util.dp
 import com.trtc.uikit.roomkit.base.util.getDisplayName
+import com.trtc.uikit.roomkit.core.RoomKitContact
+import com.trtc.uikit.roomkit.core.impl.RoomKitManagerImpl
 import io.trtc.tuikit.atomicxcore.api.CompletionHandler
 import io.trtc.tuikit.atomicxcore.api.contact.ContactInfo
 import io.trtc.tuikit.atomicxcore.api.contact.ContactStore
@@ -95,8 +97,18 @@ class RoomUserPicker(context: Context) {
         isSelectedPage = false
         facesSize = 0
         searchInput.text.clear()
-        contacts = ContactStore.shared.state.friendList.value.map { it.toRoomUser() }
+        val providedContacts = RoomKitManagerImpl.instance?.contactList?.value
+        if (providedContacts == null) {
+            observeFriendContacts()
+        } else {
+            contacts = providedContacts.map { it.toRoomUser() }
+        }
         updateViews()
+        popup.show()
+    }
+
+    private fun observeFriendContacts() {
+        contacts = ContactStore.shared.state.friendList.value.map { it.toRoomUser() }
         subscribeJob?.cancel()
         subscribeJob = CoroutineScope(Dispatchers.Main).launch {
             ContactStore.shared.state.friendList.collect { updateContacts(it) }
@@ -108,7 +120,6 @@ class RoomUserPicker(context: Context) {
                 if (isOpen) ErrorLocalized.show(root.context, code)
             }
         })
-        popup.show()
     }
 
     fun dismiss() {
@@ -274,6 +285,12 @@ class RoomUserPicker(context: Context) {
         userID = userID,
         userName = friendRemark.orEmpty().ifBlank { nickname.orEmpty() }.ifBlank { userID },
         avatarURL = avatarURL.orEmpty(),
+    )
+
+    private fun RoomKitContact.toRoomUser(): RoomUser = RoomUser(
+        userID = userID,
+        userName = userName.orEmpty().ifBlank { userID },
+        avatarURL = avatarUrl.orEmpty(),
     )
 }
 

@@ -2,6 +2,7 @@ package com.trtc.uikit.roomkit.preroom.schedule
 
 import android.content.Context
 import com.trtc.uikit.roomkit.R
+import com.trtc.uikit.roomkit.core.impl.RoomKitManagerImpl
 import io.trtc.tuikit.atomicxcore.api.room.RoomInfo
 import io.trtc.tuikit.atomicxcore.api.room.ScheduleRoomOptions
 import java.text.SimpleDateFormat
@@ -98,6 +99,10 @@ object RoomScheduleUtil {
         )
         if (!roomInfo.password.isNullOrEmpty()) {
             lines.add("${context.getString(R.string.roomkit_schedule_password)}$separator${roomInfo.password}")
+        }
+        val shareLink = RoomKitManagerImpl.instance?.shareLinkFor(roomInfo.roomID.ifEmpty { roomID })
+        if (!shareLink.isNullOrEmpty()) {
+            lines.add("${context.getString(R.string.roomkit_invitation_link)}$separator$shareLink")
         }
         return lines.joinToString("\n")
     }

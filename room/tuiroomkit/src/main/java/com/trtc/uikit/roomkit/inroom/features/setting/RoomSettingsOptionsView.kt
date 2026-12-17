@@ -11,8 +11,8 @@ import androidx.core.os.LocaleListCompat
 import com.trtc.uikit.roomkit.R
 import android.view.View
 import com.trtc.uikit.roomkit.base.theme.RoomTheme
-import com.trtc.uikit.roomkit.base.theme.RoomThemeMode
 import com.trtc.uikit.roomkit.base.theme.themeDisplayName
+import com.trtc.uikit.roomkit.core.RoomKitTheme
 import com.trtc.uikit.roomkit.base.util.applyTopWindowInsets
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStore
 import io.trtc.tuikit.atomicxcore.api.device.VideoQuality
@@ -103,7 +103,7 @@ class RoomSettingsOptionsView @JvmOverloads constructor(
                 row.tag = option
                 section.addRow(row)
             }
-            Mode.THEME -> RoomThemeMode.entries.forEach { themeMode ->
+            Mode.THEME -> RoomKitTheme.entries.forEach { themeMode ->
                 val row = RoomSettingsRow.navigation(context).apply {
                     title = context.getString(themeDisplayName(themeMode))
                     onTap = { selectTheme(themeMode) }
@@ -124,7 +124,7 @@ class RoomSettingsOptionsView @JvmOverloads constructor(
         finishAfterSelection()
     }
 
-    private fun selectTheme(themeMode: RoomThemeMode) {
+    private fun selectTheme(themeMode: RoomKitTheme) {
         RoomTheme.setMode(themeMode)
         finishAfterSelection()
     }
