@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:paddingStart="18dp"
+    android:paddingTop="36dp"
+    android:paddingEnd="18dp"
+    android:paddingBottom="22dp">
+
+    <LinearLayout
+        android:id="@+id/livekit_voicelounge_self_seat_mute_row"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <ImageView
+            android:id="@+id/livekit_voicelounge_self_seat_mic_icon"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:importantForAccessibility="no"
+            android:padding="12dp"
+            android:src="@drawable/livekit_voicelounge_bar_mic" />
+
+        <com.trtc.uikit.livekit.common.theme.LiveText
+            android:id="@+id/livekit_voicelounge_self_seat_mute"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:importantForAccessibility="no"
+            android:text="@string/livekit_voicelounge_living_mute" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/livekit_voicelounge_self_seat_leave"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:contentDescription="@string/livekit_player_coguest_control_end_connection"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <ImageView
+            android:id="@+id/livekit_voicelounge_self_seat_leave_icon"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:importantForAccessibility="no"
+            android:padding="12dp"
+            android:src="@drawable/livekit_ic_player_connected_disconnect" />
+
+        <com.trtc.uikit.livekit.common.theme.LiveText
+            android:id="@+id/livekit_voicelounge_self_seat_leave_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:importantForAccessibility="no"
+            android:text="@string/livekit_player_coguest_control_end_connection" />
+    </LinearLayout>
+</LinearLayout>

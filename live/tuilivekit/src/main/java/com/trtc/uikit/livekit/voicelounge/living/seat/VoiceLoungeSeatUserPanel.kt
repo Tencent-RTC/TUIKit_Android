@@ -16,8 +16,10 @@ import androidx.core.content.ContextCompat
 import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.common.theme.BottomSheetView
 import com.trtc.uikit.livekit.common.theme.LiveSwitch
+import com.trtc.uikit.livekit.common.theme.LiveText
 import com.trtc.uikit.livekit.common.theme.LiveTheme
 import com.trtc.uikit.livekit.common.theme.LiveToast
+import com.trtc.uikit.livekit.common.theme.ScreenUtil
 import com.trtc.uikit.livekit.voicelounge.MATCH
 import com.trtc.uikit.livekit.voicelounge.voiceLoungeActivity
 import com.trtc.uikit.livekit.voicelounge.VoiceLoungeBag
@@ -34,7 +36,7 @@ import com.trtc.uikit.livekit.voicelounge.loadUrl
 import com.trtc.uikit.livekit.voicelounge.ovalDrawable
 import com.trtc.uikit.livekit.voicelounge.rgb
 import com.trtc.uikit.livekit.voicelounge.roundedDrawable
-import com.trtc.uikit.livekit.voicelounge.settings.VoiceLoungeSeatLayout
+import com.trtc.uikit.livekit.voicelounge.setPressAlpha
 import com.trtc.uikit.livekit.voicelounge.settings.theme.VoiceLoungeColor
 import com.trtc.uikit.livekit.voicelounge.singleLineEnd
 import com.trtc.uikit.livekit.voicelounge.vlString
@@ -225,15 +227,14 @@ internal class VoiceLoungeSeatUserPanel(
             muteRow.setIcon(R.drawable.livekit_voicelounge_seat_mic)
         }
         if (!isMuteRequestInFlight) muteRow.setOn(seat.isMuted)
-        val isFeaturedHost = seat.role == VoiceLoungeSeat.Role.FEATURED_HOST
+        val headlinerSeatIndex = store.layout.headlinerSeatIndex
         if (pendingAdmin == seat.isAdmin) pendingAdmin = null
         adminRow.setOn(pendingAdmin ?: seat.isAdmin)
-        featuredHostRow.setOn(isFeaturedHost)
-        featuredHostRow.isLocked = store.seats.firstOrNull {
-            it.index == PanelStyle.FEATURED_HOST_INDEX
-        }?.state == VoiceLoungeSeat.State.LOCKED
+        featuredHostRow.setOn(seat.index == headlinerSeatIndex)
+        featuredHostRow.isLocked =
+            store.seats.firstOrNull { it.index == headlinerSeatIndex }?.state == VoiceLoungeSeat.State.LOCKED
         togglesCard.visibility = View.VISIBLE
-        featuredHostRow.visibility = if (store.layout == VoiceLoungeSeatLayout.TWO_V8) View.VISIBLE else View.GONE
+        featuredHostRow.visibility = if (headlinerSeatIndex != null) View.VISIBLE else View.GONE
         leaveRow.title = vlString(R.string.livekit_voicelounge_comic_kick)
         (adminBadge.layoutParams as LinearLayout.LayoutParams).marginStart =
             if (mutedBadge.visibility == View.VISIBLE) context.dp(6) else 0
@@ -285,13 +286,13 @@ internal class VoiceLoungeSeatUserPanel(
 
     private fun handleFeaturedHost(isOn: Boolean) {
         val seat = currentSeat ?: return
-        if (store.layout != VoiceLoungeSeatLayout.TWO_V8) return
+        val headlinerSeatIndex = store.layout.headlinerSeatIndex ?: return
         val userID = seat.userID
         val seatList = LiveSeatStore.create(liveID).liveSeatState.seatList.value
         dismiss()
         if (!isOn) {
             val freeIndex =
-                seatList.filter { it.index >= PanelStyle.FIRST_GUEST_INDEX && it.userInfo.userID.isEmpty() && !it.isLocked }
+                seatList.filter { it.index > headlinerSeatIndex && it.userInfo.userID.isEmpty() && !it.isLocked }
                     .minOfOrNull { it.index }
             if (freeIndex == null) {
                 LiveSeatStore.create(liveID).kickUserOutOfSeat(userID, completion())
@@ -300,13 +301,12 @@ internal class VoiceLoungeSeatUserPanel(
             moveUser(userID, freeIndex, MoveSeatPolicy.ABORT_WHEN_OCCUPIED)
             return
         }
-        val featuredHostIndex = PanelStyle.FEATURED_HOST_INDEX
-        val occupantID = seatList.firstOrNull { it.index == featuredHostIndex }?.userInfo?.userID.orEmpty()
+        val occupantID = seatList.firstOrNull { it.index == headlinerSeatIndex }?.userInfo?.userID.orEmpty()
         if (occupantID.isEmpty() || occupantID == userID) {
-            moveUser(userID, featuredHostIndex, MoveSeatPolicy.ABORT_WHEN_OCCUPIED)
+            moveUser(userID, headlinerSeatIndex, MoveSeatPolicy.ABORT_WHEN_OCCUPIED)
             return
         }
-        val occupantName = store.seats.firstOrNull { it.index == featuredHostIndex }?.name ?: occupantID
+        val occupantName = store.seats.firstOrNull { it.index == headlinerSeatIndex }?.name ?: occupantID
         VoiceLoungeMain.postDelayed(ACTION_DELAY_MS) {
             replaceConfirmBag.clear()
             val dismissConfirm = onConfirm?.invoke(
@@ -315,10 +315,10 @@ internal class VoiceLoungeSeatUserPanel(
                 vlString(R.string.livekit_voicelounge_featured_host_replace_confirm),
             ) {
                 replaceConfirmBag.clear()
-                moveUser(userID, featuredHostIndex, MoveSeatPolicy.SWAP_POSITION)
+                moveUser(userID, headlinerSeatIndex, MoveSeatPolicy.SWAP_POSITION)
             } ?: return@postDelayed
             store.changes.subscribe {
-                if (store.seats.firstOrNull { it.index == featuredHostIndex }?.userID == occupantID) return@subscribe
+                if (store.seats.firstOrNull { it.index == headlinerSeatIndex }?.userID == occupantID) return@subscribe
                 replaceConfirmBag.clear()
                 dismissConfirm()
             }.addTo(replaceConfirmBag)
@@ -371,6 +371,83 @@ internal class VoiceLoungeSeatUserPanel(
     }
 }
 
+internal class VoiceLoungeSelfSeatPanel(context: Context, private val store: VoiceLoungeSeatStore) :
+    BottomSheetView(context) {
+    private val root = android.view.LayoutInflater.from(context)
+        .inflate(R.layout.livekit_voicelounge_self_seat_panel, contentView, false)
+    private val mute = root.findViewById<View>(R.id.livekit_voicelounge_self_seat_mute_row)
+    private val muteIcon = root.findViewById<ImageView>(R.id.livekit_voicelounge_self_seat_mic_icon)
+    private val muteLabel = root.findViewById<LiveText>(R.id.livekit_voicelounge_self_seat_mute)
+    private val bag = VoiceLoungeBag()
+    private var acceptsActions = false
+
+    init {
+        contentView.addView(root)
+        muteIcon.background = ovalDrawable(whiteAlpha(0.08f))
+        muteLabel.tone = LiveTheme.TextTone.SECONDARY
+        mute.setPressAlpha()
+        mute.setOnClickListener {
+            if (!acceptsActions || !store.coGuest.isOnSeat) return@setOnClickListener
+            if (!store.handleSelfMicButtonClick()) {
+                LiveToast.showScoped(context, context.getString(R.string.livekit_voicelounge_seat_muted_by_host))
+            }
+            syncSeat()
+        }
+        root.findViewById<View>(R.id.livekit_voicelounge_self_seat_leave_icon).background =
+            ovalDrawable(PanelStyle.DESTRUCTIVE_TINT)
+        root.findViewById<LiveText>(R.id.livekit_voicelounge_self_seat_leave_label)
+            .setTextColor(PanelStyle.DESTRUCTIVE_TINT)
+        root.findViewById<View>(R.id.livekit_voicelounge_self_seat_leave).apply {
+            setPressAlpha()
+            setOnClickListener {
+                if (!acceptsActions || !store.coGuest.isOnSeat) return@setOnClickListener
+                dismiss()
+                store.coGuest.leaveSeat()
+            }
+        }
+    }
+
+    fun show(bottomInset: Int) {
+        if (isShowing || !render()) return
+        val bottomPadding = ScreenUtil.dip2px(22f) + bottomInset
+        root.setPaddingRelative(root.paddingStart, root.paddingTop, root.paddingEnd, bottomPadding)
+        show()
+    }
+
+    override fun sheetWillPresent() {
+        acceptsActions = true
+        store.changes.subscribe(::syncSeat).addTo(bag)
+        store.coGuest.changes.subscribe(::syncSeat).addTo(bag)
+    }
+
+    override fun sheetWillDismiss() {
+        acceptsActions = false
+        bag.clear()
+    }
+
+    override fun sheetDidDismiss() {
+        acceptsActions = false
+        bag.clear()
+    }
+
+    private fun syncSeat() {
+        if (!render()) dismiss()
+    }
+
+    private fun render(): Boolean {
+        if (!store.coGuest.isOnSeat) return false
+        val muted = store.isSelfMicOff
+        muteIcon.setImageResource(
+            if (muted) R.drawable.livekit_voicelounge_bar_muted else R.drawable.livekit_voicelounge_bar_mic
+        )
+        muteLabel.setText(
+            if (muted) R.string.livekit_voicelounge_living_unmute else R.string.livekit_voicelounge_living_mute
+        )
+        mute.contentDescription = muteLabel.text
+        return true
+    }
+}
+
 private object PanelStyle {
     const val HORIZONTAL_INSET = 16
     const val PROFILE_TOP = 62
@@ -382,8 +459,6 @@ private object PanelStyle {
     const val ROW_INSET = 16
     const val ICON_SIZE = 22
     const val BOTTOM_PADDING = 24
-    const val FEATURED_HOST_INDEX = 1
-    const val FIRST_GUEST_INDEX = 2
     const val LOCKED_ALPHA = 0.4f
     val DESTRUCTIVE_TINT = rgb(1.0f, 0.36f, 0.42f)
     val TOGGLE_ON_TINT = rgb(0.46f, 0.78f, 1f)

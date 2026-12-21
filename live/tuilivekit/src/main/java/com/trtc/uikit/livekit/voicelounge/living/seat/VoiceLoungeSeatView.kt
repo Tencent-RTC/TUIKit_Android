@@ -2,16 +2,19 @@ package com.trtc.uikit.livekit.voicelounge.living.seat
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.os.Build
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.ImageSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -23,7 +26,7 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.common.theme.LiveTheme
-import com.trtc.uikit.livekit.voicelounge.CenteredImageSpan
+import com.trtc.uikit.livekit.common.theme.ScreenUtil
 import com.trtc.uikit.livekit.voicelounge.MATCH
 import com.trtc.uikit.livekit.voicelounge.VoiceLoungeFont
 import com.trtc.uikit.livekit.voicelounge.WRAP
@@ -54,6 +57,9 @@ internal class VoiceLoungeSeatView(
     val avatarDiameterPx: Int get() = dp(avatarSize)
 
     private val waveView = WaveRingsView(context, avatarSize)
+
+    /** 变声描边：覆盖头像时显示柔光蓝色外圈，与真实头像区分。 */
+    private val voiceOverrideRing = VoiceOverrideRingView(context)
     private val avatarContainer = FrameLayout(context)
     private val avatarImageView = ImageView(context)
     private val emptyRing = EmptyRingView(context)
@@ -63,9 +69,26 @@ internal class VoiceLoungeSeatView(
     )
     private val adminBadge = TextView(context)
 
+    /** 变声玩法：主播自己座位名字下方的变声名胶囊（粉紫渐变）。 */
+    private val voiceNamePill = TextView(context)
+
     private var index = 0
     private var appliedAvatarURL: String? = null
     private var ringState = RingState.IDLE
+    private var avatarOverride: Bitmap? = null
+    private var lastSeat: VoiceLoungeSeat? = null
+
+    fun setVoiceOverrideRingColor(color: Int) = voiceOverrideRing.setRingColor(color)
+
+    /** 变声玩法：用角色立绘 / 声纹封面覆盖头像（null 恢复真实头像）。 */
+    fun setAvatarOverride(image: Bitmap?) {
+        if (avatarOverride === image) return
+        avatarOverride = image
+        appliedAvatarURL = null
+        avatarImageView.clearImage()
+        // 变声只覆盖真实已占用的麦位，不改变 SDK 麦位的空位 / 锁定状态。
+        lastSeat?.let { configure(it) }
+    }
 
     init {
         val avatarPx = dp(avatarSize)
@@ -82,6 +105,14 @@ internal class VoiceLoungeSeatView(
             frameParams(avatarPx, avatarPx, Gravity.TOP or Gravity.CENTER_HORIZONTAL, top = inset),
         )
         avatarContainer.addView(avatarImageView, frameParams(MATCH, MATCH))
+        // 变声描边压在 avatarContainer 上层：留 6dp 边框空间让柔光可见。
+        val ringSide = avatarPx + dp(12)
+        val ringTop = inset - dp(6)
+        addView(
+            voiceOverrideRing,
+            frameParams(ringSide, ringSide, Gravity.TOP or Gravity.CENTER_HORIZONTAL, top = ringTop),
+        )
+        voiceOverrideRing.visibility = View.GONE
         val nameTop = ringPx + dp(nameGap)
         if (showsName) {
             addView(nameLabel, frameParams(MATCH, dp(NAME_HEIGHT), Gravity.TOP, top = nameTop))
@@ -93,6 +124,12 @@ internal class VoiceLoungeSeatView(
                 WRAP, badgeHeight, Gravity.TOP or Gravity.CENTER_HORIZONTAL,
                 top = inset + avatarPx - dp(1) - badgeHeight / 2,
             ),
+        )
+        // 变声名胶囊：浮在名字正下方、水平居中（clipChildren=false 保证不被裁）。
+        val voiceTop = (if (showsName) nameTop + dp(NAME_HEIGHT) else ringPx) + dp(2)
+        addView(
+            voiceNamePill,
+            frameParams(WRAP, dp(16), Gravity.TOP or Gravity.CENTER_HORIZONTAL, top = voiceTop),
         )
         setupStyles()
         setOnClickListener { onTap?.invoke(index) }
@@ -119,6 +156,32 @@ internal class VoiceLoungeSeatView(
         adminBadge.minWidth = dp(if (showsName) 30 else 24)
         adminBadge.visibility = View.GONE
         applyBadgeColor(VoiceLoungeSeatStyle.adminBadge)
+
+        voiceNamePill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+        voiceNamePill.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        voiceNamePill.setTextColor(Color.WHITE)
+        voiceNamePill.gravity = Gravity.CENTER
+        voiceNamePill.includeFontPadding = false
+        voiceNamePill.maxLines = 1
+        voiceNamePill.setPadding(dp(8), 0, dp(8), 0)
+        // 三段亮粉 → 亮紫，渐变对比更明显、整体更亮。
+        voiceNamePill.background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(
+                Color.parseColor("#FF9EE6"), Color.parseColor("#ED6BF5"), Color.parseColor("#755CFF")
+            ),
+        ).apply { cornerRadius = dp(8).toFloat() }
+        voiceNamePill.visibility = View.GONE
+    }
+
+    /** 变声玩法：设置主播自己座位名字下方的变声名（null / 空 表示未变声，隐藏胶囊）。 */
+    fun setVoiceName(name: String?) {
+        if (!name.isNullOrEmpty()) {
+            voiceNamePill.text = name
+            voiceNamePill.visibility = View.VISIBLE
+        } else {
+            voiceNamePill.visibility = View.GONE
+        }
     }
 
     private fun applyBadgeColor(color: Int) {
@@ -129,10 +192,12 @@ internal class VoiceLoungeSeatView(
 
     fun configure(seat: VoiceLoungeSeat) {
         index = seat.index
+        lastSeat = seat
         val occupied = seat.state == VoiceLoungeSeat.State.OCCUPIED
         val locked = seat.state == VoiceLoungeSeat.State.LOCKED
 
         avatarContainer.visibility = if (occupied) View.VISIBLE else View.GONE
+        voiceOverrideRing.visibility = if (occupied && avatarOverride != null) View.VISIBLE else View.GONE
         emptyRing.visibility = if (occupied) View.GONE else View.VISIBLE
         avatarImageView.visibility = if (occupied) View.VISIBLE else View.GONE
         adminBadge.visibility = if (occupied && seat.isAdmin) View.VISIBLE else View.GONE
@@ -141,7 +206,14 @@ internal class VoiceLoungeSeatView(
 
         if (occupied) {
             setName(seat.name, seat.isMuted)
-            bindAvatar(seat)
+            val override = avatarOverride
+            if (override != null) {
+                avatarImageView.visibility = View.VISIBLE
+                avatarContainer.background = ovalDrawable(VoiceLoungeSeatStyle.seatBackground)
+                avatarImageView.setImageBitmap(override)
+            } else {
+                bindAvatar(seat)
+            }
         } else {
             nameLabel.text = if (locked) "" else emptyTitle
             avatarImageView.clearImage()
@@ -178,6 +250,28 @@ internal class VoiceLoungeSeatView(
         if (state == ringState) return
         ringState = state
         waveView.setSpeaking(state == RingState.SPEAKING)
+    }
+
+    private class CenteredImageSpan(drawable: Drawable) : ImageSpan(drawable) {
+        override fun draw(
+            canvas: Canvas,
+            text: CharSequence?,
+            start: Int,
+            end: Int,
+            x: Float,
+            top: Int,
+            y: Int,
+            bottom: Int,
+            paint: Paint,
+        ) {
+            val d = drawable
+            val fm = paint.fontMetricsInt
+            val transY = y + (fm.descent + fm.ascent) / 2 - d.bounds.height() / 2
+            canvas.save()
+            canvas.translate(x, transY.toFloat())
+            d.draw(canvas)
+            canvas.restore()
+        }
     }
 
     private enum class RingState { IDLE, SPEAKING }
@@ -367,4 +461,30 @@ internal object VoiceLoungeSeatStyle {
     const val FOCUS_AVATAR = 64f
     const val GUEST_AVATAR = 52f
     val adminBadge = rgb(0.27f, 0.55f, 1.0f, 0.95f)
+}
+
+private class VoiceOverrideRingView(context: Context) : View(context) {
+    private val glowRadius = ScreenUtil.dip2px(5f).toFloat()
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = ScreenUtil.dip2px(2f).toFloat()
+    }
+    private var ringColor: Int? = null
+
+    fun setRingColor(color: Int) {
+        if (ringColor == color) return
+        ringColor = color
+        paint.color = color.withAlpha(0.95f)
+        paint.setShadowLayer(glowRadius, 0f, 0f, color.withAlpha(0.85f))
+        invalidate()
+    }
+
+    init {
+        setLayerType(LAYER_TYPE_SOFTWARE, null)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val pad = paint.strokeWidth / 2f + context.dp(5f).toFloat()
+        canvas.drawCircle(width / 2f, height / 2f, width / 2f - pad, paint)
+    }
 }

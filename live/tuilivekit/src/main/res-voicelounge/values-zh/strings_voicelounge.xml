@@ -22,6 +22,7 @@
     <string name="livekit_voicelounge_audience_muted_toast">已禁言 %1$s</string>
     <string name="livekit_voicelounge_audience_unmuted_toast">已解除禁言 %1$s</string>
     <string name="livekit_voicelounge_audio_title">音效设置</string>
+    <string name="livekit_voicelounge_audio_join_seat_first">上麦后可调整音效</string>
     <string name="livekit_voicelounge_bg_aurora">极光雪岭</string>
     <string name="livekit_voicelounge_bg_cyberpunk">赛博街景</string>
     <string name="livekit_voicelounge_bg_moonlit">月下潮汐</string>
@@ -68,6 +69,9 @@
     <string name="livekit_voicelounge_comic_kick">移下麦</string>
     <string name="livekit_voicelounge_comic_kicked_off">您已被踢下麦</string>
     <string name="livekit_voicelounge_comic_applying_cancel">撤回</string>
+    <string name="livekit_voicelounge_comic_application_start">开始语音连麦</string>
+    <string name="livekit_voicelounge_comic_application_cancel">取消申请</string>
+    <string name="livekit_voicelounge_self_seat_leave">离开</string>
     <string name="livekit_voicelounge_comic_applying_title">发起语音连麦中</string>
     <string name="livekit_voicelounge_comic_leave_title">离开语音连麦吗</string>
     <string name="livekit_voicelounge_comic_leave_confirm">确认</string>
@@ -124,6 +128,7 @@
     <string name="livekit_voicelounge_room_like_stat">本场 %1$s 点赞</string>
     <string name="livekit_voicelounge_room_loading_name">直播间加载中…</string>
     <string name="livekit_voicelounge_room_more">更多</string>
+    <string name="livekit_voicelounge_room_gift">礼物</string>
     <string name="livekit_voicelounge_room_plaza">直播状态</string>
     <string name="livekit_voicelounge_seat_admin_badge">管理</string>
     <string name="livekit_voicelounge_seat_host">房主</string>
@@ -177,6 +182,10 @@
     <string name="livekit_voicelounge_living_layout_setting">布局设置</string>
     <string name="livekit_voicelounge_seat_status_on_mic">已上麦</string>
     <string name="livekit_voicelounge_seat_seat_meta">%1$d 号麦位 · %2$s</string>
+    <string name="livekit_voicelounge_seat_move_title">移动到本麦位（%1$d）</string>
+    <string name="livekit_voicelounge_seat_move">移动</string>
+    <string name="livekit_voicelounge_seat_move_source">%1$d 号麦位</string>
+    <string name="livekit_voicelounge_seat_move_accessibility">将 %1$s 移到 %2$d 号麦位</string>
     <string name="livekit_voicelounge_seat_empty_seat">空位</string>
     <string name="livekit_voicelounge_seat_locked_seat">已锁定</string>
     <string name="livekit_voicelounge_seat_badge_admin">管理员</string>
@@ -209,4 +218,66 @@
     <string name="livekit_voicelounge_audio_pad_high">尖细</string>
     <string name="livekit_voicelounge_audio_pad_bright">明亮</string>
     <string name="livekit_voicelounge_audio_pad_thick">浑厚</string>
+
+    <!-- 变声玩法（Cover Flow 方案二） -->
+    <string name="livekit_voicelounge_voice_change">变声</string>
+    <string name="livekit_voicelounge_voice_unsupported">当前设备不支持变声</string>
+    <string name="livekit_voicelounge_voice_hide_unsupported">下次不再显示</string>
+    <string name="livekit_voicelounge_voice_unsupported_ack">知道了</string>
+    <string name="livekit_voicelounge_voice_download_progress">下载中 %1$d%%</string>
+    <string name="livekit_voicelounge_voice_download_failed">下载失败，请检查网络设置</string>
+    <string name="livekit_voicelounge_voice_use_selected">使用这个声音</string>
+    <string name="livekit_voicelounge_voice_hold_to_preview">按住试听</string>
+    <string name="livekit_voicelounge_voice_release_to_preview">松开试听</string>
+    <string name="livekit_voicelounge_voice_in_use">使用中</string>
+    <string name="livekit_voicelounge_voice_restore_original">恢复原声</string>
+    <string name="livekit_voicelounge_voice_current_original">当前为原声</string>
+    <string name="livekit_voicelounge_voice_previewing">试听中</string>
+    <string name="livekit_voicelounge_voice_trial_continue">开通会员，继续使用</string>
+    <string name="livekit_voicelounge_voice_card_active">魔音卡生效中，不能中途取消；结束后可以切换自己的音色</string>
+    <string name="livekit_voicelounge_more_sound_group">声音设置</string>
+    <string name="livekit_voicelounge_more_interact_group">互动功能</string>
+    <string name="livekit_voicelounge_gift_settings_title">礼物设置</string>
+    <string name="livekit_voicelounge_gift_settings_voice_cards">开启魔音卡</string>
+    <string name="livekit_voicelounge_gift_settings_fullscreen">开启全屏动效</string>
+
+    <!-- 魔音卡 -->
+    <string name="livekit_voicelounge_card_reception_paused">主播暂停接收</string>
+    <string name="livekit_voicelounge_card_reception_on">正在接收魔音卡</string>
+    <string name="livekit_voicelounge_card_reception_off">已暂停接收魔音卡</string>
+    <string name="livekit_voicelounge_card_stopped">主播已停止接收魔音卡</string>
+    <string name="livekit_voicelounge_card_send_wait">魔音卡将在 %1$d 秒后全部结束，请稍后再赠送</string>
+    <string name="livekit_voicelounge_card_room_syncing">房间信息同步中，请稍后再试</string>
+    <string name="livekit_voicelounge_card_host_only">魔音卡只能赠送给主播</string>
+    <string name="livekit_voicelounge_card_reception_timeout">未能确认接收状态，请稍后重试</string>
+    <string name="livekit_voicelounge_card_enable_confirm_title">开启魔音卡</string>
+    <string name="livekit_voicelounge_card_enable_confirm_message">收到变声礼物后，你的声音会临时变成对应音色，全场可听</string>
+    <string name="livekit_voicelounge_card_enable_confirm_ok">开启</string>
+    <string name="livekit_voicelounge_card_disable_confirm_title">关闭魔音卡</string>
+    <string name="livekit_voicelounge_card_disable_confirm_message">关闭后，观众将无法送你变声礼物</string>
+    <string name="livekit_voicelounge_card_disable_confirm_ok">关闭</string>
+    <string name="livekit_voicelounge_card_living">你现在是「%1$s」</string>
+    <string name="livekit_voicelounge_card_from">%1$s 送的魔音卡</string>
+    <string name="livekit_voicelounge_card_next">下一位 %1$s · %2$s 送</string>
+    <string name="livekit_voicelounge_card_hint">开口说话就是%1$s的声音 · 结束后回到原声</string>
+    <string name="livekit_voicelounge_card_notice_start">送出魔音卡「%1$s」，主播变声 %2$d 秒！</string>
+    <string name="livekit_voicelounge_card_notice_queue">送出魔音卡「%1$s」，排队第 %2$d 位</string>
+    <string name="livekit_voicelounge_card_end">魔音卡「%1$s」结束，主播恢复原声</string>
+    <string name="livekit_voicelounge_card_tab">魔音卡</string>
+    <string name="livekit_voicelounge_card_hot">热门</string>
+    <string name="livekit_voicelounge_card_trial">试听</string>
+    <string name="livekit_voicelounge_card_trial_stop">停止</string>
+    <string name="livekit_voicelounge_card_send">赠送</string>
+    <string name="livekit_voicelounge_card_queue_button">排队</string>
+    <string name="livekit_voicelounge_card_effect_self">你的声音变成「%1$s」</string>
+    <string name="livekit_voicelounge_card_effect_others">主播的声音变成「%1$s」</string>
+    <string name="livekit_voicelounge_card_effect_tip_self">持续 %1$d 秒 · 开口试试吧</string>
+    <string name="livekit_voicelounge_card_effect_tip_others">持续 %1$d 秒 · 等主播开口</string>
+    <string name="livekit_voicelounge_card_effect_sender">%1$s 送出 %2$s</string>
+    <string name="livekit_voicelounge_card_effect_sender_self">你 送出了 %1$s</string>
+    <string name="livekit_voicelounge_card_queue">「%1$s」排队中</string>
+    <string name="livekit_voicelounge_card_queue_self">第 %1$d 位 · 约 %2$d 秒后你会变成 TA</string>
+    <string name="livekit_voicelounge_card_queue_others">第 %1$d 位 · 约 %2$d 秒后主播变成 TA</string>
+    <string name="livekit_voicelounge_card_tag">魔音卡</string>
+    <string name="livekit_voicelounge_card_tag_premium">魔音卡·至尊</string>
 </resources>

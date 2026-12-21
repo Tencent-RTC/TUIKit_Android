@@ -2,7 +2,7 @@ package com.trtc.uikit.livekit.voicelounge.living.giftrank
 
 import com.trtc.uikit.livekit.common.log.LiveKitLog
 import com.trtc.uikit.livekit.voicelounge.VoiceLoungeMain
-import com.trtc.uikit.livekit.voicelounge.VoiceLoungeSignal
+import com.trtc.uikit.livekit.voicelounge.VoiceLoungeCallbackList
 import com.trtc.uikit.livekit.voicelounge.living.VoiceLoungeRole
 import io.trtc.tuikit.atomicxcore.api.gift.Gift
 import io.trtc.tuikit.atomicxcore.api.gift.GiftListener
@@ -50,7 +50,7 @@ internal class VoiceLoungeGiftRankStore {
     }
 
     var onPublish: (() -> Unit)? = null
-    val changes = VoiceLoungeSignal()
+    val changes = VoiceLoungeCallbackList()
 
     private var liveID = ""
     private var store: GiftStore? = null

@@ -18,7 +18,6 @@ import com.trtc.uikit.livekit.voicelounge.WRAP
 import com.trtc.uikit.livekit.voicelounge.dp
 import com.trtc.uikit.livekit.voicelounge.frameParams
 import com.trtc.uikit.livekit.voicelounge.linearParams
-import com.trtc.uikit.livekit.voicelounge.onClick
 import com.trtc.uikit.livekit.voicelounge.roundedDrawable
 import com.trtc.uikit.livekit.voicelounge.settings.VoiceLoungeSeatLayout
 import com.trtc.uikit.livekit.voicelounge.settings.theme.VoiceLoungeColor
@@ -127,7 +126,7 @@ private class LayoutCard(context: Context, private val layout: VoiceLoungeSeatLa
                 MATCH, WRAP, Gravity.TOP, start = context.dp(4), end = context.dp(4), top = context.dp(14 + 72 + 8)
             ),
         )
-        onClick { onTap?.invoke(layout) }
+        setOnClickListener { onTap?.invoke(layout) }
     }
 
     fun apply(isSelected: Boolean, skin: VoiceLoungeSkin) {
@@ -232,7 +231,7 @@ private class CheckboxRow(context: Context) : LinearLayout(context) {
         gravity = Gravity.CENTER_VERTICAL
         addView(box, linearParams(context.dp(16), context.dp(16)))
         addView(titleLabel, linearParams(WRAP, WRAP, start = context.dp(8)))
-        onClick {
+        setOnClickListener {
             isOn = !isOn
             onChange?.invoke(isOn)
         }

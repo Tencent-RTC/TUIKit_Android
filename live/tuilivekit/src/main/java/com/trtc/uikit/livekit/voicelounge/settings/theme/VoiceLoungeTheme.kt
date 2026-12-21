@@ -5,6 +5,7 @@ import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
 import androidx.annotation.RawRes
 import androidx.annotation.StringRes
+import androidx.core.graphics.ColorUtils
 import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.voicelounge.blackAlpha
 import com.trtc.uikit.livekit.voicelounge.rgb
@@ -27,7 +28,15 @@ internal data class VoiceLoungeSkin(
 
     val textStrong: Int get() = blendedWithWhite(mid, 0.4f)
 
+    val applicationGradientColors: IntArray
+        get() = intArrayOf(
+            ColorUtils.blendARGB(mid, APPLICATION_GRADIENT_BASE, 0.59f),
+            ColorUtils.blendARGB(light, APPLICATION_GRADIENT_BASE, 0.68f),
+        )
+
     companion object {
+        private val APPLICATION_GRADIENT_BASE = 0xFF39333F.toInt()
+
         val all: List<VoiceLoungeSkin> = listOf(
             make("blue", R.string.livekit_voicelounge_skin_blue, 0x0052D9, 0x4A9EFF, 0x7EE8FF),
             make("red", R.string.livekit_voicelounge_skin_red, 0xC9162B, 0xFF5B5B, 0xFFB199),
@@ -36,7 +45,7 @@ internal data class VoiceLoungeSkin(
             make("gold", R.string.livekit_voicelounge_skin_gold, 0xA66A00, 0xF5C542, 0xFFE9A8),
         )
 
-        const val DEFAULT_ID = "blue"
+        const val DEFAULT_ID = "purple"
 
         val defaultSkin: VoiceLoungeSkin get() = all.firstOrNull { it.id == DEFAULT_ID } ?: all[0]
 
@@ -100,7 +109,7 @@ internal data class VoiceLoungeBackground(
             ),
         )
 
-        const val DEFAULT_ID = "moonlit"
+        const val DEFAULT_ID = "cyberpunk"
 
         val defaultBackground: VoiceLoungeBackground get() = all.firstOrNull { it.id == DEFAULT_ID } ?: all[0]
 

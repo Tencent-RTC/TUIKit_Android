@@ -16,8 +16,12 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.common.theme.BottomSheetView
+import com.trtc.uikit.livekit.common.theme.LiveText
 import com.trtc.uikit.livekit.common.theme.LiveTheme
+import com.trtc.uikit.livekit.common.theme.ScreenUtil
 import com.trtc.uikit.livekit.common.theme.LiveToast
+import com.trtc.uikit.livekit.voicelounge.clearImage
+import com.trtc.uikit.livekit.voicelounge.setPressAlpha
 import com.trtc.uikit.livekit.voicelounge.MATCH
 import com.trtc.uikit.livekit.voicelounge.VoiceLoungeBag
 import com.trtc.uikit.livekit.voicelounge.VoiceLoungeMain
@@ -87,7 +91,7 @@ internal class VoiceLoungeCoGuestManagePanel(
 
     override fun sheetDidDismiss() = bag.clear()
 
-    private fun hangUp(userID: String) {
+    private fun kickUserOffSeat(userID: String) {
         LiveSeatStore.create(liveID).kickUserOutOfSeat(userID, object : CompletionHandler {
             override fun onSuccess() = Unit
 
@@ -102,7 +106,7 @@ internal class VoiceLoungeCoGuestManagePanel(
         val state = CoGuestStore.create(liveID).coGuestState
         val selfID = LoginStore.shared.loginState.loginUserInfo.value?.userID.orEmpty()
         val connected = state.connected.value.filter { it.userID != selfID }
-        val applicants = state.applicants.value
+        val hostReceivedApplications = state.applicants.value
         val isSeatFull = seatStore.hasNoFreeGuestSeat
 
         addHeader(
@@ -120,7 +124,7 @@ internal class VoiceLoungeCoGuestManagePanel(
                         RowAction(
                             title = context.getString(R.string.livekit_voicelounge_comic_hang_up),
                             style = ButtonStyle.DESTRUCTIVE,
-                        ) { hangUp(userID) },
+                        ) { kickUserOffSeat(userID) },
                     ),
                     isLast = index == connected.lastIndex,
                 )
@@ -128,17 +132,20 @@ internal class VoiceLoungeCoGuestManagePanel(
         }
 
         addHeader(
-            context.getString(R.string.livekit_voicelounge_comic_applied_title, applicants.size.toString()),
+            context.getString(
+                R.string.livekit_voicelounge_comic_applied_title, hostReceivedApplications.size.toString()
+            ),
             showsDivider = true,
             first = false,
         )
-        if (applicants.isEmpty()) {
+        if (hostReceivedApplications.isEmpty()) {
             addEmpty(context.getString(R.string.livekit_voicelounge_comic_applicants_empty))
         } else {
-            applicants.forEachIndexed { index, user ->
+            hostReceivedApplications.forEachIndexed { index, user ->
                 val userID = user.userID
-                val acceptEnabled = !isSeatFull && userID !in coGuest.pendingUserIDs
-                val rejectEnabled = userID !in coGuest.pendingUserIDs
+                val isHostActionInFlight = coGuest.isHostActionInFlight(userID)
+                val acceptEnabled = !isSeatFull && !isHostActionInFlight
+                val rejectEnabled = !isHostActionInFlight
                 addUserRow(
                     name = user.userName.ifEmpty { userID },
                     avatarURL = user.avatarURL,
@@ -152,14 +159,14 @@ internal class VoiceLoungeCoGuestManagePanel(
                             style = if (isSeatFull) ButtonStyle.DISABLED else ButtonStyle.TINTED,
                             showsMic = !isSeatFull,
                             isEnabled = acceptEnabled,
-                        ) { coGuest.accept(userID) },
+                        ) { coGuest.acceptApplication(userID) },
                         RowAction(
                             title = context.getString(R.string.livekit_voicelounge_comic_reject_apply),
                             style = ButtonStyle.DESTRUCTIVE,
                             isEnabled = rejectEnabled,
-                        ) { coGuest.reject(userID) },
+                        ) { coGuest.rejectApplication(userID) },
                     ),
-                    isLast = index == applicants.lastIndex,
+                    isLast = index == hostReceivedApplications.lastIndex,
                 )
             }
         }
@@ -299,5 +306,76 @@ internal class VoiceLoungeCoGuestManagePanel(
         const val CARD_SPACING = 14
         const val EMPTY_HEIGHT = 118
         const val USER_HEIGHT = 72
+    }
+}
+
+internal class VoiceLoungeApplicationPanel(context: Context) : BottomSheetView(context) {
+    private val root = android.view.LayoutInflater.from(context)
+        .inflate(R.layout.livekit_voicelounge_application_panel, contentView, false)
+    private val hostAvatar = root.findViewById<ImageView>(R.id.livekit_voicelounge_application_host_avatar)
+    private val selfAvatar = root.findViewById<ImageView>(R.id.livekit_voicelounge_application_self_avatar)
+    private val action = root.findViewById<LiveText>(R.id.livekit_voicelounge_application_action)
+    private val buttonRadius = ScreenUtil.dip2px(24f).toFloat()
+    private var confirm: (() -> Unit)? = null
+    var isShowingCancellation = false
+        private set
+
+    init {
+        contentView.addView(root)
+        hostAvatar.clipOval()
+        selfAvatar.clipOval()
+        action.role = LiveTheme.TextRole.ACTION
+        action.setPressAlpha()
+        action.setOnClickListener {
+            val handler = confirm ?: return@setOnClickListener
+            dismiss()
+            handler()
+        }
+    }
+
+    fun show(
+        hostAvatarURL: String,
+        selfAvatarURL: String,
+        bottomInset: Int,
+        isCancellation: Boolean,
+        skin: VoiceLoungeSkin,
+        onConfirm: () -> Unit,
+    ) {
+        if (isShowing) return
+        val bottomPadding = ScreenUtil.dip2px(24f) + bottomInset
+        root.setPaddingRelative(root.paddingStart, root.paddingTop, root.paddingEnd, bottomPadding)
+        val strokeWidth = ScreenUtil.dip2px(1.5f)
+        listOf(
+            R.id.livekit_voicelounge_application_host_ring, R.id.livekit_voicelounge_application_self_ring,
+        ).forEach { id ->
+            root.findViewById<View>(id).background = ovalDrawable(Color.TRANSPARENT, strokeWidth, skin.mid)
+        }
+        val placeholder = R.drawable.livekit_livelist_default_avatar
+        hostAvatar.loadUrl(hostAvatarURL, placeholder)
+        selfAvatar.loadUrl(selfAvatarURL, placeholder)
+        action.setText(
+            if (isCancellation) R.string.livekit_voicelounge_comic_application_cancel
+            else R.string.livekit_voicelounge_comic_application_start
+        )
+        action.tone = if (isCancellation) LiveTheme.TextTone.SECONDARY else LiveTheme.TextTone.PRIMARY
+        action.background = if (isCancellation) {
+            roundedDrawable(Color.TRANSPARENT, buttonRadius, ScreenUtil.dip2px(1f), whiteAlpha(0.16f))
+        } else {
+            gradientDrawable(skin.applicationGradientColors, buttonRadius)
+        }
+        isShowingCancellation = isCancellation
+        confirm = onConfirm
+        show()
+    }
+
+    override fun sheetWillDismiss() {
+        isShowingCancellation = false
+        confirm = null
+    }
+
+    override fun sheetDidDismiss() {
+        confirm = null
+        hostAvatar.clearImage()
+        selfAvatar.clearImage()
     }
 }

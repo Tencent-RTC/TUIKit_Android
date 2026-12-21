@@ -18,6 +18,7 @@ import com.trtc.uikit.livekit.common.theme.BottomSheetView
 import com.trtc.uikit.livekit.common.theme.LiveSwitch
 import com.trtc.uikit.livekit.common.theme.LiveTheme
 import com.trtc.uikit.livekit.common.theme.LiveToast
+import com.trtc.uikit.livekit.common.theme.ScreenUtil
 import com.trtc.uikit.livekit.voicelounge.MATCH
 import com.trtc.uikit.livekit.voicelounge.voiceLoungeActivity
 import com.trtc.uikit.livekit.voicelounge.VoiceLoungeBag
@@ -57,9 +58,10 @@ import kotlinx.coroutines.launch
 
 internal class VoiceLoungeSeatInvitePanel(
     context: Context,
-    private val liveID: String,
-    private val coGuest: VoiceLoungeCoGuestStore,
+    private val store: VoiceLoungeSeatStore,
 ) : BottomSheetView(context) {
+    private val liveID get() = store.liveID
+    private val coGuest get() = store.coGuest
     private val profileCard = FrameLayout(context)
     private val profileIconBackground = FrameLayout(context)
     private val profileMicIcon = ImageView(context)
@@ -81,6 +83,7 @@ internal class VoiceLoungeSeatInvitePanel(
     private var seatIndex = -1
     private var audienceList: List<LiveUserInfo> = emptyList()
     private var pendingLock: Boolean? = null
+    private var moveInFlight = false
 
     private var tappedLocked: Boolean = false
     private var skin = VoiceLoungeSkin.defaultSkin
@@ -203,6 +206,8 @@ internal class VoiceLoungeSeatInvitePanel(
         this.skin = skin
         this.tappedLocked = isLocked
         pendingLock = null
+        moveInFlight = false
+        scrollView.scrollTo(0, 0)
         lockSwitch.onTrackColor = skin.mid
         (card.layoutParams as? FrameLayout.LayoutParams)?.let {
             it.bottomMargin = context.dp(12) + navigationBottom()
@@ -313,34 +318,84 @@ internal class VoiceLoungeSeatInvitePanel(
     }
 
     private fun render() {
-        val audience = candidates
         val locked = isLocked
         lockSwitch.setChecked(locked, animate = false)
-        lockSwitch.isEnabled = pendingLock == null
-        val alpha = if (coGuest.isSeatInviting(seatIndex) || pendingLock != null) 0.4f else 1f
+        lockSwitch.isEnabled = pendingLock == null && !moveInFlight
+        val alpha = if (coGuest.isSeatInviting(seatIndex) || !lockSwitch.isEnabled) 0.4f else 1f
         lockLabel.alpha = alpha
         lockSwitch.alpha = alpha
         renderProfile(locked)
-        cardTitle.text = context.getString(R.string.livekit_voicelounge_seat_invitable, audience.size.toString())
+        renderSeatActions(locked)
+        if (isShowing) updateSheetHeight(animated = true)
+    }
+
+    private fun renderSeatActions(locked: Boolean) {
         card.visibility = if (locked) View.GONE else View.VISIBLE
         listView.removeAllViews()
+        if (locked) return
+        val audience = candidates
+        val moveCandidates = if (pendingLock == null) store.moveCandidates(seatIndex) else emptyList()
+        val inviteTitle = context.getString(R.string.livekit_voicelounge_seat_invitable, audience.size.toString())
+        cardTitle.text = if (moveCandidates.isEmpty()) inviteTitle else {
+            context.getString(R.string.livekit_voicelounge_seat_move_title, moveCandidates.size)
+        }
         emptyLabel.text = context.getString(R.string.livekit_voicelounge_comic_invite_empty)
-        emptyLabel.visibility = if (locked || audience.isNotEmpty()) View.GONE else View.VISIBLE
-        if (!locked) {
-            audience.forEach { user ->
-                val row = InviteRow(context)
-                row.bind(
-                    user,
-                    isApplicant = isApplicant(user.userID),
-                    isInvited = isInvitee(user.userID),
-                    isPending = user.userID in coGuest.pendingUserIDs,
-                    skin = skin,
-                )
-                row.onTap = { toggleInvite(user) }
-                listView.addView(row, linearParams(MATCH, context.dp(InviteRow.HEIGHT)))
+        emptyLabel.visibility = if (audience.isEmpty() && moveCandidates.isEmpty()) View.VISIBLE else View.GONE
+        moveCandidates.forEach { seat ->
+            val user = seat.userInfo
+            val name = user.userName.ifEmpty { user.userID }
+            addActionRow {
+                bindMove(name, user.avatarURL, seat.index, seatIndex, enabled = !moveInFlight)
+                onTap = { moveUser(seat) }
             }
         }
-        if (isShowing) updateSheetHeight(animated = true)
+        if (moveCandidates.isNotEmpty() && audience.isNotEmpty()) {
+            val title = voiceLoungeText(context, LiveTheme.TextRole.ACTION, text = inviteTitle)
+            val inset = ScreenUtil.dip2px(16f)
+            listView.addView(title, linearParams(MATCH, WRAP, start = inset, end = inset, top = inset))
+        }
+        audience.forEach { user ->
+            addActionRow {
+                bind(
+                    user,
+                    hasReceivedApplication = hasReceivedApplication(user.userID),
+                    hasSentInvitation = hasSentInvitation(user.userID),
+                    isHostActionInFlight = moveInFlight || coGuest.isHostActionInFlight(user.userID),
+                    skin = skin,
+                )
+                onTap = { handleCoGuestAction(user) }
+            }
+        }
+    }
+
+    private fun addActionRow(bind: InviteRow.() -> Unit) {
+        listView.addView(
+            InviteRow(context).apply(bind), linearParams(MATCH, ScreenUtil.dip2px(InviteRow.HEIGHT.toFloat()))
+        )
+    }
+
+    private fun moveUser(seat: SeatInfo) {
+        val activeScope = scope ?: return
+        if (moveInFlight || pendingLock != null) return
+        moveInFlight = true
+        val completion = object : CompletionHandler {
+            override fun onSuccess() = VoiceLoungeMain.post {
+                if (scope === activeScope) dismiss()
+            }
+
+            override fun onFailure(code: Int, desc: String) = VoiceLoungeMain.post {
+                if (scope !== activeScope) return@post
+                moveInFlight = false
+                LiveToast.show(voiceLoungeAppContext, VoiceLoungeErrorText.coGuest(code))
+                render()
+            }
+        }
+        if (store.moveUserToSeat(seat.userInfo.userID, seat.index, seatIndex, completion)) {
+            if (scope === activeScope) render()
+        } else {
+            moveInFlight = false
+            render()
+        }
     }
 
     private fun renderProfile(locked: Boolean) {
@@ -353,27 +408,27 @@ internal class VoiceLoungeSeatInvitePanel(
         profileMeta.text = context.getString(R.string.livekit_voicelounge_seat_seat_meta, seatIndex, status)
     }
 
-    private fun toggleInvite(user: LiveUserInfo) {
+    private fun handleCoGuestAction(user: LiveUserInfo) {
         when {
-            isApplicant(user.userID) -> {
-                coGuest.accept(user.userID)
+            hasReceivedApplication(user.userID) -> {
+                coGuest.acceptApplication(user.userID)
                 dismiss()
             }
 
-            isInvitee(user.userID) -> coGuest.cancelInvitation(user.userID)
+            hasSentInvitation(user.userID) -> coGuest.cancelInvitation(user.userID)
             else -> {
                 val name = user.userName.ifEmpty { user.userID }
                 val text = context.getString(R.string.livekit_voicelounge_comic_invited, name)
                 dismiss { LiveToast.show(voiceLoungeAppContext, text) }
-                coGuest.invite(user.userID, seatIndex)
+                coGuest.inviteToSeat(user.userID, seatIndex)
             }
         }
     }
 
-    private fun isApplicant(userID: String): Boolean =
+    private fun hasReceivedApplication(userID: String): Boolean =
         CoGuestStore.create(liveID).coGuestState.applicants.value.any { it.userID == userID }
 
-    private fun isInvitee(userID: String): Boolean =
+    private fun hasSentInvitation(userID: String): Boolean =
         CoGuestStore.create(liveID).coGuestState.invitees.value.any { it.userID == userID }
 
     private fun navigationBottom(): Int {
@@ -388,6 +443,7 @@ internal class VoiceLoungeSeatInvitePanel(
 
         private val avatarView = ImageView(context)
         private val nameLabel = voiceLoungeText(context, LiveTheme.TextRole.BODY, LiveTheme.TextTone.SECONDARY)
+        private val sourceLabel = voiceLoungeText(context, LiveTheme.TextRole.CAPTION, LiveTheme.TextTone.TERTIARY)
         private val button = TextView(context)
 
         init {
@@ -395,9 +451,20 @@ internal class VoiceLoungeSeatInvitePanel(
             avatarView.background = ovalDrawable(VoiceLoungeColor.overlayBase)
             avatarView.clipOval()
             addView(avatarView, frameParams(dp(40), dp(40), Gravity.CENTER_VERTICAL, start = dp(16)))
+            val identity = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
             nameLabel.singleLineEnd()
+            identity.addView(nameLabel, linearParams(WRAP, WRAP, 1f))
+            sourceLabel.singleLineEnd()
+            val padding = ScreenUtil.dip2px(6f)
+            val verticalPadding = ScreenUtil.dip2px(2f)
+            sourceLabel.background = roundedDrawable(VoiceLoungeColor.overlaySoft, ScreenUtil.dip2px(10f).toFloat())
+            sourceLabel.setPadding(padding, verticalPadding, padding, verticalPadding)
+            identity.addView(sourceLabel, linearParams(WRAP, WRAP, start = padding))
             addView(
-                nameLabel, frameParams(MATCH, WRAP, Gravity.CENTER_VERTICAL, start = dp(68), end = dp(16 + 76 + 12)),
+                identity, frameParams(MATCH, WRAP, Gravity.CENTER_VERTICAL, start = dp(68), end = dp(16 + 76 + 12)),
             )
             button.gravity = Gravity.CENTER
             button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -408,27 +475,45 @@ internal class VoiceLoungeSeatInvitePanel(
         }
 
         fun bind(
-            user: LiveUserInfo, isApplicant: Boolean, isInvited: Boolean, isPending: Boolean, skin: VoiceLoungeSkin
+            user: LiveUserInfo, hasReceivedApplication: Boolean, hasSentInvitation: Boolean,
+            isHostActionInFlight: Boolean, skin: VoiceLoungeSkin
         ) {
-            avatarView.loadUrl(user.avatarURL, R.drawable.livekit_livelist_default_avatar)
-            nameLabel.text = user.userName.ifEmpty { user.userID }
-            val muted = isInvited && !isApplicant
-            button.text = context.getString(
-                when {
-                    isApplicant -> R.string.livekit_voicelounge_comic_connect
-                    isInvited -> R.string.livekit_voicelounge_comic_cancel_invite
-                    else -> R.string.livekit_voicelounge_comic_invite
-                },
+            bindIdentity(user.userName.ifEmpty { user.userID }, user.avatarURL)
+            sourceLabel.visibility = View.GONE
+            val useCancelStyle = hasSentInvitation && !hasReceivedApplication
+            val title = when {
+                hasReceivedApplication -> R.string.livekit_voicelounge_comic_connect
+                hasSentInvitation -> R.string.livekit_voicelounge_comic_cancel_invite
+                else -> R.string.livekit_voicelounge_comic_invite
+            }
+            bindAction(title, neutral = useCancelStyle, accent = skin.mid, enabled = !isHostActionInFlight)
+        }
+
+        fun bindMove(name: String, avatarURL: String, sourceIndex: Int, targetIndex: Int, enabled: Boolean) {
+            bindIdentity(name, avatarURL)
+            sourceLabel.text = context.getString(R.string.livekit_voicelounge_seat_move_source, sourceIndex)
+            sourceLabel.visibility = View.VISIBLE
+            bindAction(R.string.livekit_voicelounge_seat_move, neutral = true, accent = 0, enabled = enabled)
+            button.contentDescription = context.getString(
+                R.string.livekit_voicelounge_seat_move_accessibility, name, targetIndex,
             )
-            button.setTextColor(whiteAlpha(if (muted) 0.7f else 0.9f))
+        }
+
+        private fun bindIdentity(name: String, avatarURL: String) {
+            avatarView.loadUrl(avatarURL, R.drawable.livekit_livelist_default_avatar)
+            nameLabel.text = name
+        }
+
+        private fun bindAction(title: Int, neutral: Boolean, accent: Int, enabled: Boolean) {
+            button.setText(title)
+            button.setTextColor(whiteAlpha(if (neutral) 0.7f else 0.9f))
             button.background = roundedDrawable(
-                if (muted) VoiceLoungeColor.overlaySoft else skin.mid.withAlpha(0.35f),
-                dp(10).toFloat(),
-                dp(1),
-                if (muted) whiteAlpha(0.15f) else skin.mid,
+                if (neutral) VoiceLoungeColor.overlaySoft else accent.withAlpha(0.35f),
+                ScreenUtil.dip2px(10f).toFloat(), ScreenUtil.dip2px(1f),
+                if (neutral) whiteAlpha(0.15f) else accent,
             )
-            button.isEnabled = !isPending
-            button.alpha = if (isPending) 0.5f else 1f
+            button.isEnabled = enabled
+            button.alpha = if (enabled) 1f else 0.5f
         }
 
         companion object {

@@ -14,8 +14,8 @@ task clean(type: Delete) {
 }
 
 ext {
-    liteavSdk = "com.tencent.liteav:LiteAVSDK_Professional:13.5.0.20670"
-    liteavScreenCaptureSdk = "com.tencent.liteav:LiteAVSDK_ScreenCapture:13.5.0.20670"
+    liteavSdk = "com.tencent.liteav:LiteAVSDK_Professional:13.6.0.20702"
+    liteavScreenCaptureSdk = "com.tencent.liteav:LiteAVSDK_ScreenCapture:13.6.0.20702"
     atomicxCoreSdk = "io.trtc.uikit:atomicx-core:5.4.1.131"
     imSdk = "com.tencent.imsdk:imsdk-plus:9.1.7824"
 }

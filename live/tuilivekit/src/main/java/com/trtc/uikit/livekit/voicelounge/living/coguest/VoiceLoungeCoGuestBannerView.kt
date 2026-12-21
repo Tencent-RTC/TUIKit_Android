@@ -28,13 +28,8 @@ import com.trtc.uikit.livekit.voicelounge.voiceLoungeText
 
 internal class VoiceLoungeCoGuestBannerView(
     context: Context,
-    private val kind: Kind,
     private val store: VoiceLoungeSeatStore,
 ) : FrameLayout(context) {
-    enum class Kind {
-        INVITATION, REQUESTING, LEAVING,
-    }
-
     private val barView = FrameLayout(context)
     private val iconView = ImageView(context)
     private val titleLabel =
@@ -48,7 +43,7 @@ internal class VoiceLoungeCoGuestBannerView(
     init {
         addView(barView, frameParams(MATCH, MATCH, end = dp(CLOSE_SIZE + CLOSE_GAP)))
         addView(closeButton, frameParams(dp(CLOSE_SIZE), dp(CLOSE_SIZE), Gravity.CENTER_VERTICAL or Gravity.END))
-        val iconSize = dp(if (kind == Kind.REQUESTING) 20 else 22)
+        val iconSize = dp(22)
         val actionWidth = dp(84)
         val actionHeight = dp(40)
         barView.addView(iconView, frameParams(iconSize, iconSize, Gravity.CENTER_VERTICAL, start = dp(18)))
@@ -68,20 +63,8 @@ internal class VoiceLoungeCoGuestBannerView(
         iconView.setImageResource(R.drawable.livekit_coguest_invitation)
         iconView.scaleType = ImageView.ScaleType.FIT_CENTER
         titleLabel.singleLineEnd()
-        titleLabel.text = context.getString(
-            when (kind) {
-                Kind.INVITATION -> R.string.livekit_voicelounge_comic_invite_bar_title
-                Kind.REQUESTING -> R.string.livekit_voicelounge_comic_applying_title
-                Kind.LEAVING -> R.string.livekit_voicelounge_comic_leave_title
-            },
-        )
-        actionButton.text = context.getString(
-            when (kind) {
-                Kind.INVITATION -> R.string.livekit_voicelounge_comic_connect
-                Kind.REQUESTING -> R.string.livekit_voicelounge_comic_applying_cancel
-                Kind.LEAVING -> R.string.livekit_voicelounge_comic_leave_confirm
-            },
-        )
+        titleLabel.text = context.getString(R.string.livekit_voicelounge_comic_invite_bar_title)
+        actionButton.text = context.getString(R.string.livekit_voicelounge_comic_connect)
         actionButton.setTextColor(Color.WHITE)
         actionButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         actionButton.typeface = Typeface.DEFAULT_BOLD
@@ -100,21 +83,9 @@ internal class VoiceLoungeCoGuestBannerView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (!bag.isEmpty) return
-        when (kind) {
-            Kind.INVITATION -> coGuest.invitationEvents.subscribe { handle(it) }.addTo(bag)
-            Kind.REQUESTING -> store.cancelApplicationPrompts.subscribe { show() }.addTo(bag)
-            Kind.LEAVING -> store.leavePrompts.subscribe { show() }.addTo(bag)
-        }
-        coGuest.changes.subscribe { syncWithStatus() }.addTo(bag)
-    }
-
-    private fun syncWithStatus() {
-        val status = coGuest.guestStatus
-        if (kind == Kind.REQUESTING && status == VoiceLoungeCoGuestStore.GuestStatus.APPLYING) {
-            if (visibility != View.VISIBLE) show()
-            return
-        }
-        if (shouldHide(status)) hide()
+        coGuest.invitationEvents.subscribe { handle(it) }.addTo(bag)
+        coGuest.changes.subscribe { if (coGuest.isOnSeat) hide() }.addTo(bag)
+        if (coGuest.isOnSeat) hide()
     }
 
     override fun onDetachedFromWindow() {
@@ -124,28 +95,18 @@ internal class VoiceLoungeCoGuestBannerView(
 
     private fun tapAction() {
         hide()
-        when (kind) {
-            Kind.INVITATION -> coGuest.acceptInvitation()
-            Kind.REQUESTING -> coGuest.cancelApplication()
-            Kind.LEAVING -> coGuest.leaveSeat()
-        }
+        coGuest.acceptInvitation()
     }
 
     private fun tapClose() {
         hide()
-        if (kind == Kind.INVITATION) coGuest.rejectInvitation()
-    }
-
-    private fun shouldHide(status: VoiceLoungeCoGuestStore.GuestStatus): Boolean = when (kind) {
-        Kind.INVITATION -> status == VoiceLoungeCoGuestStore.GuestStatus.ON_SEAT
-        Kind.REQUESTING -> status != VoiceLoungeCoGuestStore.GuestStatus.APPLYING
-        Kind.LEAVING -> status != VoiceLoungeCoGuestStore.GuestStatus.ON_SEAT
+        coGuest.rejectInvitation()
     }
 
     private fun handle(event: VoiceLoungeCoGuestStore.InvitationEvent) {
         when (event) {
-            is VoiceLoungeCoGuestStore.InvitationEvent.Received -> show()
-            is VoiceLoungeCoGuestStore.InvitationEvent.Cancelled -> {
+            VoiceLoungeCoGuestStore.InvitationEvent.Received -> show()
+            VoiceLoungeCoGuestStore.InvitationEvent.Cancelled -> {
                 if (visibility != View.VISIBLE) return
                 hide()
             }

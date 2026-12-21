@@ -38,14 +38,26 @@ internal class GiftSendPanelView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
 ) : LinearLayout(context, attrs) {
-    var onSendGift: ((Gift, Int) -> Unit)? = null
-    var onAdvancedComboRequested: ((Gift) -> Unit)? = null
+    private var onSendGift: ((Gift, Int) -> Unit)? = null
+    private var onAdvancedComboRequested: ((Gift) -> Unit)? = null
+
+    /** 扩展页单独发送，宿主按点击时的实际收礼人校验；普通礼物不走此回调。 */
+    private var onSendExtraGift: ((GiftPanelExtraPage, Gift) -> Unit)? = null
+
+    /** 可选分类 Tab 选中色：设置后选中 Tab 不画下划线、文字改用该色；为 null 时保持默认白字 + 下划线。 */
+    var selectedTabColor: Int?
+        get() = tabAdapter.selectedColor
+        set(value) {
+            tabAdapter.selectedColor = value
+        }
     private var categories: List<GiftCategory> = emptyList()
+    private var extraPage: GiftPanelExtraPage? = null
     private var selectedCategory = 0
     private val tabAdapter = GiftCategoryTabAdapter(::selectCategory)
     private val pageAdapter = GiftCategoryPagerAdapter(
         onSend = { gift, count -> onSendGift?.invoke(gift, count) },
         onAdvancedComboRequested = { onAdvancedComboRequested?.invoke(it) },
+        onSendExtra = { page, gift -> onSendExtraGift?.invoke(page, gift) },
     )
     private val viewPager = ViewPager2(context)
 
@@ -88,6 +100,25 @@ internal class GiftSendPanelView @JvmOverloads constructor(
         viewPager.setCurrentItem(selectedCategory, false)
     }
 
+    /**
+     * 语聊房魔音卡页：在最前面插一页卡片，并按扩展页的规则归组后台分类。
+     * 只有语聊房入口传 [extra]，直播 / 播放器的礼物面板保持原样。
+     */
+    fun bindCategories(categories: List<GiftCategory>, extra: GiftPanelExtraPage?) {
+        if (extra == null) return bindCategories(categories)
+        val arranged = extra.arrange(categories)
+        val visibleExtra = extra.takeIf { it.isVisible }
+        if (this.categories == arranged && this.extraPage === visibleExtra) return
+        val selectedID = this.categories.getOrNull(selectedCategory)?.categoryID
+        if (visibleExtra == null) this.extraPage?.release()
+        this.categories = arranged
+        this.extraPage = visibleExtra
+        selectedCategory = arranged.indexOfFirst { it.categoryID == selectedID }.coerceAtLeast(0)
+        pageAdapter.update(arranged, visibleExtra)
+        tabAdapter.update(arranged, selectedCategory)
+        viewPager.setCurrentItem(selectedCategory, false)
+    }
+
     private fun selectCategory(index: Int) {
         if (index in categories.indices) viewPager.setCurrentItem(index, true)
     }
@@ -105,16 +136,32 @@ internal class GiftSendPanelView @JvmOverloads constructor(
             receiverName: String? = null,
             hostUserID: String? = null,
             landscape: Boolean = false,
+            extraPage: GiftPanelExtraPage? = null,
+            selectedTabColor: Int? = null,
             onPanelTopChanged: ((Int?) -> Unit)? = null,
             onDismiss: (() -> Unit)? = null,
         ) {
             dismiss()
             val presentation = Presentation(
-                context, liveID, receiverID, receiverName, hostUserID, onPanelTopChanged, landscape, onDismiss
+                context = context,
+                liveID = liveID,
+                receiverID = receiverID,
+                receiverName = receiverName,
+                hostUserID = hostUserID,
+                onPanelTopChanged = onPanelTopChanged,
+                landscape = landscape,
+                onDismiss = onDismiss,
+                extraPage = extraPage,
+                selectedTabColor = selectedTabColor,
             )
             current = presentation
             presentation.onFinished = { if (current === presentation) current = null }
             presentation.show()
+        }
+
+        @MainThread
+        fun refreshCategories(extraPage: GiftPanelExtraPage) {
+            current?.refreshCategories(extraPage)
         }
 
         @MainThread
@@ -138,6 +185,8 @@ internal class GiftSendPanelView @JvmOverloads constructor(
         private val onPanelTopChanged: ((Int?) -> Unit)? = null,
         private val landscape: Boolean = false,
         private val onDismiss: (() -> Unit)? = null,
+        private val extraPage: GiftPanelExtraPage? = null,
+        private val selectedTabColor: Int? = null,
     ) {
         var onFinished: (() -> Unit)? = null
         private var panel: GiftSendPanelView? = null
@@ -145,6 +194,9 @@ internal class GiftSendPanelView @JvmOverloads constructor(
         private var comboHost: FrameLayout? = null
         private var comboButton: GiftSendComboButton? = null
         private var closed = false
+        private var isSheetClosing = false
+        private var didSendExtraGift = false
+        private var didReleaseExtraPage = false
         private var sdkStore: GiftStore? = null
         private var scope: CoroutineScope? = null
         private var activationID = 0L
@@ -163,12 +215,28 @@ internal class GiftSendPanelView @JvmOverloads constructor(
                 super.onCreate(savedInstanceState)
                 LayoutInflater.from(context).inflate(R.layout.livekit_gift_layout_send_dialog_panel, contentView, true)
                 panel = contentView.findViewById<GiftSendPanelView>(R.id.gift_list_view).also { view ->
-                    view.onSendGift = { gift, count -> sendGift(gift.giftID, count) }
-                    view.onAdvancedComboRequested = { gift ->
-                        showFloatingCombo(gift)
-                        dismissSheet()
+                    view.onSendGift = { gift, count ->
+                        if (acceptsSheetInput) sendGift(gift.giftID, count)
                     }
-                    view.bindCategories(categories)
+                    view.onSendExtraGift = sendExtra@{ page, gift ->
+                        if (!acceptsSheetInput || didSendExtraGift || view.extraPage !== page || !page.isVisible) {
+                            return@sendExtra
+                        }
+                        val target = receiverID
+                        if (!page.canSendGift(target)) return@sendExtra
+                        // 退出动画期间仍可能收到点击，先消费本次面板的扩展页发送资格。
+                        didSendExtraGift = true
+                        sendGift(gift.giftID, target = target)
+                        this.dismiss()
+                    }
+                    view.onAdvancedComboRequested = { gift ->
+                        if (acceptsSheetInput) {
+                            showFloatingCombo(gift, receiverID)
+                            this.dismiss()
+                        }
+                    }
+                    view.selectedTabColor = selectedTabColor
+                    view.bindCategories(categories, extraPage)
                 }
                 receiverChip = contentView.findViewById<TextView>(R.id.gift_receiver).also { chip ->
                     val closeIcon = ContextCompat.getDrawable(context, R.drawable.livekit_pusher_living_close)?.mutate()
@@ -177,8 +245,10 @@ internal class GiftSendPanelView @JvmOverloads constructor(
                     chip.setCompoundDrawablesRelative(null, null, closeIcon, null)
                 }
                 receiverChip?.setOnClickListener {
-                    panel?.stopCombo()
-                    setReceiver(null, null)
+                    if (acceptsSheetInput) {
+                        panel?.stopCombo()
+                        setReceiver(null, null)
+                    }
                 }
                 setReceiver(receiverID, receiverName)
                 setCanceledOnTouchOutside(true)
@@ -189,11 +259,27 @@ internal class GiftSendPanelView @JvmOverloads constructor(
                 observePanelTop(contentView, window?.decorView)
             }
 
+            override fun sheetWillDismiss() {
+                isSheetClosing = true
+            }
+
             override fun sheetDidDismiss() {
                 stopObservingPanelTop()
+                releaseExtraPage()
                 panel = null
+                receiverChip?.setOnClickListener(null)
+                receiverChip = null
                 if (comboHost == null) finish()
             }
+        }
+
+        private val acceptsSheetInput: Boolean
+            get() = !closed && !isSheetClosing && sheet.isShowing
+
+        private fun releaseExtraPage() {
+            if (didReleaseExtraPage) return
+            didReleaseExtraPage = true
+            extraPage?.release()
         }
 
         private fun setReceiver(userID: String?, name: String?) {
@@ -207,6 +293,10 @@ internal class GiftSendPanelView @JvmOverloads constructor(
                 text = context.getString(
                     R.string.livekit_common_gift_to_user, name?.takeIf { it.isNotEmpty() } ?: receiverID)
             }
+        }
+
+        fun refreshCategories(page: GiftPanelExtraPage) {
+            if (acceptsSheetInput && extraPage === page) panel?.bindCategories(categories, page)
         }
 
         fun show() {
@@ -229,10 +319,6 @@ internal class GiftSendPanelView @JvmOverloads constructor(
 
         fun dismiss() {
             finish()
-        }
-
-        private fun dismissSheet() {
-            sheet.dismiss()
         }
 
         fun stopCombo() {
@@ -259,7 +345,7 @@ internal class GiftSendPanelView @JvmOverloads constructor(
                             },
                         )
                     }
-                    panel?.bindCategories(categories)
+                    if (!isSheetClosing) panel?.bindCategories(categories, extraPage)
                 }
             }
             store.refreshUsableGifts(completion(currentScope, currentActivation) { })
@@ -273,10 +359,10 @@ internal class GiftSendPanelView @JvmOverloads constructor(
             categories = emptyList()
         }
 
-        private fun sendGift(giftID: String, count: Int = 1) {
+        private fun sendGift(giftID: String, count: Int = 1, target: String = receiverID) {
             val store = sdkStore ?: return
             val currentScope = scope ?: return
-            store.sendGift(giftID, count.coerceAtLeast(1), receiverID, completion(currentScope, activationID) { })
+            store.sendGift(giftID, count.coerceAtLeast(1), target, completion(currentScope, activationID) { })
         }
 
         private fun completion(
@@ -308,6 +394,7 @@ internal class GiftSendPanelView @JvmOverloads constructor(
             closed = true
             stopObservingPanelTop()
             deactivate()
+            releaseExtraPage()
             removeFloatingCombo()
             sheet.dismiss()
             onFinished?.invoke()
@@ -369,7 +456,7 @@ internal class GiftSendPanelView @JvmOverloads constructor(
             comboHost = null
         }
 
-        private fun showFloatingCombo(gift: Gift) {
+        private fun showFloatingCombo(gift: Gift, target: String) {
             val activity = context.findActivity() ?: return
             val root = activity.window?.decorView as? ViewGroup ?: return
             removeFloatingCombo()
@@ -400,8 +487,10 @@ internal class GiftSendPanelView @JvmOverloads constructor(
             }
             host.addView(combo)
             combo.onSend = {
-                sendGift(gift.giftID)
-                combo.bumpCombo()
+                if (!closed && comboButton === combo) {
+                    sendGift(gift.giftID, target = target)
+                    combo.bumpCombo()
+                }
             }
             combo.onExpire = ::finish
             comboHost = host
@@ -425,19 +514,33 @@ internal class GiftSendPanelView @JvmOverloads constructor(
 private class GiftCategoryPagerAdapter(
     private val onSend: (Gift, Int) -> Unit,
     private val onAdvancedComboRequested: (Gift) -> Unit,
-) : RecyclerView.Adapter<GiftCategoryPageHolder>() {
+    private val onSendExtra: (GiftPanelExtraPage, Gift) -> Unit,
+) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     private var categories: List<GiftCategory> = emptyList()
+    private var extra: GiftPanelExtraPage? = null
+    private var extraPageRevision = 0L
     private val pages = mutableSetOf<GiftGridPageView>()
 
-    fun update(categories: List<GiftCategory>) {
+    fun update(categories: List<GiftCategory>, extra: GiftPanelExtraPage? = null) {
         clearSelections()
         this.categories = categories
+        if (this.extra !== extra) extraPageRevision++
+        this.extra = extra
         notifyDataSetChanged()
     }
 
     fun clearSelections() = pages.forEach { it.clearSelection() }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): GiftCategoryPageHolder {
+    override fun getItemViewType(position: Int) = if (extra != null && position == 0) VIEW_TYPE_EXTRA else 0
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        if (viewType == VIEW_TYPE_EXTRA) {
+            val container = FrameLayout(parent.context).apply {
+                layoutParams =
+                    ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            }
+            return GiftExtraPageHolder(container)
+        }
         val page = GiftGridPageView(parent.context).apply {
             layoutParams =
                 ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -447,20 +550,41 @@ private class GiftCategoryPagerAdapter(
         return GiftCategoryPageHolder(page)
     }
 
-    override fun onBindViewHolder(holder: GiftCategoryPageHolder, position: Int) {
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        if (holder is GiftExtraPageHolder) {
+            val page = extra ?: return
+            if (holder.pageRevision != extraPageRevision) {
+                holder.pageRevision = extraPageRevision
+                holder.container.removeAllViews()
+                holder.container.addView(
+                    page.createView(holder.container.context) { gift -> onSendExtra(page, gift) },
+                )
+            }
+            return
+        }
+        if (holder !is GiftCategoryPageHolder) return
         holder.page.clearSelection()
         holder.page.update(categories[position].giftList)
         pages.add(holder.page)
     }
 
-    override fun onViewRecycled(holder: GiftCategoryPageHolder) {
-        holder.page.clearSelection()
-        pages.remove(holder.page)
+    override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
+        when (holder) {
+            is GiftCategoryPageHolder -> {
+                holder.page.clearSelection()
+                pages.remove(holder.page)
+            }
+
+            is GiftExtraPageHolder -> {
+                holder.container.removeAllViews()
+                holder.pageRevision = -1L
+            }
+        }
         super.onViewRecycled(holder)
     }
 
-    override fun onViewDetachedFromWindow(holder: GiftCategoryPageHolder) {
-        holder.page.clearSelection()
+    override fun onViewDetachedFromWindow(holder: RecyclerView.ViewHolder) {
+        if (holder is GiftCategoryPageHolder) holder.page.clearSelection()
         super.onViewDetachedFromWindow(holder)
     }
 
@@ -471,14 +595,28 @@ private class GiftCategoryPagerAdapter(
     }
 
     override fun getItemCount() = categories.size
+
+    private companion object {
+        const val VIEW_TYPE_EXTRA = 1
+    }
 }
 
 private class GiftCategoryPageHolder(val page: GiftGridPageView) : RecyclerView.ViewHolder(page)
+
+private class GiftExtraPageHolder(val container: FrameLayout) : RecyclerView.ViewHolder(container) {
+    var pageRevision = -1L
+}
 
 private class GiftCategoryTabAdapter(private val onSelect: (Int) -> Unit) :
     RecyclerView.Adapter<GiftCategoryTabHolder>() {
     private var categories: List<GiftCategory> = emptyList()
     private var selectedIndex = 0
+    var selectedColor: Int? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            notifyDataSetChanged()
+        }
 
     fun update(categories: List<GiftCategory>, selectedIndex: Int) {
         this.categories = categories
@@ -499,7 +637,7 @@ private class GiftCategoryTabAdapter(private val onSelect: (Int) -> Unit) :
     )
 
     override fun onBindViewHolder(holder: GiftCategoryTabHolder, position: Int) {
-        holder.bind(categories[position].name, position == selectedIndex)
+        holder.bind(categories[position].name, position == selectedIndex, selectedColor)
         holder.itemView.setOnClickListener {
             val index = holder.bindingAdapterPosition
             if (index != RecyclerView.NO_POSITION) onSelect(index)
@@ -513,14 +651,13 @@ private class GiftCategoryTabHolder(itemView: View) : RecyclerView.ViewHolder(it
     private val title = itemView.findViewById<TextView>(R.id.tv_tab_title)
     private val indicator = itemView.findViewById<View>(R.id.v_tab_indicator)
 
-    fun bind(name: String, selected: Boolean) {
+    fun bind(name: String, selected: Boolean, selectedColor: Int?) {
         title.text = name
         title.isSelected = selected
-        title.setTextColor(
-            ContextCompat.getColor(
-                itemView.context, if (selected) R.color.common_color_white_e5 else R.color.common_text_color_secondary
-            )
+        val defaultColor = ContextCompat.getColor(
+            itemView.context, if (selected) R.color.common_color_white_e5 else R.color.common_text_color_secondary
         )
-        indicator.visibility = if (selected) View.VISIBLE else View.INVISIBLE
+        title.setTextColor(if (selected && selectedColor != null) selectedColor else defaultColor)
+        indicator.visibility = if (selected && selectedColor == null) View.VISIBLE else View.INVISIBLE
     }
 }

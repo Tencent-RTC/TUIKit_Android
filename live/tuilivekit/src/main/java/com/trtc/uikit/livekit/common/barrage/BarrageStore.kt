@@ -72,6 +72,13 @@ internal class BarrageUIStore(private val context: Context) {
     private var textComments: List<Comment> = emptyList()
     private var giftComments: List<Comment> = emptyList()
 
+    /**
+     * 可选：按到达顺序排序。礼物弹幕取连击首次收到时间，文本弹幕在其整秒内按本地首次出现时间细化
+     * （SDK 时间戳只有整秒）。语聊房开启，保证「先送的礼物在前、后到的本地提示在后」；直播端不设置，行为不变。
+     */
+    var ordersByArrival = false
+    private val textArrivals = mutableMapOf<String, Double>()
+
     fun activate(liveID: String, hostUserID: String) {
         if (liveID.isEmpty()) {
             deactivate()
@@ -123,6 +130,7 @@ internal class BarrageUIStore(private val context: Context) {
         barrages = emptyList()
         textComments = emptyList()
         giftComments = emptyList()
+        textArrivals.clear()
         mutableState.value = State()
     }
 
@@ -160,8 +168,9 @@ internal class BarrageUIStore(private val context: Context) {
         val liveID = state.value.liveID
         val userID = LoginStore.shared.loginState.loginUserInfo.value?.userID.orEmpty()
         if (liveID.isEmpty() || userID.isEmpty()) return false
-        return LiveAudienceStore.create(liveID).liveAudienceState.messageBannedUserList.value
-            .any { it.userID == userID }
+        return LiveAudienceStore.create(
+            liveID
+        ).liveAudienceState.messageBannedUserList.value.any { it.userID == userID }
     }
 
     fun appendGiftComment(gift: LiveGiftBarrage) {
@@ -174,7 +183,7 @@ internal class BarrageUIStore(private val context: Context) {
             level = gift.senderLevel,
             role = getRole(gift.senderID),
             gift = gift,
-            timestamp = System.currentTimeMillis() / 1_000.0,
+            timestamp = if (ordersByArrival) gift.receivedAt else System.currentTimeMillis() / 1_000.0,
         )).takeLast(100)
         rebuildComments()
     }
@@ -186,17 +195,25 @@ internal class BarrageUIStore(private val context: Context) {
     }
 
     private fun rebuildTextComments() {
+        val now = System.currentTimeMillis() / 1_000.0
         textComments = barrages.map { barrage ->
+            val id = "${barrage.sequence}-${barrage.timestampInSecond}"
+            val seconds = barrage.timestampInSecond.toDouble()
             Comment(
-                id = "${barrage.sequence}-${barrage.timestampInSecond}",
+                id = id,
                 senderName = barrage.sender.userName.ifEmpty { barrage.sender.userID }
                     .ifEmpty { context.getString(R.string.livekit_common_viewer) },
                 text = barrage.textContent,
                 level = barrage.sender.level,
                 role = getRole(barrage.sender.userID),
-                timestamp = barrage.timestampInSecond.toDouble(),
+                timestamp = if (ordersByArrival) {
+                    textArrivals.getOrPut(id) { now.coerceIn(seconds, seconds + 0.999) }
+                } else {
+                    seconds
+                },
             )
         }
+        if (ordersByArrival) textArrivals.keys.retainAll(textComments.map { it.id }.toSet())
         giftComments = giftComments.map { comment ->
             comment.copy(role = getRole(comment.gift?.senderID.orEmpty()))
         }

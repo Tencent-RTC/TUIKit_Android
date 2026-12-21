@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 与参考图 3 及 iOS 会员入口的 crown.fill 轮廓对齐；金底用深棕原色，深底可复用轮廓着色。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="12dp"
+    android:height="12dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#4A2A00"
+        android:pathData="M4,10.2L8.05,13.05Q8.3,13.25 8.55,12.95L12,6.75L15.45,12.95Q15.7,13.25 15.95,13.05L20,10.2L18.4,16.85H5.6Z
+            M1.9,9.75a1.95,1.95 0,1 0,3.9 0a1.95,1.95 0,1 0,-3.9 0Z
+            M10.05,6.1a1.95,1.95 0,1 0,3.9 0a1.95,1.95 0,1 0,-3.9 0Z
+            M18.2,9.75a1.95,1.95 0,1 0,3.9 0a1.95,1.95 0,1 0,-3.9 0Z
+            M6,17.85H18L17.6,19.05Q17.3,20.05 16.2,20.05H7.8Q6.7,20.05 6.4,19.05Z" />
+</vector>

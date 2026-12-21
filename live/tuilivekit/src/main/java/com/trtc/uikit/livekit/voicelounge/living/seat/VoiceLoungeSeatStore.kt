@@ -2,9 +2,7 @@ package com.trtc.uikit.livekit.voicelounge.living.seat
 
 import androidx.annotation.ColorInt
 import com.trtc.uikit.livekit.common.log.LiveKitLog
-import com.trtc.uikit.livekit.voicelounge.VoiceLoungeBag
-import com.trtc.uikit.livekit.voicelounge.VoiceLoungeSignal
-import com.trtc.uikit.livekit.voicelounge.addTo
+import com.trtc.uikit.livekit.voicelounge.VoiceLoungeCallbackList
 import com.trtc.uikit.livekit.voicelounge.living.VoiceLoungeRole
 import com.trtc.uikit.livekit.voicelounge.living.coguest.VoiceLoungeCoGuestStore
 import com.trtc.uikit.livekit.voicelounge.settings.VoiceLoungeSeatLayout
@@ -15,6 +13,7 @@ import io.trtc.tuikit.atomicxcore.api.device.DeviceStatus
 import io.trtc.tuikit.atomicxcore.api.device.DeviceStore
 import io.trtc.tuikit.atomicxcore.api.live.LiveAudienceStore
 import io.trtc.tuikit.atomicxcore.api.live.LiveSeatStore
+import io.trtc.tuikit.atomicxcore.api.live.MoveSeatPolicy
 import io.trtc.tuikit.atomicxcore.api.live.Role
 import io.trtc.tuikit.atomicxcore.api.live.SeatInfo
 import io.trtc.tuikit.atomicxcore.api.live.SeatUserInfo
@@ -35,9 +34,17 @@ internal class VoiceLoungeSeatStore(
 ) {
     val layout: VoiceLoungeSeatLayout get() = settings.seatLayout
     val skin: VoiceLoungeSkin get() = settings.skin
+    val seats: List<VoiceLoungeSeat> get() = displayedSeats
+    val hasNoFreeGuestSeat: Boolean
+        get() = seats.none { !it.isHostSeat && it.state == VoiceLoungeSeat.State.EMPTY }
+    val isSelfMicOff: Boolean
+        get() {
+            if (sessionScope == null || DeviceStore.shared().deviceState.microphoneStatus.value != DeviceStatus.ON) {
+                return true
+            }
+            return findSelfSeatUser(LiveSeatStore.create(liveID).liveSeatState.seatList.value)?.isMicOff ?: true
+        }
 
-    var seats: List<VoiceLoungeSeat> = VoiceLoungeSeatTemplate.seats(VoiceLoungeSeatLayout.ONE_V8, "", "")
-        private set
     var isHostMicOff = false
         set(value) {
             if (field == value) return
@@ -45,39 +52,32 @@ internal class VoiceLoungeSeatStore(
             refresh()
         }
 
-    val changes = VoiceLoungeSignal()
-    val cancelApplicationPrompts = VoiceLoungeSignal()
-    val leavePrompts = VoiceLoungeSignal()
+    val changes = VoiceLoungeCallbackList()
+    val selfSeat: VoiceLoungeSeat?
+        get() = seats.firstOrNull {
+            it.state == VoiceLoungeSeat.State.OCCUPIED && it.userID.isNotEmpty() && it.userID == selfUserID
+        }
 
-    private var speakingUsers: Map<String, Int> = emptyMap()
-    private var localMicVolume = 0
+    private var displayedSeats = VoiceLoungeSeatTemplate.seats(VoiceLoungeSeatLayout.ONE_V8, "", "")
+    private var remoteUserVolume: Map<String, Int> = emptyMap()
+    private var localMicInputVolume = 0
     private var adminUserIDs: Set<String> = emptySet()
-    private var isStaleCleanupEnabled = false
-    private var hasCleanedStaleSeats = false
-    private var hasCleanedStaleAdmins = false
-
-    private var seatStore: LiveSeatStore? = null
-    private var audienceStore: LiveAudienceStore? = null
     private var sessionScope: CoroutineScope? = null
     private var audienceScope: CoroutineScope? = null
-    private val bindings = VoiceLoungeBag()
     private val logger = LiveKitLog.getVoiceRoomLogger("VoiceLoungeSeatStore")
-
-    init {
-        settings.changes.subscribe { refresh(force = true) }.addTo(bindings)
-    }
+    private val selfUserID: String get() = LoginStore.shared.loginState.loginUserInfo.value?.userID.orEmpty()
+    private val settingsSubscription = settings.changes.subscribe { refresh(force = true) }
 
     fun activate() {
-        if (seatStore != null) return
-        val store = LiveSeatStore.create(liveID)
-        seatStore = store
+        if (sessionScope != null) return
+        val state = LiveSeatStore.create(liveID).liveSeatState
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         sessionScope = scope
-        val state = store.liveSeatState
         scope.launch {
-            combine(
-                state.seatList, state.speakingUsers
-            ) { list, speaking -> list to speaking }.collect { (_, speaking) -> applySeatState(speaking) }
+            combine(state.seatList, state.speakingUsers) { _, volumes -> volumes }.collect { volumes ->
+                remoteUserVolume = volumes
+                refresh()
+            }
         }
         val device = DeviceStore.shared().deviceState
         scope.launch {
@@ -85,36 +85,25 @@ internal class VoiceLoungeSeatStore(
                 val isOn = status == DeviceStatus.ON
                 isOn to if (isOn) volume else 0
             }.distinctUntilChanged().collect { (_, volume) ->
-                localMicVolume = volume
+                localMicInputVolume = volume
                 refresh()
             }
         }
     }
 
     fun activateAudienceList() {
-        if (audienceStore != null) return
+        if (audienceScope != null) return
         val store = LiveAudienceStore.create(liveID)
-        audienceStore = store
+        val state = store.liveAudienceState
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         audienceScope = scope
-        val state = store.liveAudienceState
         scope.launch {
-            combine(
-                state.audienceList, state.adminList
-            ) { audiences, admins -> audiences to admins }.collect { (_, admins) ->
+            combine(state.audienceList, state.adminList) { _, admins -> admins }.collect { admins ->
                 adminUserIDs = admins.map { it.userID }.filter { it.isNotEmpty() }.toSet()
-                cleanStaleAdminsIfNeeded()
                 refresh()
             }
         }
         store.fetchAudienceList(null)
-    }
-
-    fun enableStaleCleanup() {
-        if (role != VoiceLoungeRole.HOST) return
-        isStaleCleanupEnabled = true
-        cleanStaleSeatsIfNeeded()
-        cleanStaleAdminsIfNeeded()
     }
 
     fun deactivate() {
@@ -122,51 +111,50 @@ internal class VoiceLoungeSeatStore(
         sessionScope = null
         audienceScope?.cancel()
         audienceScope = null
-        seatStore = null
-        audienceStore = null
-        speakingUsers = emptyMap()
-        localMicVolume = 0
+        remoteUserVolume = emptyMap()
+        localMicInputVolume = 0
         adminUserIDs = emptySet()
-        isStaleCleanupEnabled = false
-        hasCleanedStaleSeats = false
-        hasCleanedStaleAdmins = false
         isHostMicOff = false
         refresh()
     }
 
     fun release() {
         deactivate()
-        bindings.clear()
+        settingsSubscription.close()
     }
 
-    fun promptCancelApplication() = cancelApplicationPrompts.send()
+    fun moveCandidates(targetIndex: Int): List<SeatInfo> {
+        if (role != VoiceLoungeRole.HOST || sessionScope == null) return emptyList()
+        val hostID = selfUserID.ifEmpty { return emptyList() }
+        val guestIndices =
+            seats.filterNot { it.isHostSeat || it.index == layout.headlinerSeatIndex }.map { it.index }.toSet()
+        return seatMoveCandidates(
+            LiveSeatStore.create(liveID).liveSeatState.seatList.value, targetIndex, guestIndices, hostID,
+        )
+    }
 
-    fun promptLeave() = leavePrompts.send()
+    fun moveUserToSeat(userID: String, sourceIndex: Int, targetIndex: Int, completion: CompletionHandler): Boolean {
+        if (moveCandidates(targetIndex).none { it.index == sourceIndex && it.userInfo.userID == userID }) return false
+        LiveSeatStore.create(liveID).moveUserToSeat(userID, targetIndex, MoveSeatPolicy.ABORT_WHEN_OCCUPIED, completion)
+        return true
+    }
 
-    val hasNoFreeGuestSeat: Boolean
-        get() = seats.none { it.role != VoiceLoungeSeat.Role.HOST && it.state == VoiceLoungeSeat.State.EMPTY }
-
-    val isSelfMicOff: Boolean
-        get() {
-            if (DeviceStore.shared().deviceState.microphoneStatus.value != DeviceStatus.ON) return true
-            return selfSeatUser?.isMicOff ?: true
-        }
-
-    fun toggleSelfMicrophone(): Boolean {
-        val user = selfSeatUser ?: return true
-        val store = seatStore ?: return true
+    fun handleSelfMicButtonClick(): Boolean {
+        if (sessionScope == null) return true
+        val store = LiveSeatStore.create(liveID)
+        val user = findSelfSeatUser(store.liveSeatState.seatList.value) ?: return true
         if (user.microphoneStatus == DeviceStatus.ON) {
             store.muteMicrophone()
             return true
         }
         if (!user.allowOpenMicrophone) return false
-        unmuteSelfMicrophone()
+        openSelfMicrophone()
         return true
     }
 
-    fun unmuteSelfMicrophone() {
-        val store = seatStore ?: return
-        store.unmuteMicrophone(object : CompletionHandler {
+    fun openSelfMicrophone() {
+        if (sessionScope == null) return
+        LiveSeatStore.create(liveID).unmuteMicrophone(object : CompletionHandler {
             override fun onSuccess() = Unit
             override fun onFailure(code: Int, desc: String) {
                 logger.error("unmute self failed: code=$code, message=$desc")
@@ -175,60 +163,29 @@ internal class VoiceLoungeSeatStore(
         if (DeviceStore.shared().deviceState.microphoneStatus.value != DeviceStatus.ON) coGuest.openMicrophone()
     }
 
-    private val selfUserID: String get() = LoginStore.shared.loginState.loginUserInfo.value?.userID.orEmpty()
-
-    private val selfSeatUser: SeatUserInfo?
-        get() {
-            val id = selfUserID
-            if (id.isEmpty()) return null
-            val seatList = seatStore?.liveSeatState?.seatList?.value.orEmpty()
-            return seatList.firstOrNull { it.userInfo.userID == id }?.userInfo
-        }
-
-    private fun applySeatState(speakingUsers: Map<String, Int>) {
-        this.speakingUsers = speakingUsers
-        if (role == VoiceLoungeRole.HOST) cleanStaleSeatsIfNeeded()
-        refresh()
-    }
-
-    private fun cleanStaleSeatsIfNeeded() {
-        val seatStore = seatStore ?: return
-        if (role != VoiceLoungeRole.HOST || !isStaleCleanupEnabled || hasCleanedStaleSeats) return
-        hasCleanedStaleSeats = true
-        val selfID = selfUserID
-        val stale =
-            seatStore.liveSeatState.seatList.value.map { it.userInfo.userID }.filter { it.isNotEmpty() && it != selfID }
-        if (stale.isEmpty()) return
-        logger.info("clean stale seats on start: $stale")
-        stale.forEach { seatStore.kickUserOutOfSeat(it, null) }
-    }
-
-    private fun cleanStaleAdminsIfNeeded() {
-        val audienceStore = audienceStore ?: return
-        if (role != VoiceLoungeRole.HOST || !isStaleCleanupEnabled || hasCleanedStaleAdmins) return
-        hasCleanedStaleAdmins = true
-        val selfID = selfUserID
-        val stale = adminUserIDs.filter { it != selfID }
-        if (stale.isEmpty()) return
-        logger.info("clean stale admins on start: $stale")
-        stale.forEach { audienceStore.revokeAdministrator(it, null) }
+    private fun findSelfSeatUser(seatList: List<SeatInfo>): SeatUserInfo? {
+        val userID = selfUserID
+        if (userID.isEmpty()) return null
+        return seatList.firstOrNull { it.userInfo.userID == userID }?.userInfo
     }
 
     private fun refresh(force: Boolean = false) {
         val base = VoiceLoungeSeatTemplate.seats(layout, settings.hostName, settings.hostAvatarURL)
-        val next = overlaySeats(base, seatStore?.liveSeatState?.seatList?.value.orEmpty()).toMutableList()
+        val seatList =
+            if (sessionScope == null) emptyList() else LiveSeatStore.create(liveID).liveSeatState.seatList.value
+        val next = displaySeats(base, seatList).toMutableList()
         if (role == VoiceLoungeRole.HOST) {
-            val index = next.indexOfFirst { it.role == VoiceLoungeSeat.Role.HOST }
+            val index = next.indexOfFirst { it.isHostSeat }
             if (index >= 0) next[index] = next[index].copy(isMuted = isHostMicOff)
         }
         val accent = skin.mid
         for (i in next.indices) next[i] = next[i].copy(accentColor = accent)
-        if (!force && next == seats) return
-        seats = next
+        if (!force && next == displayedSeats) return
+        displayedSeats = next
         changes.send()
     }
 
-    private fun overlaySeats(base: List<VoiceLoungeSeat>, seatList: List<SeatInfo>): List<VoiceLoungeSeat> =
+    private fun displaySeats(base: List<VoiceLoungeSeat>, seatList: List<SeatInfo>): List<VoiceLoungeSeat> =
         base.map { seat ->
             var result = seat
             val sdk = seatList.firstOrNull { it.index == seat.index }
@@ -242,24 +199,23 @@ internal class VoiceLoungeSeatStore(
                         name = name.ifEmpty { info.userName.ifEmpty { info.userID } },
                         avatarURL = info.avatarURL,
                         isMuted = if (info.userID == selfUserID) isSelfMicOff else info.isMicOff,
-                        isAdmin = isAdministrator(info),
+                        userRole = info.role,
+                        isInAdminList = info.userID in adminUserIDs,
                     )
                 } else if (sdk.isLocked) {
                     result = result.copy(state = VoiceLoungeSeat.State.LOCKED)
                 }
             }
-            if (result.role == VoiceLoungeSeat.Role.HOST && result.userID.isEmpty()) {
+            if (result.isHostSeat && result.userID.isEmpty()) {
                 result = result.copy(userID = settings.hostUserID)
             }
             result.copy(isSpeaking = result.state == VoiceLoungeSeat.State.OCCUPIED && isSpeaking(result.userID))
         }
 
-    private fun isAdministrator(info: SeatUserInfo): Boolean = info.userID in adminUserIDs || info.role == Role.ADMIN
-
     private fun isSpeaking(userID: String): Boolean {
         if (userID.isEmpty()) return false
-        if (userID == selfUserID) return localMicVolume > SPEAKING_VOLUME_THRESHOLD
-        return (speakingUsers[userID] ?: 0) > SPEAKING_VOLUME_THRESHOLD
+        if (userID == selfUserID) return localMicInputVolume > SPEAKING_VOLUME_THRESHOLD
+        return (remoteUserVolume[userID] ?: 0) > SPEAKING_VOLUME_THRESHOLD
     }
 
     companion object {
@@ -267,48 +223,52 @@ internal class VoiceLoungeSeatStore(
     }
 }
 
+private fun seatMoveCandidates(
+    seats: List<SeatInfo>, targetIndex: Int, guestIndices: Set<Int>, hostID: String,
+): List<SeatInfo> {
+    val target = seats.firstOrNull { it.index == targetIndex } ?: return emptyList()
+    if (targetIndex !in guestIndices || target.isLocked || target.userInfo.userID.isNotEmpty()) return emptyList()
+    return seats.filter {
+        it.index in guestIndices && it.userInfo.userID.isNotEmpty() && it.userInfo.userID != hostID
+    }.sortedBy { it.index }
+}
+
 internal data class VoiceLoungeSeat(
     val index: Int,
-    val role: Role = Role.GUEST,
     val state: State = State.EMPTY,
     val name: String = "",
     val avatarURL: String = "",
     val userID: String = "",
+    val userRole: Role? = null,
     val isSpeaking: Boolean = false,
     val isMuted: Boolean = false,
-    val isAdmin: Boolean = false,
+    private val isInAdminList: Boolean = false,
     @ColorInt val accentColor: Int? = null,
 ) {
-    enum class Role {
-        HOST, FEATURED_HOST, GUEST,
-    }
+    val isHostSeat: Boolean get() = index == VoiceLoungeSeatTemplate.HOST_SEAT_INDEX
+    val isAdmin: Boolean get() = userRole == Role.ADMIN || isInAdminList
 
     enum class State {
         EMPTY, OCCUPIED, LOCKED,
     }
 }
 
+internal val VoiceLoungeSeatLayout.headlinerSeatIndex: Int?
+    get() = if (this == VoiceLoungeSeatLayout.TWO_V8) 1 else null
+
 internal object VoiceLoungeSeatTemplate {
+    const val HOST_SEAT_INDEX = 0
+
     fun seats(layout: VoiceLoungeSeatLayout, hostName: String, hostAvatarURL: String): List<VoiceLoungeSeat> {
         val hostState = if (hostName.isEmpty()) VoiceLoungeSeat.State.EMPTY else VoiceLoungeSeat.State.OCCUPIED
-        val host = VoiceLoungeSeat(0, VoiceLoungeSeat.Role.HOST, hostState, hostName, hostAvatarURL)
-        return when (layout) {
-            VoiceLoungeSeatLayout.ONE_V8, VoiceLoungeSeatLayout.ONE_V8X -> listOf(host) + (1..8).map {
-                VoiceLoungeSeat(
-                    it
-                )
-            }
-
-            VoiceLoungeSeatLayout.TWO_V8 -> listOf(
-                host, VoiceLoungeSeat(1, VoiceLoungeSeat.Role.FEATURED_HOST)
-            ) + (2..9).map { VoiceLoungeSeat(it) }
-
-            VoiceLoungeSeatLayout.DUO -> listOf(host, VoiceLoungeSeat(1))
+        val host = VoiceLoungeSeat(HOST_SEAT_INDEX, hostState, hostName, hostAvatarURL)
+        val lastSeatIndex = when (layout) {
+            VoiceLoungeSeatLayout.ONE_V8, VoiceLoungeSeatLayout.ONE_V8X -> 8
+            VoiceLoungeSeatLayout.TWO_V8 -> 9
+            VoiceLoungeSeatLayout.DUO -> 1
         }
+        return listOf(host) + (HOST_SEAT_INDEX + 1..lastSeatIndex).map { VoiceLoungeSeat(it) }
     }
-
-    fun oneV8(hostName: String, hostAvatarURL: String): List<VoiceLoungeSeat> =
-        seats(VoiceLoungeSeatLayout.ONE_V8, hostName, hostAvatarURL)
 }
 
 internal val SeatUserInfo.isMicOff: Boolean

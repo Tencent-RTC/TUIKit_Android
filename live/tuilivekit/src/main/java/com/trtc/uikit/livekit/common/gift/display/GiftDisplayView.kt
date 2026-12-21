@@ -73,9 +73,14 @@ internal class GiftDisplayView @JvmOverloads constructor(
     private var activatedLiveID: String? = null
     private var isSuspended = false
     private var isLandscapeMode = false
+    private var isFullscreenGiftAnimationEnabled = true
     private var isAnimationEnabled = true
     private var removeConfigurationListener: (() -> Unit)? = null
     private var isActive = true
+
+    /** 可选过滤：返回 false 的礼物不显示飘条，也不播放动画。语聊房用它排除魔音卡。 */
+    var giftNameFilter: ((String) -> Boolean)? = null
+
     private var sdkStore: GiftStore? = null
     private var listener: GiftListener? = null
     private var scope: CoroutineScope? = null
@@ -209,14 +214,21 @@ internal class GiftDisplayView @JvmOverloads constructor(
         updateAnimationPresentation()
     }
 
+    fun setFullscreenGiftAnimationEnabled(enabled: Boolean) {
+        isFullscreenGiftAnimationEnabled = enabled
+        updateAnimationPresentation()
+    }
+
     private fun updateAnimationPresentation() {
-        val enabled = !isLandscapeMode || GiftDisplayConfig.isLandscapeGiftAnimationEnabled
+        val enabled =
+            isFullscreenGiftAnimationEnabled && (!isLandscapeMode || GiftDisplayConfig.isLandscapeGiftAnimationEnabled)
         if (isAnimationEnabled == enabled) return
         isAnimationEnabled = enabled
         if (!enabled) animationView.reset()
     }
 
     private fun show(gift: GiftDisplayItem) {
+        if (!(giftNameFilter?.invoke(gift.name) ?: true)) return
         noticeView.enqueue(gift)
         if (gift.isAdvanced && isAnimationEnabled) animationView.enqueue(gift.resourceURL)
     }

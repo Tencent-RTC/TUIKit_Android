@@ -6,13 +6,18 @@ import android.view.LayoutInflater
 import java.io.Closeable
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PathMeasure
+import android.graphics.PixelFormat
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.drawable.Drawable
 import android.util.AttributeSet
 import android.widget.FrameLayout
 import androidx.core.content.ContextCompat
@@ -158,6 +163,12 @@ class BottomSheetBackgroundView @JvmOverloads constructor(
     private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = color(R.color.livekit_bottom_sheet_handle)
     }
+
+    /// 顶部小横杠是否绘制。按需隐藏（变声面板、会员开通面板等）。
+    var handleVisible: Boolean = true
+        set(value) {
+            field = value; invalidate()
+        }
     private val brandLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         setShadowLayer(
             resources.getDimension(R.dimen.livekit_bottom_sheet_brand_line_glow_radius), 0f, 0f,
@@ -235,11 +246,13 @@ class BottomSheetBackgroundView @JvmOverloads constructor(
 
         canvas.drawRect(0f, 0f, bounds.width(), 1f, innerTopLinePaint)
 
-        scratchRect.set(
-            (bounds.width() - handleWidth) / 2f, handleTop, (bounds.width() + handleWidth) / 2f,
-            handleTop + handleHeight
-        )
-        canvas.drawRoundRect(scratchRect, handleRadius, handleRadius, handlePaint)
+        if (handleVisible) {
+            scratchRect.set(
+                (bounds.width() - handleWidth) / 2f, handleTop, (bounds.width() + handleWidth) / 2f,
+                handleTop + handleHeight
+            )
+            canvas.drawRoundRect(scratchRect, handleRadius, handleRadius, handlePaint)
+        }
 
         canvas.restoreToCount(saveCount)
 
@@ -334,4 +347,92 @@ class BottomSheetBackgroundView @JvmOverloads constructor(
     }
 
     private fun color(colorRes: Int): Int = ContextCompat.getColor(context, colorRes)
+}
+
+internal class BidirectionalProgressOutline(private val radius: Float, lineWidth: Float) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = lineWidth
+        strokeCap = Paint.Cap.ROUND
+    }
+    private var startColor = Color.TRANSPARENT
+    private var endColor = Color.TRANSPARENT
+    private val rect = RectF()
+    private val segment = Path()
+    private val measureTop = PathMeasure()
+    private val measureBottom = PathMeasure()
+
+    fun setColors(startColor: Int, endColor: Int) {
+        if (this.startColor == startColor && this.endColor == endColor) return
+        this.startColor = startColor
+        this.endColor = endColor
+        updateGradient()
+        invalidateSelf()
+    }
+
+    override fun onBoundsChange(bounds: Rect) {
+        val inset = paint.strokeWidth / 2f
+        rect.set(bounds)
+        rect.inset(inset, inset)
+        if (rect.isEmpty) {
+            measureTop.setPath(null, false)
+            measureBottom.setPath(null, false)
+        } else {
+            val corner = (radius - inset).coerceIn(0f, minOf(rect.width(), rect.height()) / 2f)
+            measureTop.setPath(halfOutline(rect, corner, top = true), false)
+            measureBottom.setPath(halfOutline(rect, corner, top = false), false)
+        }
+        updateGradient()
+    }
+
+    private fun updateGradient() {
+        paint.shader = if (rect.isEmpty) null else LinearGradient(
+            rect.left, rect.centerY(), rect.right, rect.centerY(), startColor, endColor, Shader.TileMode.CLAMP,
+        )
+    }
+
+    private fun halfOutline(rect: RectF, corner: Float, top: Boolean): Path {
+        val edge = if (top) rect.top else rect.bottom
+        val direction = if (top) 1f else -1f
+        val arcTop = if (top) edge else edge - corner * 2
+        val arcBottom = arcTop + corner * 2
+        val path = Path()
+        path.moveTo(rect.left, rect.centerY())
+        path.lineTo(rect.left, edge + corner * direction)
+        if (corner > 0f) {
+            path.arcTo(rect.left, arcTop, rect.left + corner * 2, arcBottom, 180f, 90f * direction, false)
+        }
+        path.lineTo(rect.right - corner, edge)
+        if (corner > 0f) {
+            path.arcTo(rect.right - corner * 2, arcTop, rect.right, arcBottom, -90f * direction, 90f * direction, false)
+        }
+        path.lineTo(rect.right, rect.centerY())
+        return path
+    }
+
+    override fun onLevelChange(level: Int): Boolean {
+        invalidateSelf()
+        return true
+    }
+
+    override fun draw(canvas: Canvas) {
+        val fraction = level.coerceIn(0, 10_000) / 10_000f
+        if (fraction == 0f || rect.isEmpty) return
+        segment.rewind()
+        measureTop.getSegment(0f, measureTop.length * fraction, segment, true)
+        measureBottom.getSegment(0f, measureBottom.length * fraction, segment, true)
+        canvas.drawPath(segment, paint)
+    }
+
+    override fun setAlpha(alpha: Int) {
+        paint.alpha = alpha
+        invalidateSelf()
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        paint.colorFilter = colorFilter
+        invalidateSelf()
+    }
+
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
