@@ -28,9 +28,8 @@ import androidx.annotation.StringRes
 import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.common.theme.LiveSlider
 import com.trtc.uikit.livekit.common.theme.LiveSwitch
+import com.trtc.uikit.livekit.common.theme.ScreenUtil
 import com.trtc.uikit.livekit.voicelounge.MATCH
-import com.trtc.uikit.livekit.voicelounge.VoiceLoungeBag
-import com.trtc.uikit.livekit.voicelounge.VoiceLoungeMain
 import com.trtc.uikit.livekit.voicelounge.WRAP
 import com.trtc.uikit.livekit.voicelounge.blackAlpha
 import com.trtc.uikit.livekit.voicelounge.dp
@@ -51,10 +50,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(context) {
+internal class VoiceLoungeAudioEffectView(context: Context, showsVoiceChanger: Boolean) : FrameLayout(context) {
     var onSetCaptureVolume: ((Int) -> Unit)? = null
 
     private val scrollView = ScrollView(context)
@@ -63,15 +61,14 @@ internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(contex
     private val earMonitorSwitch = LiveSwitch(context)
     private val earMonitorVolumeRow = EffectVolumeRow(context, R.string.livekit_pusher_settings_ear_monitor_volume)
     private val voiceVolumeRow = EffectVolumeRow(context, R.string.livekit_voicelounge_audio_voice_volume)
-    private val reverbStrip = EffectCardStrip(context, reverbOptions())
-    private val voiceStrip = EffectCardStrip(context, voiceOptions())
-    private val formantPad = FormantPadView(context)
+    private val reverbStrip = EffectCardStrip(context, reverbOptions(), fillsWidth = !showsVoiceChanger)
+    private val voiceStrip = if (showsVoiceChanger) EffectCardStrip(context, voiceOptions()) else null
+    private val formantPad = if (showsVoiceChanger) FormantPadView(context) else null
     private val tuner = VoiceLoungeVoiceTuner
 
     private var skin = VoiceLoungeSkin.defaultSkin
     private var isActive = false
     private var scope: CoroutineScope? = null
-    private val bag = VoiceLoungeBag()
 
     init {
         setupViews()
@@ -96,8 +93,8 @@ internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(contex
         earMonitorVolumeRow.applySkin(skin)
         voiceVolumeRow.applySkin(skin)
         reverbStrip.applySkin(skin)
-        voiceStrip.applySkin(skin)
-        formantPad.applySkin(skin)
+        voiceStrip?.applySkin(skin)
+        formantPad?.applySkin(skin)
     }
 
     override fun onAttachedToWindow() {
@@ -130,15 +127,17 @@ internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(contex
             .launchIn(current)
         state.earMonitorVolume.onEach { if (scope === current) earMonitorVolumeRow.setValue(it) }.launchIn(current)
         state.audioReverbType.onEach { if (scope === current) reverbStrip.setSelected(it) }.launchIn(current)
-        state.audioChangerType.onEach { if (scope === current) renderVoice(it) }.launchIn(current)
-        renderVoice(state.audioChangerType.value)
+        if (voiceStrip != null) {
+            state.audioChangerType.onEach { if (scope === current) renderVoice(it) }.launchIn(current)
+            renderVoice(state.audioChangerType.value)
+        }
     }
 
     private fun renderVoice(changer: AudioChangerType) {
         val voice: VoiceChoice = if (tuner.isCustom) VoiceChoice.Custom else VoiceChoice.Preset(changer)
-        voiceStrip.setSelected(voice)
+        voiceStrip?.setSelected(voice)
         val point = voice.formantPoint(tuner.customX, tuner.customY)
-        formantPad.place(point.x, point.y, isIdle = voice is VoiceChoice.Preset && voice.type == AudioChangerType.NONE)
+        formantPad?.place(point.x, point.y, isIdle = voice is VoiceChoice.Preset && voice.type == AudioChangerType.NONE)
     }
 
     private fun setupViews() {
@@ -157,8 +156,9 @@ internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(contex
         val reverbTitle = inset(sectionTitle(R.string.common_reverb), fillHeight = true)
         contentStack.addView(reverbTitle, linearParams(MATCH, context.dp(22)))
         contentStack.addView(reverbStrip, linearParams(MATCH, context.dp(EffectStyle.CARD_SIZE + 8)))
-        space(4)
 
+        if (voiceStrip == null || formantPad == null) return
+        space(4)
         val voiceTitle = inset(sectionTitle(R.string.common_change_voice), fillHeight = true)
         contentStack.addView(voiceTitle, linearParams(MATCH, context.dp(22)))
         contentStack.addView(voiceStrip, linearParams(MATCH, context.dp(EffectStyle.CARD_SIZE + 8)))
@@ -177,24 +177,30 @@ internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(contex
         contentStack.addView(inset(hint), linearParams(MATCH, WRAP))
     }
 
+    var canEditAudioEffects: (() -> Boolean)? = null
+
+    private fun canApplyChanges(): Boolean = scope != null && canEditAudioEffects?.invoke() != false
+
     private fun setupBindings() {
         earMonitorSwitch.onCheckedChange = { enabled ->
-            if (scope != null) tuner.setVoiceEarMonitorEnable(context, enabled)
+            if (canApplyChanges()) tuner.setVoiceEarMonitorEnable(context, enabled)
         }
         earMonitorVolumeRow.onValueChanged = { value ->
-            if (scope != null) AudioEffectStore.shared().setVoiceEarMonitorVolume(value.coerceIn(0, 100))
+            if (canApplyChanges()) AudioEffectStore.shared().setVoiceEarMonitorVolume(value.coerceIn(0, 100))
         }
-        voiceVolumeRow.onValueChanged = { value -> onSetCaptureVolume?.invoke(value) }
+        voiceVolumeRow.onValueChanged = { value ->
+            if (canApplyChanges()) onSetCaptureVolume?.invoke(value)
+        }
         reverbStrip.onSelect = { reverb ->
-            if (scope != null) AudioEffectStore.shared().setAudioReverbType(reverb)
+            if (canApplyChanges()) AudioEffectStore.shared().setAudioReverbType(reverb)
         }
-        voiceStrip.onSelect = { voice -> selectVoice(voice) }
-        formantPad.onDrag = { x, y -> dragFormant(x, y) }
-        formantPad.onReset = { selectVoice(VoiceChoice.Preset(AudioChangerType.NONE)) }
+        voiceStrip?.onSelect = { voice -> selectVoice(voice) }
+        formantPad?.onDrag = { x, y -> dragFormant(x, y) }
+        formantPad?.onReset = { selectVoice(VoiceChoice.Preset(AudioChangerType.NONE)) }
     }
 
     private fun selectVoice(voice: VoiceChoice) {
-        if (scope == null) return
+        if (!canApplyChanges()) return
         when (voice) {
             is VoiceChoice.Preset -> {
                 tuner.clearCustom()
@@ -210,7 +216,7 @@ internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(contex
     }
 
     private fun dragFormant(x: Float, y: Float) {
-        if (scope == null) return
+        if (!canApplyChanges() || voiceStrip == null || formantPad == null) return
         if (!tuner.isCustom) {
             AudioEffectStore.shared().setAudioChangerType(AudioChangerType.NONE)
             voiceStrip.setSelected(VoiceChoice.Custom)
@@ -342,33 +348,45 @@ internal class VoiceLoungeAudioEffectView(context: Context) : FrameLayout(contex
 
     private data class EffectOption<T>(val value: T, @StringRes val titleRes: Int, @DrawableRes val iconRes: Int)
 
-    private class EffectCardStrip<T>(context: Context, options: List<EffectOption<T>>) : HorizontalScrollView(context) {
+    private class EffectCardStrip<T>(
+        context: Context,
+        options: List<EffectOption<T>>,
+        fillsWidth: Boolean = false,
+    ) : FrameLayout(context) {
         var onSelect: ((T) -> Unit)? = null
-        private val stack = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(
-                context.dp(EffectStyle.HORIZONTAL_INSET), context.dp(3), context.dp(EffectStyle.HORIZONTAL_INSET), 0
-            )
-        }
         private val cards: List<Pair<T, EffectCard>>
 
         init {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = OVER_SCROLL_NEVER
-            clipToPadding = false
-            clipChildren = false
-            addView(stack, ViewGroup.LayoutParams(WRAP, MATCH))
+            val inset = ScreenUtil.dip2px(EffectStyle.HORIZONTAL_INSET.toFloat())
+            val cardSize = ScreenUtil.dip2px(EffectStyle.CARD_SIZE.toFloat())
+            val gap = ScreenUtil.dip2px(7f)
+            val stack = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                isBaselineAligned = false
+                setPadding(inset, ScreenUtil.dip2px(3f), inset, 0)
+            }
+            if (fillsWidth) {
+                addView(stack, frameParams(MATCH, MATCH))
+            } else {
+                val scrollView = HorizontalScrollView(context).apply {
+                    isHorizontalScrollBarEnabled = false
+                    overScrollMode = OVER_SCROLL_NEVER
+                    clipToPadding = false
+                    clipChildren = false
+                    addView(stack, ViewGroup.LayoutParams(WRAP, MATCH))
+                }
+                addView(scrollView, frameParams(MATCH, MATCH))
+            }
             cards = options.mapIndexed { index, option ->
                 val card = EffectCard(context, context.getString(option.titleRes), option.iconRes)
                 card.setOnClickListener {
                     setSelected(option.value)
                     onSelect?.invoke(option.value)
                 }
-                val lp = LinearLayout.LayoutParams(context.dp(EffectStyle.CARD_SIZE), context.dp(EffectStyle.CARD_SIZE))
-                    .apply {
-                        if (index > 0) marginStart = context.dp(7)
-                    }
-                stack.addView(card, lp)
+                val start = if (index == 0) 0 else gap
+                val layout = if (fillsWidth) linearParams(0, cardSize, weight = 1f, start = start)
+                else linearParams(cardSize, cardSize, start = start)
+                stack.addView(card, layout)
                 option.value to card
             }
         }

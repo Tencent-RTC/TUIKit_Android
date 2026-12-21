@@ -1,6 +1,7 @@
 package com.trtc.uikit.livekit.voicelounge.living.seat
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -29,7 +30,7 @@ import com.trtc.uikit.livekit.voicelounge.frameParams
 import com.trtc.uikit.livekit.voicelounge.linearParams
 import com.trtc.uikit.livekit.voicelounge.living.VoiceLoungeLivingActions
 import com.trtc.uikit.livekit.voicelounge.living.VoiceLoungeRole
-import com.trtc.uikit.livekit.voicelounge.living.coguest.VoiceLoungeCoGuestStore.GuestStatus
+import com.trtc.uikit.livekit.voicelounge.living.voicechanger.VoiceFace
 import com.trtc.uikit.livekit.voicelounge.roundedDrawable
 import com.trtc.uikit.livekit.voicelounge.settings.VoiceLoungeSeatLayout
 import com.trtc.uikit.livekit.voicelounge.settings.topic.VoiceLoungeTopicPanel
@@ -50,11 +51,13 @@ internal class VoiceLoungeSeatAreaView(
     private val livingActions: VoiceLoungeLivingActions,
 ) : FrameLayout(context) {
     var onSendGift: ((userID: String, name: String) -> Unit)? = null
+    var onApplicationSeatTap: ((Int) -> Unit)? = null
+    var onSelfSeatTap: (() -> Unit)? = null
 
     private val topicPanel by lazy {
         VoiceLoungeTopicPanel(context).apply { onConfirm = { livingActions.changeTopic(it) } }
     }
-    private val seatInvitePanel by lazy { VoiceLoungeSeatInvitePanel(context, store.liveID, store.coGuest) }
+    private val seatInvitePanel by lazy { VoiceLoungeSeatInvitePanel(context, store) }
     private val seatUserPanel by lazy {
         VoiceLoungeSeatUserPanel(context, store).apply {
             onConfirm = { title, message, confirmTitle, action ->
@@ -66,6 +69,52 @@ internal class VoiceLoungeSeatAreaView(
     private var layout: VoiceLoungeSeatLayout? = null
     private var seats: List<VoiceLoungeSeat> = emptyList()
     private val seatItems = HashMap<Int, VoiceLoungeSeatView>()
+    private var hostAvatarOverride: Bitmap? = null
+    private var hostVoiceName: String? = null
+
+    /** 变声玩法：主播麦位头像随当前声音切换角色立绘 / 声纹封面（null 恢复真实头像）。 */
+    fun setHostAvatarOverride(image: Bitmap?) {
+        hostAvatarOverride = image
+        seatItems[0]?.setAvatarOverride(image)
+    }
+
+    /** 变声玩法：主播自己座位名字下方的变声名（null 恢复隐藏）。 */
+    fun setHostVoiceName(name: String?) {
+        hostVoiceName = name
+        seatItems[0]?.setVoiceName(name)
+        updateTopicTopMargin()
+    }
+
+    /** 主播变声名牌挂在名字下方，显示时话题栏让出名牌高度（2dp 间距 + 16dp 胶囊），避免重叠。 */
+    private fun topicTopMargin(): Int = dp(12) + if (hostVoiceName.isNullOrEmpty()) 0 else dp(18)
+
+    private fun updateTopicTopMargin() {
+        val params = topicBar.layoutParams as? LinearLayout.LayoutParams ?: return
+        val margin = topicTopMargin()
+        if (params.topMargin == margin) return
+        params.topMargin = margin
+        topicBar.layoutParams = params
+    }
+
+    private var selfAvatarOverride: Bitmap? = null
+
+    /** 变声玩法：麦上观众自己的麦位头像随当前声音切换角色立绘 / 声纹封面（null 恢复）。 */
+    fun setSelfAvatarOverride(image: Bitmap?) {
+        selfAvatarOverride = image
+        applySelfAvatarOverride()
+    }
+
+    private fun applySelfAvatarOverride() {
+        if (store.role != VoiceLoungeRole.AUDIENCE) return
+        val selfID = LoginStore.shared.loginState.loginUserInfo.value?.userID.orEmpty()
+        seats.forEach { seat ->
+            if (seat.index == 0) return@forEach
+            val mine = selfID.isNotEmpty() && seat.userID == selfID && seat.state == VoiceLoungeSeat.State.OCCUPIED
+            if (mine) seatItems[seat.index]?.setAvatarOverride(selfAvatarOverride)
+            // 变声名胶囊只属于主播麦位，观众麦位一律不显示。
+            seatItems[seat.index]?.setVoiceName(null)
+        }
+    }
 
     private val topicBar = FrameLayout(context)
     private val topicLabel = voiceLoungeText(
@@ -82,6 +131,28 @@ internal class VoiceLoungeSeatAreaView(
 
     val contentBottom: Int
         get() = if (layout == VoiceLoungeSeatLayout.ONE_V8X && oneV8xAreaHeight > 0) oneV8xAreaHeight else height
+
+    /** 第一排麦位锚点：网格布局取第一排观众麦位，双人布局取主播行；单列布局不设置。 */
+    private var firstRowAnchor: View? = null
+
+    /**
+     * 第一排麦位底部（本 View 坐标）；魔音卡浮窗挂在这条线下方。
+     * 单列布局（oneV8x）没有横向第二排，返回 -1 让宿主继续贴底栏。
+     */
+    val firstSeatRowBottom: Int
+        get() {
+            if (layout == VoiceLoungeSeatLayout.ONE_V8X) return -1
+            val anchor = firstRowAnchor ?: return -1
+            if (anchor.height <= 0) return -1
+            var y = anchor.bottom
+            var node: View = anchor
+            while (node.parent !== this) {
+                val up = node.parent as? View ?: return -1
+                y += up.top
+                node = up
+            }
+            return y
+        }
 
     fun updateColumnLimit(maxHeight: Int) {
         if (maxHeight == columnMaxHeight) return
@@ -121,6 +192,8 @@ internal class VoiceLoungeSeatAreaView(
         super.onAttachedToWindow()
         if (bag.isEmpty) {
             store.changes.subscribe { render() }.addTo(bag)
+            // 对端通过 barrage 广播变声角色，这里订阅后重渲染麦位。
+            store.coGuest.changes.subscribe { updateSeatContents() }.addTo(bag)
         }
         render()
     }
@@ -149,10 +222,11 @@ internal class VoiceLoungeSeatAreaView(
     }
 
     private fun tapSeatAsHost(seat: VoiceLoungeSeat) {
-        if (seat.role == VoiceLoungeSeat.Role.HOST) return
+        if (seat.isHostSeat) return
         when (seat.state) {
-            VoiceLoungeSeat.State.EMPTY, VoiceLoungeSeat.State.LOCKED -> seatInvitePanel.show(seat.index,
-                isLocked = seat.state == VoiceLoungeSeat.State.LOCKED, skin = store.skin)
+            VoiceLoungeSeat.State.EMPTY, VoiceLoungeSeat.State.LOCKED -> seatInvitePanel.show(
+                seat.index, isLocked = seat.state == VoiceLoungeSeat.State.LOCKED, skin = store.skin
+            )
 
             VoiceLoungeSeat.State.OCCUPIED -> if (seat.userID != selfUserID) seatUserPanel.show(seat)
         }
@@ -160,9 +234,13 @@ internal class VoiceLoungeSeatAreaView(
 
     private fun tapSeatAsAudience(seat: VoiceLoungeSeat) {
         val coGuest = store.coGuest
+        if (!coGuest.isOnSeat && coGuest.audienceSentApplicationSeatIndex != null) {
+            onApplicationSeatTap?.invoke(seat.index)
+            return
+        }
         when (seat.state) {
             VoiceLoungeSeat.State.OCCUPIED -> when {
-                seat.userID == selfUserID && coGuest.guestStatus == GuestStatus.ON_SEAT -> store.promptLeave()
+                seat.userID == selfUserID && coGuest.isOnSeat -> onSelfSeatTap?.invoke()
                 seat.userID.isNotEmpty() -> onSendGift?.invoke(seat.userID, seat.name)
             }
 
@@ -171,19 +249,7 @@ internal class VoiceLoungeSeatAreaView(
             )
 
             VoiceLoungeSeat.State.EMPTY -> {
-                if (seat.role == VoiceLoungeSeat.Role.HOST || coGuest.promptPendingInvitation()) return
-                when (coGuest.guestStatus) {
-                    GuestStatus.IDLE -> coGuest.apply(seat.index)
-                    GuestStatus.APPLYING -> if (seat.index == coGuest.appliedSeatIndex) {
-                        store.promptCancelApplication()
-                    } else {
-                        coGuest.switchApplication(seat.index)
-                    }
-
-                    GuestStatus.ON_SEAT -> LiveToast.show(
-                        context, vlString(R.string.livekit_player_coguest_error_already_on_seat)
-                    )
-                }
+                if (!seat.isHostSeat) onApplicationSeatTap?.invoke(seat.index)
             }
         }
     }
@@ -225,14 +291,28 @@ internal class VoiceLoungeSeatAreaView(
         hostHalo.visibility = View.GONE
         featuredHostHalo.visibility = View.GONE
         columnView = null
+        firstRowAnchor = null
         oneV8xAreaHeight = 0
 
         for (seat in seats) {
-            val isColumn = layout == VoiceLoungeSeatLayout.ONE_V8X && seat.role == VoiceLoungeSeat.Role.GUEST
+            val isColumn = layout == VoiceLoungeSeatLayout.ONE_V8X && !seat.isHostSeat
+            val isSpotlightSeat = seat.index == layout.headlinerSeatIndex
             val item = VoiceLoungeSeatView(
                 context,
-                avatarSize = seatAvatarSize(seat.role, layout),
-                emptyTitle = emptyTitle(seat.role),
+                avatarSize = when {
+                    layout == VoiceLoungeSeatLayout.DUO -> DUO_AVATAR
+                    isColumn -> COLUMN_AVATAR
+                    seat.isHostSeat || isSpotlightSeat -> VoiceLoungeSeatStyle.FOCUS_AVATAR
+                    else -> VoiceLoungeSeatStyle.GUEST_AVATAR
+                },
+                emptyTitle = context.getString(
+                    when {
+                        seat.isHostSeat -> R.string.livekit_voicelounge_seat_host
+                        isSpotlightSeat -> R.string.livekit_voicelounge_layout_featured_host
+                        store.role == VoiceLoungeRole.HOST -> R.string.livekit_voicelounge_seat_invite
+                        else -> R.string.livekit_voicelounge_seat_join
+                    },
+                ),
                 nameGap = if (isColumn) 0f else VoiceLoungeSeatView.DEFAULT_NAME_GAP,
                 showsWave = !hasHalo(seat.index),
             )
@@ -240,38 +320,48 @@ internal class VoiceLoungeSeatAreaView(
             seatItems[seat.index] = item
         }
         when (layout) {
-            VoiceLoungeSeatLayout.ONE_V8 -> layoutFocusGrid(featuredHost = false)
-            VoiceLoungeSeatLayout.TWO_V8 -> layoutFocusGrid(featuredHost = true)
+            VoiceLoungeSeatLayout.ONE_V8, VoiceLoungeSeatLayout.TWO_V8 -> layoutFocusGrid(layout.headlinerSeatIndex)
             VoiceLoungeSeatLayout.ONE_V8X -> layoutOneV8x()
             VoiceLoungeSeatLayout.DUO -> layoutDuo()
         }
         updateSeatContents()
     }
 
-    private fun updateSeatContents() = seats.forEach { seatItems[it.index]?.configure(it) }
-
-    private fun seatAvatarSize(role: VoiceLoungeSeat.Role, layout: VoiceLoungeSeatLayout): Float = when {
-        layout == VoiceLoungeSeatLayout.DUO && role != VoiceLoungeSeat.Role.FEATURED_HOST -> DUO_AVATAR
-        layout == VoiceLoungeSeatLayout.ONE_V8X && role == VoiceLoungeSeat.Role.GUEST -> COLUMN_AVATAR
-        role == VoiceLoungeSeat.Role.HOST || role == VoiceLoungeSeat.Role.FEATURED_HOST -> VoiceLoungeSeatStyle.FOCUS_AVATAR
-        else -> VoiceLoungeSeatStyle.GUEST_AVATAR
+    private fun updateSeatContents() {
+        val ringColor = store.skin.mid
+        seats.forEach { seat ->
+            seatItems[seat.index]?.let { item ->
+                item.setVoiceOverrideRingColor(ringColor)
+                item.configure(seat)
+            }
+        }
+        // 先铺一层对端广播的变声立绘，再让本端的 host / self 覆盖兜底，保持本端即时响应。
+        applyPeerVoiceOverrides()
+        hostAvatarOverride?.let { seatItems[0]?.setAvatarOverride(it) }
+        seatItems[0]?.setVoiceName(hostVoiceName)
+        applySelfAvatarOverride()
     }
 
-    private fun emptyTitle(role: VoiceLoungeSeat.Role): String = context.getString(
-        when (role) {
-            VoiceLoungeSeat.Role.HOST -> R.string.livekit_voicelounge_seat_host
-            VoiceLoungeSeat.Role.FEATURED_HOST -> R.string.livekit_voicelounge_layout_featured_host
-            VoiceLoungeSeat.Role.GUEST -> if (store.role == VoiceLoungeRole.HOST) R.string.livekit_voicelounge_seat_invite
-            else R.string.livekit_voicelounge_seat_join
-        },
-    )
+    private fun applyPeerVoiceOverrides() {
+        val selfID = LoginStore.shared.loginState.loginUserInfo.value?.userID.orEmpty()
+        val avatarKeysByUserID = store.coGuest.voiceAvatar
+        seats.forEach { seat ->
+            if (seat.state != VoiceLoungeSeat.State.OCCUPIED || seat.userID.isEmpty()) {
+                seatItems[seat.index]?.setAvatarOverride(null)
+                return@forEach
+            }
+            // 本端自己仍由 hostAvatarOverride / selfAvatarOverride 决定，这里不覆盖避免闪一下。
+            if (seat.userID == selfID) return@forEach
+            seatItems[seat.index]?.setAvatarOverride(VoiceFace.avatar(context, avatarKeysByUserID[seat.userID]))
+        }
+    }
 
     private val focusWidth: Int get() = dp(VoiceLoungeSeatStyle.FOCUS_AVATAR + 16)
 
     private fun focusHeight(avatar: Float = VoiceLoungeSeatStyle.FOCUS_AVATAR): Int =
         VoiceLoungeSeatView.height(context, avatar)
 
-    private fun layoutFocusGrid(featuredHost: Boolean) {
+    private fun layoutFocusGrid(headlinerSeatIndex: Int?) {
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
@@ -279,29 +369,30 @@ internal class VoiceLoungeSeatAreaView(
         addView(column, frameParams(MATCH, WRAP))
 
         val topRow = FrameLayout(context).apply { clipChildren = false }
-        val host = seatItems[0] ?: return
+        val host = seatItems[VoiceLoungeSeatTemplate.HOST_SEAT_INDEX] ?: return
         val focusHeight = focusHeight()
         column.addView(topRow, linearParams(MATCH, focusHeight))
-        if (featuredHost) {
-            val mate = seatItems[1] ?: return
+        if (headlinerSeatIndex != null) {
+            val spotlightSeat = seatItems[headlinerSeatIndex] ?: return
             topRow.addView(host, frameParams(focusWidth, focusHeight, Gravity.CENTER_VERTICAL, start = dp(6)))
             topRow.addView(
-                mate, frameParams(focusWidth, focusHeight, Gravity.CENTER_VERTICAL or Gravity.END, end = dp(6))
+                spotlightSeat, frameParams(focusWidth, focusHeight, Gravity.CENTER_VERTICAL or Gravity.END, end = dp(6))
             )
         } else {
             topRow.addView(host, frameParams(focusWidth, focusHeight, Gravity.CENTER))
         }
 
-        column.addView(topicBar, linearParams(MATCH, WRAP, top = dp(12)))
+        column.addView(topicBar, linearParams(MATCH, WRAP, top = topicTopMargin()))
 
         val rowHeight = VoiceLoungeSeatView.height(context, VoiceLoungeSeatStyle.GUEST_AVATAR)
-        val guestStart = if (featuredHost) 2 else 1
+        val guestStart = (headlinerSeatIndex ?: VoiceLoungeSeatTemplate.HOST_SEAT_INDEX) + 1
         for (row in 0 until 2) {
             val rowView = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 clipChildren = false
             }
             column.addView(rowView, linearParams(MATCH, rowHeight, top = if (row == 0) dp(14) else dp(ROW_GAP)))
+            if (row == 0) firstRowAnchor = rowView
             for (col in 0 until 4) {
                 val item = seatItems[guestStart + row * 4 + col]
                 rowView.addView(item ?: View(context), linearParams(0, rowHeight, 1f))
@@ -376,6 +467,7 @@ internal class VoiceLoungeSeatAreaView(
 
         addView(host, frameParams(itemWidth, itemHeight, Gravity.TOP or Gravity.CENTER_HORIZONTAL, top = top))
         host.translationX = -offset
+        firstRowAnchor = host
         addView(mate, frameParams(itemWidth, itemHeight, Gravity.TOP or Gravity.CENTER_HORIZONTAL, top = top))
         mate.translationX = offset
 

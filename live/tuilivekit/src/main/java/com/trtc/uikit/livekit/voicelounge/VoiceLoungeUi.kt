@@ -2,7 +2,6 @@ package com.trtc.uikit.livekit.voicelounge
 
 import android.content.Context
 import android.graphics.Color
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
@@ -21,7 +20,7 @@ import com.trtc.uikit.livekit.common.theme.LiveTheme
 import java.io.Closeable
 import kotlin.math.roundToInt
 
-internal class VoiceLoungeSignal {
+internal class VoiceLoungeCallbackList {
     private val listeners = LinkedHashMap<Int, () -> Unit>()
     private var nextID = 0
 
@@ -113,15 +112,6 @@ internal fun rgb(red: Float, green: Float, blue: Float, alpha: Float = 1f): Int 
 )
 
 @ColorInt
-internal fun lightenColor(@ColorInt color: Int, saturationDelta: Float, brightnessDelta: Float): Int {
-    val hsv = FloatArray(3)
-    Color.colorToHSV(color, hsv)
-    hsv[1] = (hsv[1] - saturationDelta).coerceAtLeast(0f)
-    hsv[2] = (hsv[2] + brightnessDelta).coerceAtMost(1f)
-    return Color.HSVToColor(hsv)
-}
-
-@ColorInt
 internal fun whiteAlpha(alpha: Float): Int = Color.WHITE.withAlpha(alpha)
 
 @ColorInt
@@ -155,11 +145,6 @@ internal fun gradientDrawable(
     orientation: GradientDrawable.Orientation = GradientDrawable.Orientation.LEFT_RIGHT,
 ): GradientDrawable = GradientDrawable(orientation, colors).apply { cornerRadius = radius }
 
-internal fun TextView.applyFont(sizeSp: Float, semibold: Boolean = false) {
-    setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp - 3f)
-    typeface = Typeface.create(if (semibold) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
-}
-
 internal object VoiceLoungeFont {
     /** Size offset applied to every text on the living page. */
     const val LIVING_OFFSET = -1f
@@ -189,22 +174,6 @@ internal fun voiceLoungeText(
     this.gravity = gravity
     setTextSize(TypedValue.COMPLEX_UNIT_SP, VoiceLoungeFont.size(role.sizeSp) + sizeOffset)
     if (text != null) this.text = text
-}
-
-internal fun liveText(
-    context: Context,
-    role: LiveTheme.TextRole,
-    tone: LiveTheme.TextTone = LiveTheme.TextTone.PRIMARY,
-    gravity: Int = Gravity.START or Gravity.CENTER_VERTICAL,
-    emphasized: Boolean = false,
-    sizeOffset: Float = 0f,
-): LiveText = LiveText(context).apply {
-    this.role = role
-    this.tone = tone
-    isEmphasized = emphasized
-    includeFontPadding = false
-    this.gravity = gravity
-    if (sizeOffset != 0f) setTextSize(TypedValue.COMPLEX_UNIT_SP, role.sizeSp + sizeOffset)
 }
 
 internal fun TextView.singleLineEnd() {
@@ -258,10 +227,6 @@ internal fun View.setPressAlpha(pressedAlpha: Float = 0.7f) {
     }
 }
 
-internal fun View.onClick(action: () -> Unit) {
-    setOnClickListener { action() }
-}
-
 internal fun View.clipRounded(radius: Float) {
     outlineProvider = object : android.view.ViewOutlineProvider() {
         override fun getOutline(view: View, outline: android.graphics.Outline) {
@@ -279,15 +244,6 @@ internal fun View.clipOval() {
     }
     clipToOutline = true
 }
-
-internal val String.graphemeCount: Int
-    get() {
-        if (isEmpty()) return 0
-        val iterator = java.text.BreakIterator.getCharacterInstance().apply { setText(this@graphemeCount) }
-        var count = 0
-        while (iterator.next() != java.text.BreakIterator.DONE) count++
-        return count
-    }
 
 internal fun android.widget.ImageView.tint(@ColorInt color: Int?) {
     imageTintList = color?.let { android.content.res.ColorStateList.valueOf(it) }
@@ -337,31 +293,4 @@ internal fun android.widget.ImageView.loadUrl(
 internal fun android.widget.ImageView.clearImage() {
     runCatching { com.bumptech.glide.Glide.with(this).clear(this) }
     setImageDrawable(null)
-}
-
-@ColorInt
-internal fun placeholderColor(name: String, palette: List<Int>): Int =
-    palette[Math.floorMod(name.hashCode(), maxOf(1, palette.size))]
-
-internal class CenteredImageSpan(drawable: android.graphics.drawable.Drawable) :
-    android.text.style.ImageSpan(drawable) {
-    override fun draw(
-        canvas: android.graphics.Canvas,
-        text: CharSequence?,
-        start: Int,
-        end: Int,
-        x: Float,
-        top: Int,
-        y: Int,
-        bottom: Int,
-        paint: android.graphics.Paint,
-    ) {
-        val d = drawable
-        val fm = paint.fontMetricsInt
-        val transY = y + (fm.descent + fm.ascent) / 2 - d.bounds.height() / 2
-        canvas.save()
-        canvas.translate(x, transY.toFloat())
-        d.draw(canvas)
-        canvas.restore()
-    }
 }

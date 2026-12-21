@@ -8,10 +8,17 @@ import com.trtc.uikit.livekit.voicelounge.dp
 import com.trtc.uikit.livekit.voicelounge.frameParams
 import com.trtc.uikit.livekit.voicelounge.settings.theme.VoiceLoungeSkin
 
-internal class VoiceLoungeAudioEffectPanel(context: Context) : BottomSheetView(context) {
+internal class VoiceLoungeAudioEffectPanel(context: Context, showsVoiceChanger: Boolean = true) :
+    BottomSheetView(context) {
     var onSetCaptureVolume: ((Int) -> Unit)? = null
 
-    private val audioEffectView = VoiceLoungeAudioEffectView(context)
+    private val audioEffectView = VoiceLoungeAudioEffectView(context, showsVoiceChanger)
+    var canEditAudioEffects: (() -> Boolean)?
+        get() = audioEffectView.canEditAudioEffects
+        set(value) {
+            audioEffectView.canEditAudioEffects = value
+        }
+
     private var pendingSkin: VoiceLoungeSkin = VoiceLoungeSkin.defaultSkin
 
     override val sheetHeight: Int

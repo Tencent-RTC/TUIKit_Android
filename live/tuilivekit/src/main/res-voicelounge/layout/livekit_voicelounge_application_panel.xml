@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:paddingStart="18dp"
+    android:paddingTop="34dp"
+    android:paddingEnd="18dp"
+    android:paddingBottom="24dp">
+
+    <FrameLayout
+        android:layout_width="108dp"
+        android:layout_height="60dp">
+
+        <FrameLayout
+            android:id="@+id/livekit_voicelounge_application_host_ring"
+            android:layout_width="60dp"
+            android:layout_height="60dp"
+            android:layout_gravity="left"
+            android:padding="3dp">
+
+            <ImageView
+                android:id="@+id/livekit_voicelounge_application_host_avatar"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="centerCrop" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/livekit_voicelounge_application_self_ring"
+            android:layout_width="60dp"
+            android:layout_height="60dp"
+            android:layout_gravity="right"
+            android:padding="3dp">
+
+            <ImageView
+                android:id="@+id/livekit_voicelounge_application_self_avatar"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="centerCrop" />
+        </FrameLayout>
+    </FrameLayout>
+
+    <com.trtc.uikit.livekit.common.theme.LiveText
+        android:id="@+id/livekit_voicelounge_application_action"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="22dp"
+        android:gravity="center"
+        android:minHeight="48dp"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="8dp" />
+</LinearLayout>

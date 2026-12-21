@@ -22,6 +22,7 @@
     <string name="livekit_voicelounge_audience_muted_toast">%1$s muted</string>
     <string name="livekit_voicelounge_audience_unmuted_toast">%1$s unmuted</string>
     <string name="livekit_voicelounge_audio_title">Audio Effects</string>
+    <string name="livekit_voicelounge_audio_join_seat_first">Join the mic to adjust audio effects</string>
     <string name="livekit_voicelounge_bg_aurora">Aurora Ridge</string>
     <string name="livekit_voicelounge_bg_cyberpunk">Neon Street</string>
     <string name="livekit_voicelounge_bg_moonlit">Moonlit Tide</string>
@@ -68,6 +69,9 @@
     <string name="livekit_voicelounge_comic_kick">Remove from Mic</string>
     <string name="livekit_voicelounge_comic_kicked_off">You have been removed from the mic</string>
     <string name="livekit_voicelounge_comic_applying_cancel">Cancel</string>
+    <string name="livekit_voicelounge_comic_application_start">Start Voice Co-Hosting</string>
+    <string name="livekit_voicelounge_comic_application_cancel">Cancel Request</string>
+    <string name="livekit_voicelounge_self_seat_leave">Leave</string>
     <string name="livekit_voicelounge_comic_applying_title">Start voice co-host?</string>
     <string name="livekit_voicelounge_comic_leave_title">Leave voice co-host?</string>
     <string name="livekit_voicelounge_comic_leave_confirm">Confirm</string>
@@ -124,6 +128,7 @@
     <string name="livekit_voicelounge_room_like_stat">%1$s likes</string>
     <string name="livekit_voicelounge_room_loading_name">Loading…</string>
     <string name="livekit_voicelounge_room_more">More</string>
+    <string name="livekit_voicelounge_room_gift">Gift</string>
     <string name="livekit_voicelounge_room_plaza">Live Status</string>
     <string name="livekit_voicelounge_seat_admin_badge">Admin</string>
     <string name="livekit_voicelounge_seat_host">Host</string>
@@ -177,6 +182,10 @@
     <string name="livekit_voicelounge_living_layout_setting">Layout</string>
     <string name="livekit_voicelounge_seat_status_on_mic">On mic</string>
     <string name="livekit_voicelounge_seat_seat_meta">Seat %1$d · %2$s</string>
+    <string name="livekit_voicelounge_seat_move_title">Move to this seat (%1$d)</string>
+    <string name="livekit_voicelounge_seat_move">Move</string>
+    <string name="livekit_voicelounge_seat_move_source">Seat %1$d</string>
+    <string name="livekit_voicelounge_seat_move_accessibility">Move %1$s to seat %2$d</string>
     <string name="livekit_voicelounge_seat_empty_seat">Empty seat</string>
     <string name="livekit_voicelounge_seat_locked_seat">Locked</string>
     <string name="livekit_voicelounge_seat_badge_admin">Admin</string>
@@ -209,4 +218,66 @@
     <string name="livekit_voicelounge_audio_pad_high">Sharp</string>
     <string name="livekit_voicelounge_audio_pad_bright">Bright</string>
     <string name="livekit_voicelounge_audio_pad_thick">Thick</string>
+
+    <!-- Voice changer (Cover Flow scheme) -->
+    <string name="livekit_voicelounge_voice_change">Voice</string>
+    <string name="livekit_voicelounge_voice_unsupported">Voice changing is not supported on this device</string>
+    <string name="livekit_voicelounge_voice_hide_unsupported">Don’t show again</string>
+    <string name="livekit_voicelounge_voice_unsupported_ack">Got it</string>
+    <string name="livekit_voicelounge_voice_download_progress">Downloading %1$d%%</string>
+    <string name="livekit_voicelounge_voice_download_failed">Download failed. Check your network settings.</string>
+    <string name="livekit_voicelounge_voice_use_selected">Use this voice</string>
+    <string name="livekit_voicelounge_voice_hold_to_preview">Hold to preview</string>
+    <string name="livekit_voicelounge_voice_release_to_preview">Release to preview</string>
+    <string name="livekit_voicelounge_voice_in_use">In use</string>
+    <string name="livekit_voicelounge_voice_restore_original">Restore original</string>
+    <string name="livekit_voicelounge_voice_current_original">Using original voice</string>
+    <string name="livekit_voicelounge_voice_previewing">Previewing</string>
+    <string name="livekit_voicelounge_voice_trial_continue">Subscribe to keep using</string>
+    <string name="livekit_voicelounge_voice_card_active">The voice card is active and cannot be canceled. You can switch your voice once it ends.</string>
+    <string name="livekit_voicelounge_more_sound_group">Sound</string>
+    <string name="livekit_voicelounge_more_interact_group">Interactive</string>
+    <string name="livekit_voicelounge_gift_settings_title">Gift Settings</string>
+    <string name="livekit_voicelounge_gift_settings_voice_cards">Enable Voice Cards</string>
+    <string name="livekit_voicelounge_gift_settings_fullscreen">Enable Fullscreen Effects</string>
+
+    <!-- Magic voice cards -->
+    <string name="livekit_voicelounge_card_reception_paused">Host paused</string>
+    <string name="livekit_voicelounge_card_reception_on">Receiving voice cards</string>
+    <string name="livekit_voicelounge_card_reception_off">Voice card reception paused</string>
+    <string name="livekit_voicelounge_card_stopped">The host has stopped receiving voice cards</string>
+    <string name="livekit_voicelounge_card_send_wait">All voice cards will finish in %1$d seconds. Try again then.</string>
+    <string name="livekit_voicelounge_card_room_syncing">Room information is syncing. Please try again shortly.</string>
+    <string name="livekit_voicelounge_card_host_only">Voice cards can only be sent to the host</string>
+    <string name="livekit_voicelounge_card_reception_timeout">Could not confirm the change. Please try again shortly.</string>
+    <string name="livekit_voicelounge_card_enable_confirm_title">Enable Voice Cards</string>
+    <string name="livekit_voicelounge_card_enable_confirm_message">When you receive a voice-changing gift, your voice will temporarily change to the matching voice for everyone to hear.</string>
+    <string name="livekit_voicelounge_card_enable_confirm_ok">Enable</string>
+    <string name="livekit_voicelounge_card_disable_confirm_title">Disable Voice Cards</string>
+    <string name="livekit_voicelounge_card_disable_confirm_message">Once disabled, viewers can no longer send you voice-changing gifts.</string>
+    <string name="livekit_voicelounge_card_disable_confirm_ok">Disable</string>
+    <string name="livekit_voicelounge_card_living">You are now \"%1$s\"</string>
+    <string name="livekit_voicelounge_card_from">Voice card from %1$s</string>
+    <string name="livekit_voicelounge_card_next">Next %1$s · from %2$s</string>
+    <string name="livekit_voicelounge_card_hint">Speak and you sound like %1$s · original voice returns after</string>
+    <string name="livekit_voicelounge_card_notice_start">Sent a \"%1$s\" voice card, host voice changes for %2$d s!</string>
+    <string name="livekit_voicelounge_card_notice_queue">Sent a \"%1$s\" voice card, number %2$d in queue</string>
+    <string name="livekit_voicelounge_card_end">\"%1$s\" voice card ended, host voice restored</string>
+    <string name="livekit_voicelounge_card_tab">Voice cards</string>
+    <string name="livekit_voicelounge_card_hot">Hot</string>
+    <string name="livekit_voicelounge_card_trial">Preview</string>
+    <string name="livekit_voicelounge_card_trial_stop">Stop</string>
+    <string name="livekit_voicelounge_card_send">Send</string>
+    <string name="livekit_voicelounge_card_queue_button">Queue</string>
+    <string name="livekit_voicelounge_card_effect_self">Your voice becomes \"%1$s\"</string>
+    <string name="livekit_voicelounge_card_effect_others">Host voice becomes \"%1$s\"</string>
+    <string name="livekit_voicelounge_card_effect_tip_self">%1$d s · try speaking now</string>
+    <string name="livekit_voicelounge_card_effect_tip_others">%1$d s · waiting for the host</string>
+    <string name="livekit_voicelounge_card_effect_sender">%1$s sent %2$s</string>
+    <string name="livekit_voicelounge_card_effect_sender_self">You sent %1$s</string>
+    <string name="livekit_voicelounge_card_queue">\"%1$s\" in queue</string>
+    <string name="livekit_voicelounge_card_queue_self">#%1$d · you turn into it in about %2$d s</string>
+    <string name="livekit_voicelounge_card_queue_others">#%1$d · host turns into it in about %2$d s</string>
+    <string name="livekit_voicelounge_card_tag">Voice card</string>
+    <string name="livekit_voicelounge_card_tag_premium">Voice card · Supreme</string>
 </resources>

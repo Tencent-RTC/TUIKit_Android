@@ -3,7 +3,7 @@ package com.trtc.uikit.livekit.voicelounge.settings
 import android.content.Context
 import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.common.LiveKitResources
-import com.trtc.uikit.livekit.voicelounge.VoiceLoungeSignal
+import com.trtc.uikit.livekit.voicelounge.VoiceLoungeCallbackList
 import com.trtc.uikit.livekit.voicelounge.living.VoiceLoungeRole
 import com.trtc.uikit.livekit.voicelounge.settings.theme.VoiceLoungeBackground
 import com.trtc.uikit.livekit.voicelounge.settings.theme.VoiceLoungeSkin
@@ -13,7 +13,7 @@ import io.trtc.tuikit.atomicxcore.api.live.LiveUserInfo
 import io.trtc.tuikit.atomicxcore.api.login.LoginStore
 
 internal class VoiceLoungeSettings(private val role: VoiceLoungeRole) {
-    val changes = VoiceLoungeSignal()
+    val changes = VoiceLoungeCallbackList()
 
     var config = VoiceLoungeConfig()
         set(value) {
@@ -77,7 +77,7 @@ internal data class VoiceLoungeConfig(
             seatLayout = metaData[META_LAYOUT]?.let(VoiceLoungeSeatLayout::fromRawValue) ?: defaults.seatLayout,
             background = metaData[META_BACKGROUND]?.let(VoiceLoungeBackground::background) ?: defaults.background,
             skin = metaData[META_SKIN]?.let(VoiceLoungeSkin::skin) ?: defaults.skin,
-            topic = metaData[META_TOPIC] ?: defaults.topic,
+            topic = topicFromMeta(metaData) ?: defaults.topic,
         )
     }
 
@@ -92,7 +92,9 @@ internal data class VoiceLoungeConfig(
 
         fun hasMeta(metaData: Map<String, String>): Boolean = metaKeys.any { metaData[it] != null }
 
-        fun hasTopicMeta(metaData: Map<String, String>): Boolean = metaData[META_TOPIC] != null
+        fun hasTopicMeta(metaData: Map<String, String>): Boolean = topicFromMeta(metaData) != null
+
+        fun topicFromMeta(metaData: Map<String, String>): String? = metaData[META_TOPIC]
 
         fun defaultTopic(): String = vlString(R.string.livekit_voicelounge_topic_default)
 

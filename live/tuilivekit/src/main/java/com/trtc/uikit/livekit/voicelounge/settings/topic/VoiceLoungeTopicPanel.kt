@@ -2,9 +2,11 @@ package com.trtc.uikit.livekit.voicelounge.settings.topic
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Typeface
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -21,12 +23,9 @@ import com.trtc.uikit.livekit.common.theme.LiveTheme
 import com.trtc.uikit.livekit.common.theme.ScreenUtil
 import com.trtc.uikit.livekit.voicelounge.MATCH
 import com.trtc.uikit.livekit.voicelounge.WRAP
-import com.trtc.uikit.livekit.voicelounge.applyFont
 import com.trtc.uikit.livekit.voicelounge.dp
 import com.trtc.uikit.livekit.voicelounge.frameParams
-import com.trtc.uikit.livekit.voicelounge.graphemeCount
 import com.trtc.uikit.livekit.voicelounge.linearParams
-import com.trtc.uikit.livekit.voicelounge.onClick
 import com.trtc.uikit.livekit.voicelounge.roundedDrawable
 import com.trtc.uikit.livekit.voicelounge.settings.theme.VoiceLoungeColor
 import com.trtc.uikit.livekit.voicelounge.settings.theme.VoiceLoungeSkin
@@ -86,7 +85,7 @@ internal class VoiceLoungeTopicPanel(context: Context) : BottomSheetView(context
 
         topics.forEach { topic ->
             val row = TopicRow(context, topic)
-            row.onClick { selectTopic(topic.text) }
+            row.setOnClickListener { selectTopic(topic.text) }
             listStack.addView(row, linearParams(MATCH, context.dp(56), bottom = context.dp(10)))
             rows.add(row)
         }
@@ -149,7 +148,7 @@ internal class VoiceLoungeTopicPanel(context: Context) : BottomSheetView(context
             hideKeyboard(view)
             true
         }
-        confirmButton.onClick { tapConfirm() }
+        confirmButton.setOnClickListener { tapConfirm() }
     }
 
     override fun sheetWillDismiss() {
@@ -181,6 +180,15 @@ internal class VoiceLoungeTopicPanel(context: Context) : BottomSheetView(context
     }
 
     private val currentTopic: String get() = inputField.text?.toString().orEmpty().trim()
+
+    private val String.graphemeCount: Int
+        get() {
+            if (isEmpty()) return 0
+            val iterator = java.text.BreakIterator.getCharacterInstance().apply { setText(this@graphemeCount) }
+            var count = 0
+            while (iterator.next() != java.text.BreakIterator.DONE) count++
+            return count
+        }
 
     private val isOverLimit: Boolean get() = currentTopic.graphemeCount > MAX_LENGTH
 
@@ -218,6 +226,11 @@ internal class VoiceLoungeTopicPanel(context: Context) : BottomSheetView(context
     companion object {
         const val MAX_LENGTH = 40
     }
+}
+
+private fun TextView.applyFont(sizeSp: Float, semibold: Boolean = false) {
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp - 3f)
+    typeface = Typeface.create(if (semibold) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
 }
 
 private class TopicRow(context: Context, topic: VoiceLoungeTopic) : FrameLayout(context) {

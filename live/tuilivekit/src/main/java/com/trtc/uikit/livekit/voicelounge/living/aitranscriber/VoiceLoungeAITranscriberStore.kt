@@ -3,7 +3,7 @@ package com.trtc.uikit.livekit.voicelounge.living.aitranscriber
 import com.trtc.uikit.livekit.common.log.LiveKitLog
 import com.trtc.uikit.livekit.voicelounge.VoiceLoungeBag
 import com.trtc.uikit.livekit.voicelounge.VoiceLoungeMain
-import com.trtc.uikit.livekit.voicelounge.VoiceLoungeSignal
+import com.trtc.uikit.livekit.voicelounge.VoiceLoungeCallbackList
 import com.trtc.uikit.livekit.voicelounge.addTo
 import com.trtc.uikit.livekit.voicelounge.settings.VoiceLoungeSettings
 import com.trtc.uikit.livekit.voicelounge.settings.VoiceLoungeTranscriberScale
@@ -32,7 +32,7 @@ internal class VoiceLoungeAITranscriberStore(
         val updatedAtMillis: Long,
     )
 
-    val changes = VoiceLoungeSignal()
+    val changes = VoiceLoungeCallbackList()
 
     var lines: List<Line> = emptyList()
         private set

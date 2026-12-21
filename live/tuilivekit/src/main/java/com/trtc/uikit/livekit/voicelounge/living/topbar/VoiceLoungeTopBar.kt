@@ -29,7 +29,6 @@ import com.trtc.uikit.livekit.voicelounge.addTo
 import com.trtc.uikit.livekit.voicelounge.clipOval
 import com.trtc.uikit.livekit.voicelounge.dp
 import com.trtc.uikit.livekit.voicelounge.frameParams
-import com.trtc.uikit.livekit.voicelounge.lightenColor
 import com.trtc.uikit.livekit.voicelounge.linearParams
 import com.trtc.uikit.livekit.voicelounge.living.VoiceLoungeLiveClock
 import com.trtc.uikit.livekit.voicelounge.living.VoiceLoungeRole
@@ -374,7 +373,11 @@ internal class VoiceLoungeTopBar(
 
         fun applySkin(color: Int) {
             background = roundedDrawable(color.withAlpha(0.26f), dp(13).toFloat())
-            val text = lightenColor(color, 0.3f, 0.35f)
+            val hsv = FloatArray(3)
+            Color.colorToHSV(color, hsv)
+            hsv[1] = (hsv[1] - 0.3f).coerceAtLeast(0f)
+            hsv[2] = (hsv[2] + 0.35f).coerceAtMost(1f)
+            val text = Color.HSVToColor(hsv)
             titleLabel.setTextColor(text)
             chevron.tint(text)
         }

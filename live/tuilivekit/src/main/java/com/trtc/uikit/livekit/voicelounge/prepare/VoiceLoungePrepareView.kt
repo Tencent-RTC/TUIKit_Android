@@ -3,7 +3,6 @@ package com.trtc.uikit.livekit.voicelounge.prepare
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.LayerDrawable
 import android.os.Build
 import android.view.Gravity
 import android.view.View
@@ -418,14 +417,10 @@ internal class VoiceLoungePrepareView(context: Context) : FrameLayout(context) {
     private class StartLiveButton(context: Context) : FrameLayout(context) {
         private val dotView = View(context)
         private val titleLabel = voiceLoungeText(context, LiveTheme.TextRole.DIALOG_TITLE, gravity = Gravity.CENTER)
-        private val border = GradientDrawable().apply { orientation = GradientDrawable.Orientation.BL_TR }
-        private val inner = GradientDrawable().apply { orientation = GradientDrawable.Orientation.BL_TR }
+        private val fill = GradientDrawable().apply { orientation = GradientDrawable.Orientation.BL_TR }
 
         init {
-            background = LayerDrawable(arrayOf(border, inner)).apply {
-                val inset = context.dp(1)
-                setLayerInset(1, inset, inset, inset, inset)
-            }
+            background = fill
             elevation = context.dp(14).toFloat()
             dotView.background = ovalDrawable(android.graphics.Color.WHITE)
             dotView.elevation = context.dp(4).toFloat()
@@ -450,8 +445,7 @@ internal class VoiceLoungePrepareView(context: Context) : FrameLayout(context) {
         }
 
         fun applySkin(skin: VoiceLoungeSkin) {
-            border.colors = intArrayOf(skin.deep, skin.mid)
-            inner.colors = intArrayOf(skin.deep, skin.mid, skin.light)
+            fill.colors = intArrayOf(skin.deep, skin.mid, skin.light)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 outlineSpotShadowColor = skin.deep
                 outlineAmbientShadowColor = skin.deep
@@ -460,8 +454,7 @@ internal class VoiceLoungePrepareView(context: Context) : FrameLayout(context) {
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
             super.onSizeChanged(w, h, oldw, oldh)
-            border.cornerRadius = h / 2f
-            inner.cornerRadius = maxOf(0f, (h - context.dp(2)) / 2f)
+            fill.cornerRadius = h / 2f
         }
     }
 

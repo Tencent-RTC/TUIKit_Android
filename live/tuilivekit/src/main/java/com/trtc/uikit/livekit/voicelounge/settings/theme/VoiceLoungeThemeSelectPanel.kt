@@ -19,7 +19,6 @@ import com.trtc.uikit.livekit.voicelounge.clipRounded
 import com.trtc.uikit.livekit.voicelounge.dp
 import com.trtc.uikit.livekit.voicelounge.frameParams
 import com.trtc.uikit.livekit.voicelounge.linearParams
-import com.trtc.uikit.livekit.voicelounge.onClick
 import com.trtc.uikit.livekit.voicelounge.roundedDrawable
 import com.trtc.uikit.livekit.voicelounge.singleLineEnd
 import com.trtc.uikit.livekit.voicelounge.voiceLoungeText
@@ -82,7 +81,7 @@ internal class VoiceLoungeThemeSelectPanel(context: Context) : BottomSheetView(c
         )
         backgrounds.forEachIndexed { index, background ->
             val cell = BackgroundCell(context)
-            cell.onClick { selectBackground(background.id) }
+            cell.setOnClickListener { selectBackground(background.id) }
             cardRow.addView(
                 cell,
                 linearParams(
@@ -167,7 +166,7 @@ private class SkinSwatch(context: Context, skin: VoiceLoungeSkin) : FrameLayout(
         nameLabel.singleLineEnd()
         addView(nameLabel, frameParams(MATCH, WRAP, Gravity.TOP, top = boxSize + context.dp(6)))
 
-        onClick { onTap?.invoke(skinID) }
+        setOnClickListener { onTap?.invoke(skinID) }
     }
 
     fun setSelectedState(selected: Boolean) {

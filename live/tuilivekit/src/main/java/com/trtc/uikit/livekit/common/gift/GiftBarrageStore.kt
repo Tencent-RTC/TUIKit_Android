@@ -29,6 +29,9 @@ internal class GiftBarrageStore {
             updateCollection()
         }
 
+    /** 可选过滤：返回 false 的礼物不进入普通礼物弹幕。语聊房用它挡掉魔音卡，直播端不设置。 */
+    var giftNameFilter: ((String) -> Boolean)? = null
+
     private data class PendingBarrage(
         val barrage: LiveGiftBarrage,
         var timer: Job? = null,
@@ -134,6 +137,7 @@ internal class GiftBarrageStore {
 
     private fun receive(eventLiveID: String, barrage: LiveGiftBarrage) {
         if (eventLiveID != liveID || barrage.count <= 0) return
+        if (!(giftNameFilter?.invoke(barrage.giftName) ?: true)) return
         val currentScope = scope ?: return
         val key = ComboKey(barrage.senderID, barrage.receiverID, barrage.giftID)
         val previous = pendingBarrages[key]
@@ -155,7 +159,10 @@ internal class GiftBarrageStore {
     }
 }
 
-/** A local snapshot of SDK gift events; it is never encoded or sent as a message. */
+/**
+ * A local snapshot of SDK gift events; it is never encoded or sent as a message.
+ * [receivedAt] 是连击首个事件的本地收到时间（秒），供需要按到达顺序排序的入口使用。
+ */
 internal data class LiveGiftBarrage(
     val id: String = UUID.randomUUID().toString(),
     val giftID: String,
@@ -167,4 +174,5 @@ internal data class LiveGiftBarrage(
     val senderLevel: Int,
     val receiverID: String = "",
     val receiverName: String = "",
+    val receivedAt: Double = System.currentTimeMillis() / 1_000.0,
 )

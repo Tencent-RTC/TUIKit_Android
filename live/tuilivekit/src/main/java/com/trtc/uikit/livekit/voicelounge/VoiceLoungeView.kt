@@ -104,7 +104,7 @@ class VoiceLoungeView(context: Context, mode: Mode) : FrameLayout(context) {
     }
     private val livingActions = VoiceLoungeLivingActions()
     private val giftRankStore = VoiceLoungeGiftRankStore()
-    private val coGuest = VoiceLoungeCoGuestStore()
+    private val coGuest = VoiceLoungeCoGuestStore(liveID, role)
     private val seatUIStore = VoiceLoungeSeatStore(liveID, role, coGuest, roomSettings)
     private var seatStore: LiveSeatStore? = null
     private val liveClock = VoiceLoungeLiveClock()
@@ -155,7 +155,6 @@ class VoiceLoungeView(context: Context, mode: Mode) : FrameLayout(context) {
         setBackgroundColor(Color.BLACK)
         stackedViews().forEach { addView(it, frameParams(MATCH, MATCH)) }
         applyStageVisibility()
-        coGuest.onToast = { LiveToast.show(context, it) }
         if (isCreating) bindCreateSession() else bindJoinSession()
         configureMode()
     }
@@ -189,13 +188,17 @@ class VoiceLoungeView(context: Context, mode: Mode) : FrameLayout(context) {
         profileScope = null
         sheetThemeBinding.close()
         if (isCreating) {
-            if (stage == Stage.LIVING && !isEndingLive) lounge.end(liveID)
+            if (stage == Stage.LIVING && !isEndingLive) {
+                coGuest.deactivate()
+                lounge.end(liveID)
+            }
             releasePushSession()
         } else {
             isLiving = false
             releasePlaySession()
         }
         liveClock.stop()
+        alertView.dismiss()
         livingView.release()
         seatUIStore.release()
         mainHandler.removeCallbacksAndMessages(null)
@@ -401,11 +404,13 @@ class VoiceLoungeView(context: Context, mode: Mode) : FrameLayout(context) {
     private fun enterSummary(summary: LoungeSummary? = null) {
         if (stage != Stage.LIVING) return
         stage = Stage.SUMMARY
+        coGuest.deactivate(roomEnded = true)
         updateScreenAwake()
         summaryView.bind(
             VoiceLoungeSummaryData(startTimeMillis = liveClock.startTimeMillis, summary = summary)
         )
         livingView.dismissOverlays()
+        livingView.releaseVoiceChanger()
         if (endPanel.isShowing) endPanel.dismiss()
         alertView.dismiss()
         applyStageVisibility()
@@ -574,8 +579,7 @@ class VoiceLoungeView(context: Context, mode: Mode) : FrameLayout(context) {
         hasConfiguredSeatMode = true
         applyHifiAudioConfig()
         livingView.reapplySavedAudioEffects()
-        coGuest.activate(liveID, role)
-        seatUIStore.enableStaleCleanup()
+        coGuest.activate()
         activateInteractions(selfUserID)
         seatStore.setSeatMode(SeatMode.APPLY, object : CompletionHandler {
             override fun onSuccess() = Unit
@@ -658,7 +662,7 @@ class VoiceLoungeView(context: Context, mode: Mode) : FrameLayout(context) {
         }
         livingActions.changeTopic = { topic -> commitTopic(topic) }
         livingActions.confirm = { title, message, confirmTitle, action ->
-            alertView.show(title, message, confirmTitle, roomSettings.skin, action)
+            alertView.show(title, message, confirmTitle, roomSettings.skin, onConfirm = action)
         }
     }
 
@@ -732,7 +736,7 @@ class VoiceLoungeView(context: Context, mode: Mode) : FrameLayout(context) {
     private fun bindJoinSession() {
         livingView.onClose = { leaveRoom() }
         coGuest.onMicOpenRequested = handler@{
-            if (coGuest.guestStatus != VoiceLoungeCoGuestStore.GuestStatus.ON_SEAT) return@handler
+            if (!coGuest.isOnSeat) return@handler
             val selfID = selfUserID
             val seatList = seatStore?.liveSeatState?.seatList?.value.orEmpty()
             val info = seatList.firstOrNull { it.userInfo.userID == selfID }?.userInfo
@@ -740,7 +744,7 @@ class VoiceLoungeView(context: Context, mode: Mode) : FrameLayout(context) {
             val isDeviceOn = DeviceStore.shared().deviceState.microphoneStatus.value == DeviceStatus.ON
             if (info?.microphoneStatus == DeviceStatus.ON && isDeviceOn) return@handler
             LOGGER.info("mic open requested, unmute self microphone")
-            seatUIStore.unmuteSelfMicrophone()
+            seatUIStore.openSelfMicrophone()
         }
     }
 
@@ -774,16 +778,15 @@ class VoiceLoungeView(context: Context, mode: Mode) : FrameLayout(context) {
     }
 
     private fun onAudienceJoined() {
-        if (hasJoinedLive) return
+        if (!isLiving || hasJoinedLive) return
         hasJoinedLive = true
         val info = lounge.state.currentLounge.value
         applyHifiAudioConfig()
         activateInteractions(info.ownerInfo.userID.ifEmpty { latestLoungeInfo.ownerInfo.userID })
-        coGuest.activate(liveID, role)
+        coGuest.activate()
         seatUIStore.activateAudienceList()
         applyLoungeInfo(info)
         applyStageVisibility()
-        livingView.showOpeningTopic()
     }
 
     private fun subscribeRoom() {
@@ -804,7 +807,7 @@ class VoiceLoungeView(context: Context, mode: Mode) : FrameLayout(context) {
         val seatEvents = object : LiveSeatListener() {
             override fun onLocalMicrophoneClosedByAdmin() {
                 mainHandler.post {
-                    if (coGuest.guestStatus != VoiceLoungeCoGuestStore.GuestStatus.ON_SEAT) return@post
+                    if (!coGuest.isOnSeat) return@post
                     val selfID = selfUserID
                     val seatList = seatStore?.liveSeatState?.seatList?.value.orEmpty()
                     val info = seatList.firstOrNull { it.userInfo.userID == selfID }?.userInfo
@@ -816,9 +819,9 @@ class VoiceLoungeView(context: Context, mode: Mode) : FrameLayout(context) {
 
             override fun onLocalMicrophoneOpenedByAdmin(policy: DeviceControlPolicy) {
                 mainHandler.post {
-                    if (coGuest.guestStatus != VoiceLoungeCoGuestStore.GuestStatus.ON_SEAT) return@post
+                    if (!coGuest.isOnSeat) return@post
                     LOGGER.warn("mic opened by admin, unmute self microphone")
-                    seatUIStore.unmuteSelfMicrophone()
+                    seatUIStore.openSelfMicrophone()
                 }
             }
         }
@@ -883,9 +886,11 @@ class VoiceLoungeView(context: Context, mode: Mode) : FrameLayout(context) {
     private fun showAudienceEnd(reason: String?) {
         if (isCreating || !isLiving) return
         isLiving = false
+        coGuest.deactivate(roomEnded = true)
         updateScreenAwake()
         liveClock.stop()
         livingView.dismissOverlays()
+        alertView.dismiss()
         livingView.deactivateInteractions()
         applyStageVisibility()
         audienceEndView.show(endPageLoungeInfo(), reason?.ifEmpty { null })
@@ -977,10 +982,15 @@ class VoiceLoungeView(context: Context, mode: Mode) : FrameLayout(context) {
     }
 
     private fun applyHifiAudioConfig() {
-        val cloud = TRTCCloud.sharedInstance(context) ?: return
-        cloud.callExperimentalAPI(HIFI_AUDIO_QUALITY_JSON)
-        cloud.callExperimentalAPI(HIFI_PRIVATE_CONFIG_JSON)
-        livingView.setHifiEnabled(true)
+        // AIVC 新模型不再需要这些参数下发（见「使用最新的AIVC模型」）；主干的 HiFi 标识同步不点亮。
+        // val cloud = TRTCCloud.sharedInstance(context) ?: return
+        // cloud.callExperimentalAPI(HIFI_AUDIO_QUALITY_JSON)
+        // cloud.callExperimentalAPI(HIFI_PRIVATE_CONFIG_JSON)
+        // livingView.setHifiEnabled(true)
+        // // AI 降噪：开启 + 切到最新降噪版本 + 降噪风格（LiteAV 12.2.0.2589 定制包支持）。
+        // cloud.callExperimentalAPI(AI_DENOISE_ENABLE_JSON)
+        // cloud.callExperimentalAPI(AI_DENOISE_VERSION_JSON)
+        // cloud.callExperimentalAPI(AI_DENOISE_STYLE_JSON)
     }
 
     private companion object {
@@ -990,5 +1000,9 @@ class VoiceLoungeView(context: Context, mode: Mode) : FrameLayout(context) {
         const val HIFI_AUDIO_QUALITY_JSON = "{\"api\":\"setAudioQualityEx\",\"params\":{\"audioScene\":18}}"
         const val HIFI_PRIVATE_CONFIG_JSON =
             "{\"api\":\"setPrivateConfig\",\"params\":{\"configs\":[" + "{\"key\":\"Liteav.Audio.common.agc.version\",\"default\":\"0\",\"value\":\"6\"}," + "{\"key\":\"Liteav.Audio.common.ai.ec.model.type\",\"default\":\"0\",\"value\":\"6\"}" + "]}}"
+        const val AI_DENOISE_ENABLE_JSON = "{\"api\":\"enableAIDenoise\",\"params\":{\"enable\":true}}"
+        const val AI_DENOISE_VERSION_JSON =
+            "{\"api\":\"setPrivateConfig\",\"params\":{\"configs\":[" + "{\"key\":\"Liteav.Audio.common.ans.version\",\"default\":\"0\",\"value\":\"4\"}]}}"
+        const val AI_DENOISE_STYLE_JSON = "{\"api\":\"setAudioAINSStyle\",\"params\":{\"style\":4}}"
     }
 }

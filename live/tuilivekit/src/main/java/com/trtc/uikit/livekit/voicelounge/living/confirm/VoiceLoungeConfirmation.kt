@@ -1,8 +1,10 @@
 package com.trtc.uikit.livekit.voicelounge.living.confirm
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.AbsoluteSizeSpan
@@ -11,12 +13,15 @@ import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.widget.CheckBox
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.trtc.uikit.livekit.R
 import com.trtc.uikit.livekit.common.theme.BottomSheetView
 import com.trtc.uikit.livekit.common.theme.LiveTheme
+import com.trtc.uikit.livekit.common.theme.ScreenUtil
 import com.trtc.uikit.livekit.voicelounge.MATCH
 import com.trtc.uikit.livekit.voicelounge.WRAP
 import com.trtc.uikit.livekit.voicelounge.dp
@@ -133,6 +138,7 @@ internal class VoiceLoungeEndPanel(context: Context) : BottomSheetView(context) 
 }
 
 internal class VoiceLoungeAlertView(context: Context) : FrameLayout(context) {
+    var onDismiss: (() -> Unit)? = null
     private val cardView = LinearLayout(context)
     private val titleLabel = voiceLoungeText(context, LiveTheme.TextRole.SHEET_TITLE, gravity = Gravity.CENTER)
     private val messageLabel =
@@ -140,6 +146,21 @@ internal class VoiceLoungeAlertView(context: Context) : FrameLayout(context) {
     private val buttonRow = LinearLayout(context)
     private val cancelButton = makeButton(VoiceLoungeColor.overlayBase)
     private val confirmButton = makeButton(VoiceLoungeColor.rose)
+    private val voiceOptions by lazy {
+        inflate(context, R.layout.livekit_voicelounge_voice_unsupported_options, cardView)
+        val icon = cardView.findViewById<ImageView>(R.id.livekit_voice_unsupported_icon)
+        val hide = cardView.findViewById<CheckBox>(R.id.livekit_voice_unsupported_hide)
+        cardView.removeView(icon)
+        cardView.addView(icon, 0)
+        cardView.removeView(hide)
+        cardView.addView(hide, cardView.indexOfChild(buttonRow))
+        hide.buttonTintList = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(VOICE_ACK_COLOR, whiteAlpha(0.35f)),
+        )
+        icon to hide
+    }
+    private var showingVoiceUnsupported = false
     private var onConfirm: (() -> Unit)? = null
     private var presentation = 0
 
@@ -148,9 +169,7 @@ internal class VoiceLoungeAlertView(context: Context) : FrameLayout(context) {
         setBackgroundColor(LiveTheme.Color.sheetScrim)
         isClickable = true
         cardView.orientation = LinearLayout.VERTICAL
-        cardView.background = roundedDrawable(
-            VoiceLoungeColor.dialogBackground, dp(20).toFloat(), dp(1), VoiceLoungeColor.overlayHair,
-        )
+        cardView.background = alertBackground()
         cardView.setPadding(dp(20), dp(24), dp(20), dp(20))
         cardView.isClickable = true
         addView(cardView, frameParams(dp(CARD_WIDTH), WRAP, Gravity.CENTER))
@@ -184,12 +203,67 @@ internal class VoiceLoungeAlertView(context: Context) : FrameLayout(context) {
         message: String,
         confirmTitle: String,
         skin: VoiceLoungeSkin,
+        destructive: Boolean = false,
         onConfirm: () -> Unit,
     ): () -> Unit {
+        if (showingVoiceUnsupported) {
+            showingVoiceUnsupported = false
+            voiceOptions.first.visibility = View.GONE
+            voiceOptions.second.visibility = View.GONE
+            cardView.background = alertBackground()
+            messageLabel.visibility = View.VISIBLE
+            cancelButton.visibility = View.VISIBLE
+            buttonRow.layoutParams = linearParams(MATCH, ScreenUtil.dip2px(44f), top = ScreenUtil.dip2px(22f))
+            confirmButton.layoutParams = linearParams(0, MATCH, 1f, start = ScreenUtil.dip2px(12f))
+        }
         titleLabel.text = title
+        androidx.core.view.ViewCompat.setAccessibilityPaneTitle(this, title)
         messageLabel.text = message
         confirmButton.text = confirmTitle
-        confirmButton.background = roundedDrawable(skin.mid, dp(12).toFloat())
+        confirmButton.setTextColor(Color.WHITE)
+        confirmButton.background = if (destructive) {
+            roundedDrawable(LiveTheme.Color.actionDanger, ScreenUtil.dip2px(12f).toFloat())
+        } else {
+            roundedDrawable(skin.mid, dp(12).toFloat())
+        }
+        return present(onConfirm)
+    }
+
+    fun showVoiceUnsupported(onDismiss: () -> Unit, onHide: () -> Unit) {
+        if (visibility == View.VISIBLE) return
+        showingVoiceUnsupported = true
+        val (icon, hide) = voiceOptions
+        val radius = ScreenUtil.dip2px(22f).toFloat()
+        icon.background = roundedDrawable(whiteAlpha(0.16f), radius)
+        icon.visibility = View.VISIBLE
+        hide.isChecked = false
+        hide.visibility = View.VISIBLE
+        titleLabel.setText(R.string.livekit_voicelounge_voice_unsupported)
+        messageLabel.visibility = View.GONE
+        cancelButton.visibility = View.GONE
+        confirmButton.setText(R.string.livekit_voicelounge_voice_unsupported_ack)
+        confirmButton.background = roundedDrawable(VOICE_ACK_COLOR, radius)
+        confirmButton.layoutParams = linearParams(MATCH, MATCH)
+        buttonRow.layoutParams = linearParams(MATCH, ScreenUtil.dip2px(44f), top = ScreenUtil.dip2px(10f))
+        cardView.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.rgb(36, 46, 65), Color.rgb(15, 16, 21)),
+        ).apply {
+            cornerRadius = radius
+            setStroke(ScreenUtil.dip2px(1f), whiteAlpha(0.1f))
+        }
+        present {
+            if (hide.isChecked) onHide()
+            onDismiss()
+        }
+    }
+
+    private fun alertBackground() = roundedDrawable(
+        VoiceLoungeColor.dialogBackground, ScreenUtil.dip2px(20f).toFloat(), ScreenUtil.dip2px(1f),
+        VoiceLoungeColor.overlayHair,
+    )
+
+    private fun present(onConfirm: () -> Unit): () -> Unit {
         this.onConfirm = onConfirm
         bringToFront()
         visibility = View.VISIBLE
@@ -203,11 +277,20 @@ internal class VoiceLoungeAlertView(context: Context) : FrameLayout(context) {
         return { if (shown == presentation) dismiss() }
     }
 
-    fun dismiss() {
+    fun dismiss(immediately: Boolean = false) {
         if (visibility != View.VISIBLE) return
         onConfirm = null
         animate().cancel()
-        animate().alpha(0f).setDuration(150).withEndAction { visibility = View.GONE }.start()
+        if (immediately) {
+            finishDismiss()
+        } else {
+            animate().alpha(0f).setDuration(150).withEndAction(::finishDismiss).start()
+        }
+    }
+
+    private fun finishDismiss() {
+        visibility = View.GONE
+        onDismiss?.invoke()
     }
 
     private fun makeButton(background: Int): TextView = TextView(context).apply {
@@ -222,5 +305,6 @@ internal class VoiceLoungeAlertView(context: Context) : FrameLayout(context) {
 
     private companion object {
         const val CARD_WIDTH = 300
+        val VOICE_ACK_COLOR = Color.rgb(19, 79, 207)
     }
 }
